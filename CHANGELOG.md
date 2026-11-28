@@ -18,6 +18,9 @@ where that version matches.
   the server waited the whole 2 s for a write. When the output already has CSS or JavaScript, a
   first compile is over now once every tool has printed and been quiet for 0.3 s, so a Tailwind
   site serves in about 1 s instead of 2.4 s.
+- `ssqch docs markdown` answers with the Markdown page, after the `markdown` option's and
+  function's lines, where it gave the option's row and an excerpt and the page came last, under
+  "Also in". A name that's a page's title answers with the page.
 
 ## 0.16.2 - 2026-11-27
 

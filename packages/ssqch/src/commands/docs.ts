@@ -441,6 +441,11 @@ export function answer(grammar: Grammar, all: Section[], known: Name[], rawQuery
 		const help = command && helpOf(grammar, command.name);
 		const others = matching.some((n) => n.kind !== "command");
 		const a: Answer = { ...blank, names: matching, help };
+		// A name that's a page's title too (`markdown`, and the "Markdown" page) answers with the
+		// page, after the names' lines: the page is the topic, where the option's row is one part
+		// of it, and the agent asking for `markdown` wanted the syntax (new-docs2 D4).
+		const topic = others ? topicNamed(all, query) : undefined;
+		if (topic !== undefined) return { ...a, section: topic, also: also(all, query, topic) };
 		const found = others ? passages(all, query) : undefined;
 		if (found) {
 			a.also = also(all, query, found[0]);
@@ -472,6 +477,14 @@ export function answer(grammar: Grammar, all: Section[], known: Name[], rawQuery
 	const others: number[] = [];
 	for (const [j] of hits) if (j !== section && !others.includes(j)) others.push(j);
 	return { ...blank, section, passages: [block], also: others.slice(0, 4) };
+}
+
+/** The page (a top-level section) whose title, or its plain words, is `query` without regard to case. */
+function topicNamed(all: Section[], query: string): number | undefined {
+	const q = words(query).join(" ");
+	if (q === "") return undefined;
+	const i = all.findIndex((s) => s.level <= 2 && (words(s.title).join(" ") === q || words(plainTitle(s.title)).join(" ") === q));
+	return i === -1 ? undefined : i;
 }
 
 /** Up to three names with a word of `query` in them (a word of four letters or more, its plural's `s` off), shortest first. */

@@ -216,4 +216,12 @@ test("docs_answer_a_pages_file_name_with_the_page", () => {
 	// Eleventy's collection helpers answer, and say they work.
 	assert.ok(text("getNextCollectionItem").includes("works in ssqch too") && text("getNextCollectionItem").includes("navPager(collection, page.url).next"), text("getNextCollectionItem"));
 	assert.ok(text("pagesTree").includes("{ root: \"Feature\" }"), text("pagesTree"));
+	// DELIBERATE (0.16.3), new-docs2 D4: a name that's a page's title too answers with the page,
+	// after the name's lines. `markdown` gave the option's row and an excerpt, and the agent asking
+	// for line marks found them only with `ssqch docs "Markdown"`.
+	const markdown = text("markdown");
+	assert.ok(markdown.startsWith("`markdown` (config option): "), markdown.slice(0, 200));
+	assert.ok(markdown.includes("\n## Markdown\n"), markdown.slice(0, 600));
+	assert.ok(markdown.includes("{1,4-6}"), "the page's line marks are in the answer");
+	assert.equal(JSON.parse(ssqch(["docs", "--format", "json", "markdown"]).stdout).section.title, "Markdown");
 });
