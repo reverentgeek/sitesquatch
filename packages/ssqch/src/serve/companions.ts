@@ -28,6 +28,8 @@ interface Running {
 	stopping: boolean;
 	/** Set when the process exits, so the next reload starts it again. */
 	exited: boolean;
+	/** When it last printed a line (`performance.now()`), for telling a first compile that's over. */
+	printedAt?: number;
 }
 
 /** Every companion running now, for when ssqch is told to stop. */
@@ -82,7 +84,8 @@ export class Companions {
 			companions.running.push(one);
 			const { child } = one;
 			child.stdin?.on("error", () => { /* the tool closed it */ });
-			const shown = [relay(child.stdout, name, false), relay(child.stderr, name, true)];
+			const printed = () => { one.printedAt = performance.now(); };
+			const shown = [relay(child.stdout, name, false, printed), relay(child.stderr, name, true, printed)];
 			child.on("error", () => { /* said when it exits */ });
 			child.once("exit", (code, signal) => {
 				one.exited = true;
@@ -112,6 +115,16 @@ export class Companions {
 	/** The tools' names (`postcss`, `esbuild`), for messages about a file one of them should have written. */
 	names(): string[] {
 		return this.commands.map(toolName);
+	}
+
+	/**
+	 * Whether each one still running has printed something and none has printed for `ms`: a
+	 * watcher says it's done with its first compile (Tailwind's `Done in 80ms`), and one that found
+	 * its output as it would write it writes nothing at all (mm #1).
+	 */
+	printedAndQuiet(ms: number): boolean {
+		const now = performance.now();
+		return this.running.every((r) => r.exited || (r.printedAt !== undefined && now - r.printedAt >= ms));
 	}
 
 	/** Whether one of them is still running. */
@@ -173,7 +186,7 @@ async function stop(one: Running): Promise<void> {
 }
 
 /** Show each line from `stream` with `[name]` in front. Done when the stream ends. */
-function relay(stream: NodeJS.ReadableStream | null, name: string, error: boolean): Promise<void> {
+function relay(stream: NodeJS.ReadableStream | null, name: string, error: boolean, printed: () => void): Promise<void> {
 	if (!stream) return Promise.resolve();
 	const show = (line: string) => {
 		// On Windows, Ctrl-C reaches the tools as well as ssqch (they share its console), and
@@ -187,6 +200,7 @@ function relay(stream: NodeJS.ReadableStream | null, name: string, error: boolea
 	let rest = "";
 	stream.setEncoding("utf8");
 	stream.on("data", (chunk: string) => {
+		printed();
 		const lines = (rest + chunk).split("\n");
 		rest = lines.pop()!;
 		for (const line of lines) show(line);

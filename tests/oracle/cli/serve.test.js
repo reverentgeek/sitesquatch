@@ -251,6 +251,57 @@ test("serve_waits_for_a_slow_first_compile_before_warning", unixOnly, async () =
 	}
 });
 
+// mm #1: Tailwind's watcher leaves a stylesheet that's already as it would write it and prints
+// `Done in 80ms`, and every start after the first waited the whole 2 s for a write that never came.
+// DELIBERATE (0.16.3): a first compile is over once every tool has printed and gone quiet.
+test("serve_takes_a_tool_that_printed_and_went_quiet_as_compiled", unixOnly, async () => {
+	const dir = tempDir("serve-quiet-compile");
+	// A stand-in for Tailwind with its output already there: it says it's done and writes nothing.
+	const script = "#!/bin/sh\ncat > /dev/null &\necho 'Done in 80ms'\nwhile true; do sleep 0.2; done\n";
+	write(dir, { "bin/quietcss": script });
+	fs.chmodSync(path.join(dir, "bin/quietcss"), 0o755);
+	write(dir, {
+		"ssqch.config.js": "export default { dirs: { input: \"src\" }, serve: { run: [\"./bin/quietcss --watch\"] } };\n",
+		"src/index.html": "<link rel=\"stylesheet\" href=\"/assets/app.css\"><p>camp</p>",
+		"_site/assets/app.css": "body { color: pine; }\n",
+	});
+	const log = path.join(tempDir("serve-quiet-compile-log"), "serve.log");
+	const ready = path.join(tempDir("serve-quiet-compile-ready"), "ready.json");
+	const server = start(["serve", "--port", "0", "--root", dir, "--ready-file", ready], { logFile: log });
+	try {
+		await waitFor(ready, "\"ok\": true");
+		const text = readOr(log);
+		assert.ok(text.includes("[quietcss] Done in 80ms"), text);
+		assert.ok(!text.includes("wrote no CSS or JavaScript"), text);
+		assert.ok(!text.includes("warn:"), text);
+	} finally {
+		await server.stop();
+	}
+});
+
+// A tool that says it's starting and then compiles (`tsc --watch`) into an output with nothing in
+// it yet is still waited for: its banner isn't its first compile.
+test("serve_waits_past_a_tools_banner_into_an_empty_output", unixOnly, async () => {
+	const dir = tempDir("serve-banner-compile");
+	const script = "#!/bin/sh\ncat > /dev/null &\necho 'Starting compilation in watch mode...'\nsleep 0.8\nmkdir -p \"$SSQCH_OUTPUT/assets\"\necho 'body { color: pine; }' > \"$SSQCH_OUTPUT/assets/app.css\"\necho 'Found 0 errors'\nwhile true; do sleep 0.2; done\n";
+	write(dir, { "bin/bannercss": script });
+	fs.chmodSync(path.join(dir, "bin/bannercss"), 0o755);
+	write(dir, {
+		"ssqch.config.js": "export default { dirs: { input: \"src\" }, serve: { run: [\"./bin/bannercss --watch\"] } };\n",
+		"src/index.html": "<link rel=\"stylesheet\" href=\"/assets/app.css\"><p>camp</p>",
+	});
+	const log = path.join(tempDir("serve-banner-compile-log"), "serve.log");
+	const ready = path.join(tempDir("serve-banner-compile-ready"), "ready.json");
+	const server = start(["serve", "--port", "0", "--root", dir, "--ready-file", ready], { logFile: log });
+	try {
+		await waitFor(ready, "\"ok\": true");
+		assert.ok(fs.existsSync(path.join(dir, "_site/assets/app.css")), readOr(log));
+		assert.ok(!readOr(log).includes("wrote no CSS or JavaScript"), readOr(log));
+	} finally {
+		await server.stop();
+	}
+});
+
 test("serve_reads_a_changed_config_again", async () => {
 	const dir = tempDir("serve-reload");
 	write(dir, {

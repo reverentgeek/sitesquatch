@@ -9,6 +9,16 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## Unreleased
+
+### Fixed
+
+- `ssqch serve` with a Tailwind watcher in `serve.run` started 2 s late on every run after the
+  first: Tailwind leaves a stylesheet that's already as it would write it and prints `Done`, and
+  the server waited the whole 2 s for a write. When the output already has CSS or JavaScript, a
+  first compile is over now once every tool has printed and been quiet for 0.3 s, so a Tailwind
+  site serves in about 1 s instead of 2.4 s.
+
 ## 0.16.2 - 2026-11-27
 
 ### Added
