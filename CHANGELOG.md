@@ -13,6 +13,8 @@ where that version matches.
 
 ### Fixed
 
+- `image()` gave a copied SVG or animated GIF `size: 0` on a first build, its copy still on the
+  way; and `imagePlugin({ widths: ["auto"] })` was refused where `image()` takes it.
 - Astro's `client:visible` (and the other `client:*`) left on a React component's tag rendered it
   as HTML only with no word, and became one of its props. It's left off now, and the build warns
   with the `hydrate` setting that does the same.

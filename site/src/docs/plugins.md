@@ -35,7 +35,7 @@ A page then writes a plain `<img src="/img/ridge.jpg" alt="The ridge">`, and get
 | Option | Default | What it does |
 |---|---|---|
 | `formats` | `["webp", "auto"]` | The formats to write, as `<source>`s in this order; the last is the `<img>`'s. `avif`, `webp`, `jpeg`, `png`, and `auto`, the source's own format (a GIF keeps its animation, and an SVG is copied as it is). |
-| `widths` | `[300, 600, 900, 1200, 1500]` | The widths to make, never wider than the original. |
+| `widths` | `[300, 600, 900, 1200, 1500]` | The widths to make, never wider than the original; `"auto"` is the original's own width. |
 | `defaultAttributes` | `{ loading: "lazy", decoding: "async", sizes: "auto" }` | The attributes every `<img>` gets unless it has its own. An image above the fold (a banner, the first row of a grid) needs `loading="eager"` written on it, or `ssqch:preload` on the largest one (below). |
 | `outputDir` | `"img"` | The folder in the output for the copies. |
 | `urlPath` | `"/img/"` | The URL path they're served from. |

@@ -555,6 +555,22 @@ export default { urls: [...named.webp, ...named.png, ...inside.webp].map((e) => 
 	assert.ok(mtime(root, "dist/assets/sponsors/acme-16.webp") > before, "a changed source wasn't encoded again");
 });
 
+// DELIBERATE (0.16.3): a copied SVG's `size` was 0 on a first build, its copy still on its way, and
+// `imagePlugin({ widths: ["auto"] })` was refused where `image()` takes it.
+test("image_gives_a_copied_files_size_on_a_first_build_and_takes_auto_widths", () => {
+	const svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><rect width=\"8\" height=\"8\"/></svg>\n";
+	const root = project({
+		"ssqch.config.js": "import { imagePlugin } from \"ssqch/image\";\nexport default { dirs: { input: \"src\", output: \"dist\" }, templateFormats: [\"edge\", \"html\"], plugins: [imagePlugin({ widths: [\"auto\"], formats: [\"auto\"] })] };\n",
+		"src/img/pine.svg": svg,
+		"src/img/squatch.png": PNG,
+		"src/_data/logo.js": "import { image } from \"ssqch/image\";\nexport default (await image(\"src/img/pine.svg\", { formats: [\"auto\"] })).svg[0].size;\n",
+		"src/index.edge": "{{ logo }}<img src=\"/img/squatch.png\" alt=\"\">",
+	});
+	const { ok, log } = build(root);
+	assert.ok(ok, log);
+	assert.ok(read(root, "dist/index.html").startsWith(`${svg.length}<`), read(root, "dist/index.html"));
+});
+
 // What's outside `<img>` gets published copies: `imageUrl()` for metadata, `feedHtml()` for a
 // feed's content, `image()`'s `auto` key, and `ssqch:preload` for the banner.
 test("images_outside_img_tags_point_at_generated_copies", () => {

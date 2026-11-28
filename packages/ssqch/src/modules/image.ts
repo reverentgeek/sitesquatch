@@ -111,7 +111,9 @@ export async function image(src: unknown, options: Record<string, unknown> = {})
 			srcset: e.srcset,
 			filename: path.basename(e.path),
 			outputPath: e.path.startsWith(root + path.sep) ? e.path.slice(root.length + 1) : e.path,
-			size: fs.statSync(e.path, { throwIfNoEntry: false })?.size ?? 0,
+			// A copy is its source's bytes, and is made while pages render: on a first build it
+			// isn't there yet.
+			size: fs.statSync(e.copyOf ?? e.path, { throwIfNoEntry: false })?.size ?? 0,
 		}));
 	}
 	// `formats: ["auto"]` is also there as `auto`, next to the format it became.
@@ -162,7 +164,8 @@ BUILTINS.set("ssqch/image", (config, given) => {
 	const widths = o.get("widths");
 	if (widths !== undefined) {
 		if (!Array.isArray(widths)) bail("widths must be an array of numbers");
-		opts.widths = widths.map((w) => (Number.isInteger(w) && w >= 0 ? Math.min(w, 0xffffffff) : bail(`widths must be positive whole numbers, got ${JSON.stringify(w) ?? "null"}`)));
+		// `"auto"`, the original's width, as `image()` takes it (0 means the same).
+		opts.widths = widths.map((w) => (w === "auto" ? 0 : Number.isInteger(w) && w >= 0 ? Math.min(w, 0xffffffff) : bail(`widths must be whole numbers or "auto", got ${JSON.stringify(w) ?? "null"}`)));
 		opts.widthsGiven = true;
 	}
 	const attributes = o.get("defaultAttributes");

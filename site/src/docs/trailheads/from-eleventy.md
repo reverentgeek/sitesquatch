@@ -116,7 +116,7 @@ import { imagePlugin } from "ssqch/image";
 export default {
   plugins: [imagePlugin({
     formats: ["webp", "jpeg"],
-    widths: [0], // 0 is the original's width
+    widths: ["auto"], // the original's width
     defaultAttributes: {},
     linkedImages: false,
     webpQuality: 80, avifQuality: 50, avifEffort: 4, jpegQuality: 80,

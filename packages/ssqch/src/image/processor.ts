@@ -123,6 +123,8 @@ export interface ImageEntry {
 	sourceType: string;
 	/** `<url> <width>w` */
 	srcset: string;
+	/** For a file that's a copy of its source (an SVG, an animated GIF), the source: the copy may still be on its way. */
+	copyOf?: string;
 }
 
 /** Generated files, by format in the order asked for. */
@@ -953,7 +955,7 @@ export class ImageProcessor {
 			const [w, h] = srcFormat === "gif" ? [readHeader().width, readHeader().height] : svgDimensions(src) ?? [0, 0];
 			const copyId = name === undefined ? this.idFor(id, srcFormat) : id;
 			if (name === undefined && this.options.hashCache) this.hashes.addName(src, copyId);
-			const e = entry(srcFormat, w, h, w > 0 ? `${copyId}-${w}.${srcFormat}` : `${copyId}.${srcFormat}`);
+			const e = { ...entry(srcFormat, w, h, w > 0 ? `${copyId}-${w}.${srcFormat}` : `${copyId}.${srcFormat}`), copyOf: src };
 			const t = mtimeOf(e.path);
 			if (!(t !== undefined && (sourceTime === undefined || t >= sourceTime)) && !this.files.has(e.path)) {
 				// A copy of the source, not an encode: counted as copied, and made on the thread
