@@ -49,7 +49,7 @@ A page then writes a plain `<img src="/img/ridge.jpg" alt="The ridge">`, and get
 | `linkedImages` | `true` | Point a link to a local image at a generated copy (below). |
 | `cacheDir` | `".cache/ssqch/img"` | Where images are encoded and kept between builds, from the project root, with links to them in the output; `false` encodes straight into the output. See [Keep the image cache between builds](deploying.md#keep-the-image-cache-between-builds). |
 
-**Quality:** the quality options are sharp's own numbers, so `webpQuality` 75, `avifQuality` 41 and `jpegQuality` 89 are what sharp means by them, and `avifEffort` 2 trades a little size for speed. A number out of range fails the build and says what to use. PNGs are written at zlib's level 6. A copy's name is a hash of its source and its format's own settings, so changing `jpegQuality` renames the JPEG copies (browsers download them again once) and leaves the AVIF and WebP ones as they were. Whatever renames a copy (a changed setting, or a release that changes how copies are named, as 0.15.0 did for every one) encodes it again on the next build, so that build takes as long as a build with no cache: the blog's first build on 0.15.0 took 5 minutes on Netlify, where it usually takes 37 seconds, and the builds after it were fast again.
+**Quality:** the quality options are sharp's own numbers, so `webpQuality` 75, `avifQuality` 41 and `jpegQuality` 89 are what sharp means by them, and `avifEffort` 2 trades a little size for speed ([what it costs](#what-avif-effort-costs); a site from 0.7 [converts its numbers](#quality-numbers-from-07)). A number out of range fails the build and says what to use. PNGs are written at zlib's level 6. A copy's name is a hash of its source and its format's own settings, so changing `jpegQuality` renames the JPEG copies (browsers download them again once) and leaves the AVIF and WebP ones as they were. Whatever renames a copy (a changed setting, or a release that changes how copies are named, as 0.15.0 did for every one) encodes it again on the next build, so that build takes as long as a build with no cache: the blog's first build on 0.15.0 took 5 minutes on Netlify, where it usually takes 37 seconds, and the builds after it were fast again.
 
 **Old copies:** the config's `leaveNoTrace` removes the copies an earlier build used and this one didn't (a picture taken off its page, a width you dropped), as it does a deleted page: they're on its list. `prune: true` goes further, after a full build: it deletes every file in the image folder the build didn't use, copies from before an ssqch that listed them and files no build of ssqch wrote included, so don't keep files of your own there.
 
@@ -96,6 +96,53 @@ export default {
 ```
 
 The `<source>`s point at files `image()` wrote, so the plugin leaves them as they are. `image()` takes a path from the project (`src/img/...`), and the `<img>` a path on the site (`/img/...`). Call it from a filter, a data function or a hook, which run during the build: called while the config file itself loads (at its top level), the build hasn't started, and it's an error.
+
+### What AVIF effort costs
+
+`avifEffort` matters on a cold build, the one that encodes everything; a later build takes the copies from the cache. Against the default of `2`, `0` builds in a little over half the time and writes AVIF files 17 to 47% bigger, `3` takes 1.5 times as long to save 2 to 3%, and `4` takes 4 to 5 times as long to save 6%. Above the default, each step costs much more time than it saves bytes, and `4` is where the time jumps.
+
+Measured on an Apple M5 Pro (15 cores) with `formats: ["avif"]`, `avifQuality` left at 41 and the default widths, no output folder and no `.cache`, the median of three builds: 11 JPEG photos (53 AVIF files) and 25 PNG pictures (124 files).
+
+| `avifEffort` | JPEG: build time | JPEG: AVIF bytes | PNG: build time | PNG: AVIF bytes |
+| --- | --- | --- | --- | --- |
+| `0` | 0.40 s | 1,553 KB (17% more) | 0.93 s | 3,094 KB (47% more) |
+| `2` (the default) | 0.72 s | 1,329 KB | 1.65 s | 2,104 KB |
+| `3` | 1.09 s | 1,287 KB (3% less) | 2.45 s | 2,072 KB (2% less) |
+| `4` | 3.73 s | 1,246 KB (6% less) | 6.84 s | 1,978 KB (6% less) |
+| `6` | 10.1 s | 1,219 KB (8% less) | not measured | not measured |
+| `9` | 34.7 s | 1,210 KB (9% less) | not measured | not measured |
+
+Your pictures and machine will give other numbers, so to choose for a site, build it cold with each value and compare the time and [`ssqch footprint`](footprint.md). The sizes are compared at the same `avifQuality`, not at the same measured picture quality. Changing `avifEffort` renames the AVIF copies, so the next build encodes them again.
+
+### Quality numbers from 0.7
+
+0.7's numbers were its own encoders', and sharp reads them differently. A site that set `avifQuality`, `jpegQuality` or `avifSpeed` converts them, to keep its pictures looking as they did.
+
+**The speed setting:** 0.7's `avifSpeed` 7 or 8 (its default) becomes `avifEffort: 2`; 4, 5 or 6 becomes 3; 2 or 3 becomes 4; 1 becomes 5; 9 becomes 1; and 10 becomes 0. A build with `avifSpeed` stops and says what to use.
+
+**The quality numbers** convert with this table, `avifQuality` and `jpegQuality` each by its own column, reading between rows along the line and rounding to a whole number. `webpQuality` stays as it is. Nothing warns about a number you leave as it was: it's in range, and now means sharp's (an AVIF quality of 60 written for 0.7 is now a higher quality than it was, and a JPEG quality of 70 a lower one).
+
+| 0.7's number | `avifQuality` | `jpegQuality` |
+| --- | --- | --- |
+| 30 | `28` | `54` |
+| 40 | `34` | `60` |
+| 45 | `38` | `63` |
+| 50 | `41` (the default) | `66` |
+| 55 | `45` | `69` |
+| 60 | `48` | `72` |
+| 65 | `52` | `76` |
+| 70 | `55` | `80` |
+| 75 | `58` | `85` |
+| 80 | `61` | `89` (the default) |
+| 85 | `74` | `93` |
+| 90 | `86` | `97` |
+| 92 | `90` | `100` |
+| 95 | `96` | `100` |
+| 98 and up | `100` | `100` |
+
+So 0.7's `imagePlugin({ avifQuality: 60, avifSpeed: 4, jpegQuality: 70 })` is now `imagePlugin({ avifQuality: 48, avifEffort: 3, jpegQuality: 80 })`. Look at a few pictures afterwards. At the top of the scale (JPEG 92 and AVIF 98 up) sharp's best is a little below what 0.7 made.
+
+**The cache:** expect the first build to encode every image again, converted or not. 0.15.0 changed how every copy is named, so 0.7's cache doesn't carry over. Add `prune: true` for one full build afterwards to delete 0.7's copies from the cache and the output, which nothing uses now.
 
 ## A feed for a blog
 

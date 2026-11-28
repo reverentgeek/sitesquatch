@@ -5,7 +5,7 @@ description: "Zola is a single Rust binary, and SiteSquatch runs on Node (from n
 ---
 Zola is a single Rust binary, and SiteSquatch runs on Node (from npm), so the move is mostly about templates: Tera becomes Nunjucks or Jinja (which read almost the same), and `config.toml` becomes `ssqch.config.js`. Your content can stay as it is: SiteSquatch reads TOML front matter between `+++` lines.
 
-blog.rust-lang.org was ported this way as a trial: all of its URLs and most pages came out the same. The [`blog-tags`](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/blog-tags/) example is a small blog laid out like a Zola site (sections, tags with feeds, aliases, highlighting), distilled from blog.rust-lang.org.
+A real-world blog was ported this way as a trial: all of its URLs and most pages came out the same. The [`blog-tags`](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/blog-tags/) example is a small blog laid out like a Zola site (sections, tags with feeds, aliases, highlighting), inspired by a real-world blog.
 
 ## Scouting
 
@@ -20,6 +20,8 @@ A whole move with the loop, scout's report before, halfway and at the end, with 
 | `base_url` | Data: `data: { site: { url: "https://example.com" } }`, then `{{ site.url }}`. For a site under a path, `base: "/repo/"`. |
 | `title`, `description`, `[extra]` | The same `site` data, or `_data/site.toml` (TOML data files work) |
 | `highlight_code = true`, `highlight_theme` | `markdown: { highlight: true }`. Colors come from `/highlight.css` and its `--hl-*` properties instead of a theme name. |
+| `extra_syntaxes_and_themes` (Zola 0.21) | Your `.sublime-syntax` files load as they are ([Your own highlighter, step by step](../markdown.md#your-own-highlighter-step-by-step) has when to use one), one entry for each file rather than a folder, by its path from the project root: `markdown: { highlight: { languages: { trail: "syntaxes/trail.sublime-syntax" } } }`. Fences named by that key, or by one of the grammar's `file_extensions`, are highlighted. Themes (`.tmTheme`) don't load: set the `--hl-*` properties of `/highlight.css` |
+| `extra_grammars`, `extra_themes` (Zola 0.22) | TextMate JSON grammars and themes don't load. For a grammar, use a `.sublime-syntax` file of the language, or a highlighter of your own ([Your own highlighter, step by step](../markdown.md#your-own-highlighter-step-by-step)) |
 | `generate_feeds = true` | `feedPlugin({ url })` from `ssqch/rss` (Atom, or `format: "rss"`), or `rssPlugin()` and a feed template of your own (see `blog-tags/src/feed.njk`) |
 | `taxonomies = [{ name = "tags", feed = true }]` | Tags are built in: `tags: [...]` in front matter, `collections.<tag>` in templates. Tag pages and per-tag feeds are a template paginated over the tag list. |
 | Automatic `sitemap.xml` | `sitemapPlugin({ url })` from `ssqch/sitemap` |
@@ -75,3 +77,5 @@ Config filters are JavaScript functions with positional arguments: Tera's `date(
 A search index, translations and external link checking aren't built in; search works with Pagefind after the build (`afterBuild: { run: "npx -y pagefind --site dist" }`). Sass is `sassPlugin()` from `ssqch/sass`, and Zola's footnote markup can be kept with the `footnote-ref` and `footnotes` render hooks.
 
 To check the move, build with Zola and with ssqch and run `ssqch diff public dist`: it lists the pages that differ and how.
+
+A file whose changes are all dates or years says `only dates changed (2025 -> 2026)`, and the end of the report counts them (`All 12 changed files differ only in dates or years`). The usual cause is a page with no `date` of its own (the [Content](#content) table), dated by its file's time: give it a `date` or set `dateFallback: "git"`, and write a copyright year as `{{ now() | dateformat("%Y") }}`.

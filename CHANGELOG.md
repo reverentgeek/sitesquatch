@@ -41,6 +41,12 @@ where that version matches.
   Last Modified`, Hexo's `updated`, jekyll-last-modified-at and MkDocs' revision date become, how
   Hugo's, MkDocs' and Docusaurus' math settings move (with a `preprocess` for `\(...\)`), and an
   Astro and a Next.js page with `reactPlugin()`.
+- The trailheads grew where the moves asked: a worked Jekyll move, an MDX codemod, what to check
+  beyond an Astro or Next.js site's pages, Eleventy's markdown-it, Prism and images, `this.page`
+  for Hugo and Hexo filters, highlighter and image-quality rows, and what `ssqch diff` says when
+  only dates changed. Also a page per item when titles repeat, what `avifEffort` costs, moving
+  0.7's quality numbers (every image encodes once again), and caching `.cache/ssqch` on GitHub
+  Pages. Examples drawn from real-world sites no longer name them.
 
 ## 0.16.2 - 2026-11-27
 

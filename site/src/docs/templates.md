@@ -131,6 +131,37 @@ export default {
 - **The dates:** `20250704_01.jpg` and `2026-04-12-stump.jpg` have a date in their names, which `files()` reads (`dateFrom: "name"`); `bench.jpg` doesn't, so its date is when the file last changed, and the template leaves its caption out. The sort puts each album's photos oldest first.
 - **A new album** is a folder and a line in `albums.json`. A new photo is a file in the folder: `files()` reads the folders again on every build, and `ssqch serve` rebuilds when a file in `src/` changes.
 
+## A page per item when titles repeat
+
+Pagination over a list with repeated titles (two sightings are both a "Footprint by the creek") can't take its permalink from the title: with `permalink: "/sightings/{{ sighting.title | slugify }}/"`, the two are one address, and the build stops with `output conflicts`: `sighting.jinja makes 2 pages that write to ./dist/sightings/footprint-by-the-creek/index.html`. `slugger()` is `slugify` with a memory: it numbers a slug it has made before. Give each item its slug in a data file, so the page's permalink and every link to it agree:
+
+```js
+// src/_data/sightings.js
+import { readData, slugger } from "ssqch";
+
+const slug = slugger();
+
+export default readData( "data/sightings.json" ).map( sighting => ( { ...sighting, slug: slug( sighting.title ) } ) );
+```
+
+```jinja
+---
+pagination: { data: sightings, size: 1, alias: sighting }
+permalink: "/sightings/{{ sighting.slug }}/"
+---
+<h1>{{ sighting.title }}</h1>
+<p>{{ sighting.trail }} Trail</p>
+```
+
+A list of them links the same slug: `{% for sighting in sightings %}<a href="/sightings/{{ sighting.slug }}/">{{ sighting.title }}</a>{% endfor %}`.
+
+- **The addresses:** `/sightings/footprint-by-the-creek/`, and `/sightings/footprint-by-the-creek-1/` for the second.
+- **Another separator:** `slugger({ separator: "_" })` makes `footprint_by_the_creek` and `footprint_by_the_creek_1`. It's `slugify`'s own `separator` (`slugify(title, { separator: "_" })` is `footprint_by_the_creek`), and `slugger` takes `slugify`'s other options too (`ascii`, `apostrophes`, `stripTags`).
+- **The order is part of the address:** the first item with a title gets the plain slug. Add a repeat at the end of the list and the others keep their URLs; add it at the top and they all move along by one. For a list that grows at the top, put something of the item's own in the slug: `` slug(`${sighting.title} ${sighting.trail}`) ``.
+- **One per list:** two lists that each need their own numbering get a `slugger()` each. In a data file that exports a function, make it inside the function (`export default () => { const slug = slugger(); return ...; }`): one made outside keeps counting while `ssqch serve` rebuilds, and the numbers in the URLs climb with each save.
+
+[A photo album from a folder](#a-photo-album-from-a-folder) does the same for albums with the same name.
+
 ## Tags and tag pages
 
 A post's `tags` (`tags: [sightings, trails]` in its front matter, or in a directory data file such as `src/posts/posts.json`, which gives every post the `posts` tag) put it in a collection for each tag: `collections.sightings` is every page tagged `sightings`, oldest first. The blog starter (`ssqch init`) builds a page for each tag and one that lists them all from three pieces, ready to copy.

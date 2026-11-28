@@ -562,7 +562,8 @@ test("jekyll_templates_are_listed_not_rewritten", () => {
 
 test("the_seo_include_is_the_docs_one", () => {
 	const docs = fs.readFileSync(new URL("../../../site/src/docs/trailheads/from-jekyll.md", import.meta.url), "utf8");
-	assert.equal(SEO_INCLUDE, /```liquid\n([\s\S]*?)```/.exec(docs)?.[1]);
+	const section = docs.slice(docs.indexOf("## From jekyll-seo-tag"));
+	assert.equal(SEO_INCLUDE, /```liquid\n([\s\S]*?)```/.exec(section)?.[1]);
 });
 
 // A second build tool (a11yproject.com's gulpfile), with ssqch's way for each part it does.

@@ -5,7 +5,7 @@ description: "Hexo sites are Markdown posts, a theme of templates (often Nunjuck
 ---
 Hexo sites are Markdown posts, a theme of templates (often Nunjucks, sometimes EJS or Pug) and tag plugins inside the posts. A Nunjucks theme carries over with a few changes (below: `body`, `partial()`, `page` and escaping), posts keep their front matter, and tag plugins become filters called with quoted arguments. What takes work is the theme's helpers, the site's own `scripts/`, and anything that leans on Hexo's `site` object. `ssqch scout` lists each of them in a Hexo site, with counts.
 
-The [`docs-sidebar`](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/docs-sidebar/) example is distilled from hexo.io (and the FastAPI docs), and [`blog-tags`](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/blog-tags/) shows a blog with tag pages and feeds.
+The [`docs-sidebar`](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/docs-sidebar/) example is inspired by real-world docs sites, and [`blog-tags`](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/blog-tags/) shows a blog with tag pages and feeds.
 
 ## The config
 
@@ -28,6 +28,7 @@ The [`docs-sidebar`](https://github.com/reverentgeek/sitesquatch/tree/main/examp
 | `hexo-generator-feed` | `feedPlugin({ url })` from `ssqch/rss` (`format: "rss"` for RSS 2.0); a template with `rssPlugin()`'s filters for a feed of your own (see `blog-tags`) |
 | `hexo-generator-sitemap` | `sitemapPlugin({ url })` |
 | `hexo-generator-alias` (`alias:` front matter) | `redirectsPlugin()` and `aliases` front matter |
+| A gallery or album plugin, or a script that lists a folder of photos | A data file that lists them with `files()`, a page per album and `imagePlugin()` for the sizes: [A photo album from a folder](../templates.md#a-photo-album-from-a-folder) |
 | `hexo-generator-search`, a build-time lunr index | Pagefind after the build: `afterBuild: { run: "npx -y pagefind --site public" }` |
 | `hexo-renderer-sass` | `sassPlugin()` from `ssqch/sass` |
 | `hexo-renderer-stylus` | Stylus as a `beforeBuild` command, with nib, which hexo-renderer-stylus loads and Hexo themes import: `beforeBuild: { run: "npx stylus --use nib --include themes/<theme>/source/css -o $SSQCH_OUTPUT/css themes/<theme>/source/css/style.styl" }` (install `stylus` and `nib`) |
@@ -38,6 +39,7 @@ The [`docs-sidebar`](https://github.com/reverentgeek/sitesquatch/tree/main/examp
 | `per_page: 0` | One archive page: pagination with `size` the collection's length |
 | `hexo server`, `hexo generate` | `ssqch serve`, `ssqch build` (`ssqch server` and `ssqch generate` work too) |
 | Heading ids (`#Join-us`, case kept) | `headingIds` with hexo-util's `slugize`: [Hexo's heading ids](#hexos-heading-ids), below |
+| A highlight.js or Prism language name ssqch doesn't have (`jsx`, `golang`, `csharp`, `docker`, `shell-session`), so the fence comes out plain | An alias: `markdown: { highlight: { languages: { jsx: "js", golang: "go", csharp: "cs", docker: "dockerfile", "shell-session": "console" } } }`. A language of your own is a function that returns tokens, or a `.sublime-syntax` file ([Your own highlighter](../markdown.md#your-own-highlighter-step-by-step)) |
 | highlight.js's classes (`<span class="keyword">`) | `markdown: { highlight: { css: false, classes: { keyword: "keyword", string: "string", comment: "comment" } } }`, and a `fence` render hook for Hexo's `<figure class="highlight">` |
 | `sitemap.txt`, or another file a generator writes | A template with that `permalink` (`permalink: /sitemap.txt`) that loops over `collections.all` |
 
@@ -92,9 +94,37 @@ The other differences that come up:
 | `list_categories()`, `tagcloud()`, `list_archives()` | A loop over a collection built in the config |
 | `strip_html`, `truncate`, `titlecase`, `markdown(text)` | `striptags`, `truncate`, `title` and `markdown(text)` |
 | `__('key')`, `_p('key', n)`, the theme's `languages/*.yml` | `readData()` each file into an object by language, and a `__` filter: `function (key) { return strings[this.data.lang]?.[key] ?? strings.en[key] ?? key; }` |
-| Helpers in `scripts/*.js` (`hexo.extend.helper.register`) | `filters` in the config. The function bodies usually move over unchanged; `this.page` becomes an argument. |
+| Helpers in `scripts/*.js` (`hexo.extend.helper.register`) | `filters` in the config. The function bodies usually move over; what they read from `this` has other names ([Helpers that read the page](#helpers-that-read-the-page)) |
 | Generators (`hexo.extend.generator.register`) | Pagination over data or a collection, with a `permalink` per page |
 | EJS, Pug or Swig themes | EJS renders as it is: add `"ejs"` to `templateFormats`. For Pug or Swig, rewrite the theme in Nunjucks (Swig is close already), or give ssqch an engine of your own, `engines: { pug: (source, data) => pug.render(source, data) }`: ssqch runs on Node, so the package runs as it does in Hexo. |
+
+### Helpers that read the page
+
+A Hexo helper reads the page and the site from `this`. An ssqch filter written as a `function` (not an arrow function, which has no `this`) has `this.page` and `this.data`, and nothing else on it:
+
+| In a Hexo helper | In an ssqch filter |
+| --- | --- |
+| `this.page.title`, `this.page.lang`, other front matter | `this.data.title`, `this.data.lang`. `this.page` has the file's facts, not front matter |
+| `this.page.path` | `this.page.url`, which starts with a slash (`/2026/05/08/cedar/`) |
+| `this.config.title` | `this.data.config.title`, with the values in `_data/config.yml` (above) |
+| `this.theme.menu` | `this.data.theme.menu`, with `_data/theme.yml` |
+| `this.site.posts` | `this.data.collections.posts` (oldest first) |
+| `this.is_post()` | `[this.data.tags].flat().includes("posts")`, with the `posts` tag from `_posts.json` |
+| `this.url_for(path)` | The path itself |
+| `this.otherHelper()` | `otherHelper.call(this, ...)`, with each helper a plain `function` of your own that `filters` names too. Called as `otherHelper()`, it has no `this`, and the build stops with `Cannot read properties of undefined` |
+
+```js
+import { defineConfig } from "ssqch";
+
+export default defineConfig({
+  filters: {
+    // {{ page_title("|") }}: "Cedar | Trail Notes"
+    page_title: function (separator) { return `${this.data.title} ${separator} ${this.data.config.title}`; },
+  },
+});
+```
+
+It works in a layout, in an include and in every template language, EJS too. Outside a render (a collection, a data file) `this` is `undefined` ([What a filter sees](../configuring.md#what-a-filter-sees)).
 
 ## Tag plugins
 
@@ -125,6 +155,8 @@ ssqch diff public-hexo public
 ```
 
 It lists the URLs that were added and removed, and what changed on each page. Hexo and ssqch escape and wrap a few things differently, so expect markup-only differences at first; `--ignore <regex>` hides the ones you've accepted. `linksPlugin()` catches posts whose URLs moved.
+
+**Only dates changed:** a file whose changes are all dates or years says `only dates changed (2025 -> 2026)`, and when every changed file is like that the summary says `All N changed files differ only in dates or years`. Hexo gives a page or post with no date its file's time ([below](#reference-builds-of-a-hexo-site)), and so does ssqch, so a copy or a checkout can move it: give the page a `date`, or set `dateFallback: "git"` for its last commit's date ([Comparing builds](../comparing-builds.md)).
 
 ## Reference builds of a Hexo site
 

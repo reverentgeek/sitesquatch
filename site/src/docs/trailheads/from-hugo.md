@@ -3,7 +3,7 @@ title: "Trailhead: moving from Hugo"
 navTitle: "From Hugo"
 description: "Hugo and SiteSquatch both build pages from Markdown with front matter, a data folder, layouts and static files."
 ---
-Hugo and SiteSquatch both build pages from Markdown with front matter, a data folder, layouts and static files. Hugo's content usually moves as it is: the gohugo.io docs (1,007 content files) moved with none of them changed, and 764 of 787 pages came out byte for byte the same. The templates are the work: Hugo's are Go templates, which ssqch doesn't run, and Jinja (ssqch's default) is the closest, since Go's `define` and `block` map onto Jinja's `extends` and `block`, and both trim whitespace with `{{- -}}`.
+Hugo and SiteSquatch both build pages from Markdown with front matter, a data folder, layouts and static files. Hugo's content usually moves as it is: a real-world docs site with 1,007 content files moved with none of them changed, and 764 of 787 pages came out byte for byte the same. The templates are the work: Hugo's are Go templates, which ssqch doesn't run, and Jinja (ssqch's default) is the closest, since Go's `define` and `block` map onto Jinja's `extends` and `block`, and both trim whitespace with `{{- -}}`.
 
 ## Scouting
 
@@ -89,10 +89,35 @@ export default defineConfig({
 | `{{ .Content }}` | `{{ content }}` in a layout |
 | `{{ .TableOfContents }}` | `{{ toc(page.headings) \| safe }}` |
 | `{{ .Date.Format "January 2, 2006" }}` | `{{ page.date \| dateformat("%B %-d, %Y") }}` |
+| `{{ "css/app.css" \| relURL }}` | `/css/app.css`, written from the site's root: ssqch puts `base` in front of it in HTML. For a URL relative to the page, [a filter](#a-filter-that-needs-the-page) |
+| `.Page` in a partial that's a function | `this.page` and `this.data` in a filter ([below](#a-filter-that-needs-the-page)) |
 | `{{ .Permalink }}`, `{{ "x/" \| absURL }}` | `{{ absoluteUrl(page.url, site.url) }}`, `{{ absoluteUrl("/x/", site.url) }}`, with `site.url` from a data file; `base` goes in front |
 | `markdownify`, `.RenderString` | `markdown(text)`, `markdown(text, "inline")` |
 | `urlize`, `anchorize` | `slugify` |
 | `site.GetPage "/x"` | a filter over `collections.all` |
+
+### A filter that needs the page
+
+A filter gets only the arguments the template passes, so a partial that read `.Page` or `.Params` of the page it was in becomes a filter written as a `function` (an arrow function has no `this`): `this.page` is the page being rendered (`this.page.url`, `inputPath`, `date`) and `this.data` is everything its templates see, front matter included. So `.Page.Title` is `this.data.title`, not `this.page.title`. This one writes URLs relative to the page, for a site that has to work from any folder (Hugo's `relativeURLs`):
+
+```js
+import path from "node:path/posix";
+import { defineConfig } from "ssqch";
+
+export default defineConfig({
+  filters: {
+    // {{ "css/app.css" | pageRelative }} on /docs/cedar/ is ../../css/app.css
+    pageRelative: function (to) {
+      const from = this.page.url.endsWith("/") ? this.page.url : path.dirname(this.page.url);
+      const target = path.join("/", to);
+      const relative = path.relative(from, target) || ".";
+      return target.endsWith("/") ? `${relative}/` : relative;
+    },
+  },
+});
+```
+
+It works in a layout and in an include, where `this.page` is still the page being built. Outside a render (a collection, a data file) `this` is `undefined` ([What a filter sees](../configuring.md#what-a-filter-sees)).
 
 ## Render hooks
 
@@ -115,8 +140,25 @@ export default defineConfig({
 | `fingerprint` | `assetsPlugin()` from `ssqch/assets` |
 | `minify` | `minifyPlugin()` |
 | `resources.Get` | `passthrough` |
-| `.Resize`, `.Fill` | `imagePlugin()` from `ssqch/image` makes responsive `<picture>`s; `image()` for one file |
+| `.Resize`, `.Fill` | `imagePlugin()` from `ssqch/image` makes responsive `<picture>`s; `image()` for one file. Both resize to widths and don't crop, so crop what `.Fill` or `.Crop` cropped first |
+| `quality`, in `[imaging]` or a `q60` in a processing spec (`"resize 600x q60"`) | `imagePlugin({ webpQuality, jpegQuality, avifQuality })` ([below](#image-quality)) |
+
+### Image quality
+
+Hugo's `[imaging]` had one `quality` for its lossy formats, which Hugo 0.163 deprecated for one per format (`[imaging.jpeg]`, `[imaging.webp]`, `[imaging.avif]`; Hugo's defaults are 75, 75 and 60). ssqch has one for each format too, on [sharp](https://sharp.pixelplumbing.com)'s scale, a whole number from 1 to 100: `webpQuality` (75 unless you set it), `jpegQuality` (89, mozjpeg) and `avifQuality` (41). They're set once on the plugin, for every image it makes, `image()`'s too:
+
+```js
+import { imagePlugin } from "ssqch/image";
+
+export default {
+  plugins: [imagePlugin({ widths: [600, 1200], webpQuality: 75, jpegQuality: 75 })],
+};
+```
+
+Hugo's encoders aren't sharp's, so the same number doesn't promise the same file or the same look: build, then compare the sizes and look at a few pictures. `quality` itself is refused, with the list of options (`unknown option "quality"`), and so is a number out of range. `[imaging]`'s `resampleFilter`, `anchor`, `bgColor` and `hint` have no option in ssqch ([Images](../plugins.md#images)).
 
 ## Build it both ways
 
 `ssqch baseline "hugo --gc --minify" --from public` builds the site with Hugo, in fresh copies with the clock pinned; it copies `node_modules` into each copy, since Hugo's `js.Build` refuses one linked from outside. Then `TZ=UTC ssqch build`, and `ssqch scout --compare` (or `ssqch diff .cache/ssqch/baseline/ref-common public`) lists the biggest groups of differences first. `ssqch docs "moving a site with an agent"` has the whole loop.
+
+**Only dates changed:** a file whose changes are all dates or years says `only dates changed (2025 -> 2026)`, and when every changed file is like that the summary says `All N changed files differ only in dates or years`. Look at where the date comes from: a page with no `date` takes its file's time in ssqch, which a checkout sets (`dateFallback: "git"` gives it its last commit's date), and a footer's year can be the build's time, `{{ now() | dateformat("%Y") }}` ([Comparing builds](../comparing-builds.md)).
