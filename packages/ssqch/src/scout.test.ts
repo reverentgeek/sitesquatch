@@ -940,9 +940,9 @@ test("eleventy_scout_lists_gitignored_pages_and_slash_line_marks", { skip: spawn
 	spawnSync("git", ["-C", dir, "init", "-q"]);
 	const plan = eleventy(dir);
 	const said = plan.byHand.map(([at, what]) => `${at}: ${what}`).join("\n");
-	assert.ok(said.includes("src/drafts/secret.md: 1 page `.gitignore` names (src/drafts/secret.md)"), said);
+	assert.ok(said.includes("src/drafts/: `.gitignore` hides pages from Eleventy (src/drafts/)"), said);
 	assert.ok(said.includes("fences with line marks after a slash"), said);
-	assert.ok(plan.newFiles.some(([file, , text]) => file === "ssqch.config.js" && text.includes("\"drafts/secret.md\"")), JSON.stringify(plan.newFiles.map((f) => f[2])));
+	assert.ok(plan.newFiles.some(([file, , text]) => file === "ssqch.config.js" && text.includes("\"drafts/**\"")), JSON.stringify(plan.newFiles.map((f) => f[2])));
 });
 
 // The MkDocs theme's to-do is done once `fromMkdocs()` has `templates` on (it waited for the
@@ -951,4 +951,39 @@ test("a_plugins_option_counts_as_done", () => {
 	const config = { plugins: [{ name: "fromMkdocs", options: { templates: true } }] };
 	assert.equal(definedIn({ config }, ["plugin-option:fromMkdocs.templates"]), "fromMkdocs({ templates: true })");
 	assert.equal(definedIn({ config: { plugins: [{ name: "fromMkdocs" }] } }, ["plugin-option:fromMkdocs.templates"]), undefined);
+});
+
+// With Eleventy's default input (the project's root), the output and other built folders aren't
+// pages the move would publish.
+test("eleventy_scout_gitignore_leaves_the_output_out", { skip: spawnSync("git", ["--version"]).status !== 0 && "needs git" }, () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ssqch-scout-gitignore-root-"));
+	for (const folder of ["dist", "drafts", "node_modules/x"]) fs.mkdirSync(path.join(dir, folder), { recursive: true });
+	fs.writeFileSync(path.join(dir, ".eleventy.js"), "module.exports = () => ({ dir: { output: \"dist\" } });\n");
+	fs.writeFileSync(path.join(dir, ".gitignore"), "dist/\ndrafts/\nnode_modules/\n");
+	for (const file of ["index.md", "dist/index.html", "drafts/a.md", "drafts/b.md", "node_modules/x/readme.md"]) fs.writeFileSync(path.join(dir, file), "# x\n");
+	spawnSync("git", ["-C", dir, "init", "-q"]);
+	const plan = eleventy(dir);
+	const todo = plan.byHand.filter(([, , meta]) => meta?.code === "eleventy-gitignore");
+	assert.equal(todo.length, 1);
+	assert.deepEqual(todo[0][2]?.defines, ["has:ignore:drafts/**"]);
+	// Done once the config ignores every one, not some.
+	assert.ok(definedIn({ config: { ignore: ["a/**", "b/**"] } }, ["has:ignore:a/**\nb/**"]));
+	assert.equal(definedIn({ config: { ignore: ["a/**"] } }, ["has:ignore:a/**\nb/**"]), undefined);
+});
+
+// Two more from the sweep: `markdown="1"` is done with fromJekyll() in, and a rescan doesn't say
+// the move's own package files were left out of passthrough.
+test("jekyll_rescan_counts_markdown_attr_and_skips_the_moves_files", { skip: spawnSync("git", ["--version"]).status !== 0 && "needs git" }, () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ssqch-scout-jekyll-rescan-"));
+	fs.writeFileSync(path.join(dir, "_config.yml"), "title: Camp\n");
+	fs.writeFileSync(path.join(dir, "index.md"), "---\n---\n<div markdown=\"1\">\n*pine*\n</div>\n");
+	spawnSync("git", ["-C", dir, "init", "-q"]);
+	spawnSync("git", ["-C", dir, "add", "-A"]);
+	for (const file of ["package.json", "package-lock.json"]) fs.writeFileSync(path.join(dir, file), "{}\n");
+	fs.writeFileSync(path.join(dir, "move.patch"), "x\n");
+	const plan = jekyll(dir);
+	const said = plan.byHand.map(([at, what]) => `${at}: ${what}`).join("\n");
+	assert.ok(!said.includes("left out of `passthrough`"), said);
+	const attr = plan.byHand.find(([, what]) => what.includes("markdown=\"1\""));
+	assert.deepEqual(attr?.[2]?.defines, ["plugin:fromJekyll"], said);
 });

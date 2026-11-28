@@ -96,7 +96,7 @@ Changes found: 6 pages and 1 other file (7 changed, 0 added, 0 removed); 1 page 
 
 The first four are this site's newer jekyll-seo-tag ([below](#from-jekyll-seo-tag)). `/guides/old-growth/` has a `{% highlight %}` block whose words ssqch's highlighter marks differently from Rouge, and `sitemap.xml` is ssqch's own (another order and form). `redirects.json` and `robots.txt` came out the same.
 
-Run `ssqch scout` again: the patch's edit is gone from the list and there's nothing left to write. What's left is for you to decide: whether undated pages take git's date (`dateFallback: "git"`), and whether any page needs `<!-- more -->` where Jekyll's `excerpt` ended. The `[option]` lines stay listed for you to check: the two plugins, and `markdown="1"`, which `fromJekyll()` in the config already reads. Commit `package.json` with the move, and remove `move.patch` once it's applied: scout lists files git doesn't track.
+Run `ssqch scout` again: the patch's edit is gone from the list and there's nothing left to write. What's left is for you to decide: whether undated pages take git's date (`dateFallback: "git"`), and whether any page needs `<!-- more -->` where Jekyll's `excerpt` ended. `markdown="1"` counts as done with `fromJekyll()` in the config, and the two plugins' `[option]` lines stay listed for you to check. Commit `package.json` with the move, and remove `move.patch` once it's applied.
 
 ## Build it both ways first
 

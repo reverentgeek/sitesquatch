@@ -46,7 +46,7 @@ export default defineConfig(({ env }) => ({
 | `watchIgnores` | `serve: { ignore: [...] }`: files only a watcher (Tailwind, PostCSS) reads, so saving one doesn't rebuild |
 | `addPlugin` | `plugins`: objects with any of these keys, or functions that return one |
 | `addLayoutAlias("post", "layouts/post.njk")` | `layoutAliases: { post: "layouts/post.njk" }` |
-| `.eleventyignore`, `ignores.add()`, `.gitignore` | `ignore: ["drafts/**"]`, globs from the input folder. ssqch reads neither file, so a page one of them kept out of the build is published until it's listed (`ssqch scout` carries `.eleventyignore` and `ignores.add()` into the draft, not `.gitignore`). |
+| `.eleventyignore`, `ignores.add()`, `.gitignore` | `ignore: ["drafts/**"]`, globs from the input folder. ssqch reads neither file, so a page one of them kept out of the build is published until it's listed (`ssqch scout` carries all three into the draft's `ignore`, `.gitignore`'s for the pages it hides now). |
 | `on("eleventy.before")`, `on("eleventy.after")` | `beforeBuild`, `afterBuild`. One that only reads the output (Pagefind, a list of files) says so, `{ run, reads: "output" }`, and `ssqch serve` then renders only the pages an edit can reach ([Search](../deploying.md#search)) |
 | `dir` | `dirs` (`dir` works too) |
 | `markdownTemplateEngine`, `htmlTemplateEngine` | `markdownEngine`, `htmlEngine` (Eleventy's names work too) |

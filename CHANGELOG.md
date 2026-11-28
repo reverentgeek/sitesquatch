@@ -14,7 +14,8 @@ where that version matches.
 ### Fixed
 
 - `ssqch diff` said "All 1 changed file differ only in dates or years". `ssqch docs` finds a list
-  item by its bold label ("ssqch's cache"), and a trailhead's heading without its backticks.
+  item by its bold label ("ssqch's cache") and a trailhead's heading with or without backticks,
+  and answers a plugin option with its own table row before a paragraph that mentions it.
 - The docs said `slugify`'s `ascii` matches Eleventy's `slugify` (it matches the `slugify`
   package, Eleventy's `slug`), and that `diff --ignore` takes a JavaScript regex (it's Rust's,
   with no look-around).

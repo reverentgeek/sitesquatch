@@ -371,12 +371,13 @@ export function definedIn(site: SiteConfig, defines: readonly string[]): string 
 			if (hit !== undefined) return `${folder}/${hit.split(path.sep).join("/")}`;
 			continue;
 		}
-		// `has:ignore:**/*.data.ts`: a list at that path with the value in it.
+		// `has:ignore:**/*.data.ts`: a list at that path with the value in it (several values, a line
+		// each, all of them).
 		if (want.startsWith("has:")) {
-			const [, at, value] = /^has:([^:]+):(.*)$/.exec(want) ?? [];
+			const [, at, value] = /^has:([^:]+):([\s\S]*)$/.exec(want) ?? [];
 			let list: unknown = config;
 			for (const key of (at ?? "").split(".")) list = isPlainObject(list) ? (list as Record<string, unknown>)[key] : undefined;
-			if (Array.isArray(list) && list.includes(value)) return `${at}: "${value}"`;
+			if (Array.isArray(list) && value.split("\n").every((one) => list.includes(one))) return `${at}: "${value.split("\n").join('", "')}"`;
 			continue;
 		}
 		// `plugin-option:fromMkdocs.templates`: the plugin is there with that option on.
@@ -991,13 +992,25 @@ export function eleventy(dir: string): Plan {
 	// Eleventy skips what `.gitignore` names (a drafts folder, notes); ssqch builds every file in
 	// the input folder, so the move would publish them.
 	if (!/setUseGitIgnore\(\s*false/.test(blankComments(configText))) {
-		const found = spawnSync("git", ["-C", dir, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", input || ".", ":(exclude,glob)**/node_modules/**"], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
-		const hidden = (found.status === 0 ? found.stdout.split("\0") : []).filter((rel) => /\.(md|markdown|html|njk|liquid|hbs|ejs|haml|pug|webc|11ty\.c?js)$/.test(rel) && !/(^|\/)(_site|\.cache|node_modules)\//.test(rel)).sort(compareText);
+		// `--directory` names a folder that's ignored whole (`drafts/`) once.
+		const found = spawnSync("git", ["-C", dir, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--", input || "."], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+		const page = /\.(md|markdown|html|njk|liquid|hbs|ejs|haml|pug|webc|11ty\.c?js)$/;
+		// The output (ssqch leaves it out itself), the installs and the caches aren't the site's.
+		const built = (rel: string) => samePath(rel.replace(/\/$/, ""), output) || /(^|\/)(_site|\.cache|node_modules)\//.test(rel) || (output !== "." && rel.startsWith(`${output.replace(/^\.\//, "").replace(/\/$/, "")}/`));
+		const holdsPages = (rel: string): boolean => {
+			if (!rel.endsWith("/")) return page.test(rel);
+			try { return fs.readdirSync(path.join(dir, rel), { recursive: true }).map(String).some((f) => page.test(f) && !f.split(path.sep).includes("node_modules")); } catch { return false; }
+		};
+		const hidden = (found.status === 0 ? found.stdout.split("\0") : []).filter((rel) => rel !== "" && !built(rel) && holdsPages(rel)).sort(compareText);
 		if (hidden.length) {
-			const inside = hidden.map((rel) => (input && input !== "." && rel.startsWith(`${input}/`) ? rel.slice(input.length + 1) : rel));
+			const globs = hidden.map((rel) => {
+				const inside = input && input !== "." && rel.startsWith(`${input}/`) ? rel.slice(input.length + 1) : rel;
+				return inside.endsWith("/") ? `${inside}**` : inside;
+			});
 			ignoredFrom = ignored.length ? ".eleventyignore and .gitignore" : ".gitignore";
-			ignored.push(...inside.filter((rel) => !ignored.includes(rel)));
-			plan.byHand.push([hidden[0], `${hidden.length} ${hidden.length === 1 ? "page" : "pages"} \`.gitignore\` names (${hidden.slice(0, 3).join(", ")}${hidden.length > 3 ? ", ..." : ""}): Eleventy skipped ${hidden.length === 1 ? "it" : "them"}, and ssqch doesn't read \`.gitignore\`, so ${hidden.length === 1 ? "it" : "they"}'d be published. The draft's \`ignore\` lists ${hidden.length === 1 ? "it" : "them"}; add what you ignore later too`, { code: "eleventy-gitignore", status: "option" }]);
+			ignored.push(...globs.filter((glob) => !ignored.includes(glob)));
+			const named = `${hidden.slice(0, 3).join(", ")}${hidden.length > 3 ? ", ..." : ""}`;
+			plan.byHand.push([hidden[0], `\`.gitignore\` hides pages from Eleventy (${named}), and ssqch doesn't read it, so they'd be published. The draft's \`ignore\` lists ${globs.length === 1 ? "it" : "them"} (${globs.slice(0, 3).map((g) => `\`${g}\``).join(", ")}${globs.length > 3 ? ", ..." : ""}); add what you ignore later too`, { code: "eleventy-gitignore", status: "option", defines: [`has:ignore:${globs.join("\n")}`] }]);
 		}
 	}
 	// Eleventy's highlighter takes a fence's lines after a slash (```` ```js/1,3 ````), which ssqch

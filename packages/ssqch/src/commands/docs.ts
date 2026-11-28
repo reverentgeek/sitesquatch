@@ -304,7 +304,7 @@ function leadsWith(block: string, name: string): boolean {
  * as code, as in a table row or a list item), in the section that has the best one, and that
  * section. Without a definition, the block that writes it as code most often.
  */
-function passages(all: Section[], name: string): [number, string[], boolean] | undefined {
+function passages(all: Section[], name: string, ownRows = false): [number, string[], boolean] | undefined {
 	let best: [number, number, string] | undefined;
 	const defining: Array<[number, string]> = [];
 	all.forEach((s, i) => {
@@ -315,7 +315,12 @@ function passages(all: Section[], name: string): [number, string[], boolean] | u
 			const at = firstMention(block, name);
 			const defines = (at !== undefined && at < 60) || leads;
 			if (defines) defining.push([i, block]);
-			const score = n + (defines ? 1000 : 0) + mentions(s.title, name) * 100;
+			// For a plugin's option (`ownRows`: not one of ssqch's own names), its table row
+			// (`| \`avifEffort\` | ...`) beats a paragraph that mentions it early, or a heading that
+			// names it; a paragraph labelled with the name still beats the row, which may only point
+			// at it.
+			const own = !ownRows ? 0 : leads ? 1000 : block.startsWith("|") && ownRow(block, name) ? 500 : 0;
+			const score = n + (defines ? 1000 : 0) + own + mentions(s.title, name) * 100;
 			if (best === undefined || score > best[1]) best = [i, score, block];
 		}
 	});
@@ -325,6 +330,12 @@ function passages(all: Section[], name: string): [number, string[], boolean] | u
 	const defined = found.length > 0;
 	if (!defined) found = [block];
 	return [section, found, defined];
+}
+
+/** Whether a table row's first cell is `name` written as code. */
+function ownRow(block: string, name: string): boolean {
+	const cell = /^\|\s*`([^`]+)`\s*\|/.exec(block.split("\n").at(-1) ?? "")?.[1];
+	return cell === name;
 }
 
 /** Other sections that write `name` as code, most often first. */
@@ -467,7 +478,7 @@ export function answer(grammar: Grammar, all: Section[], known: Name[], rawQuery
 	if (i !== undefined) return { ...blank, section: i };
 	const bare = query.replace(/^`+|`+$/g, "");
 	if (!/\s/.test(bare)) {
-		const found = passages(all, bare);
+		const found = passages(all, bare, true);
 		// A plain word no block defines, only mentions (`feed`, in a list about diff that names a
 		// `feed.xml`), is a word to search for, as several are. One that looks like code
 		// (`avifEffort`, `page.url`) keeps the block that writes it most.
