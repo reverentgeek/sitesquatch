@@ -398,9 +398,9 @@ declare module "ssqch/image" {
 	type FormatName = ImageFormat | (string & {});
 
 	export interface ImagePluginOptions {
-		/** Output formats; the last is the `<img>` fallback. `"auto"` keeps the source's format. */
+		/** Output formats; the last is the `<img>` fallback. `"auto"` keeps the source's format. Default `["webp", "auto"]`. */
 		formats?: FormatName[];
-		/** Widths to generate (never wider than the original). */
+		/** Widths to generate (never wider than the original). Default `[300, 600, 900, 1200, 1500]`. */
 		widths?: number[];
 		/** Attributes added to every `<img>`, like `{ loading: "lazy" }`. */
 		defaultAttributes?: Record<string, string>;

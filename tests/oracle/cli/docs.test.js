@@ -104,7 +104,8 @@ test("docs_answer_for_every_name", () => {
 	// Added in 0.14 (Squatch Snacks, D1): a plain word counts more where it's written as code, so
 	// `picture` finds `<picture>` and not slugger's "Misc Pictures".
 	r = ssqch(["docs", "picture"]);
-	assert.ok(r.ok && r.log.includes("**Responsive images:**") && !r.log.includes("slugger"), r.log);
+	// DELIBERATE (0.16.3): from the image plugin's own "Images" section, where it was the home page's line.
+	assert.ok(r.ok && r.log.startsWith("From \"Images\"") && r.log.includes("`<picture>`") && !r.log.includes("slugger"), r.log);
 	// Added with the Squatch Snacks rerun: the plugin option, and the topics its agent looked for
 	// and didn't find.
 	for (const [query, want] of [[["notFound"], "`notFound: \"/404.html\"` (with `hostFile: true`)"], [["moving", "a", "page"], "### Moving a page"], [["structured", "data"], "### Structured data (JSON-LD)"], [["analytics"], "A script for production only, such as analytics"], [["csv"], "**A spreadsheet's export (CSV):**"], [["money", "and", "units"], "### Money and units"], [["a", "default", "date"], "### A default date that a page's own beats"], [["stylus"], "Stylus as a `beforeBuild` command, with nib"], [["math"], "`math: { render: \"katex\" }`"], [["katex"], "katex"], [["mathjax"], "MathJax"], [["reactPlugin"], "reactPlugin()"], [["ssqch/react"], "React components in a site's pages and layouts"], [["React", "components"], "## React components"], [["when", "the", "reference", "isn't", "what", "it", "seems"], "**Bundlers and linked installs.**"]]) {
@@ -113,7 +114,11 @@ test("docs_answer_for_every_name", () => {
 	}
 	// The image quality options, on sharp's scale, with their defaults.
 	r = ssqch(["docs", "avifEffort"]);
-	assert.ok(r.ok && r.log.includes("`avifQuality` 41") && r.log.includes("`avifEffort` 2"), r.log);
+	// DELIBERATE (0.16.3): the image plugin's options are a table on its own "Images" section, and a
+	// name answers with its row.
+	assert.ok(r.ok && r.log.includes("| `avifEffort` | `2` | sharp's AVIF effort, from 0 (fastest) to 9"), r.log);
+	r = ssqch(["docs", "images"]);
+	assert.ok(r.ok && r.log.startsWith("### Images\n") && r.log.includes("| `formats` | `[\"webp\", \"auto\"]` |"), r.log);
 	r = ssqch(["docs"]);
 	assert.ok(r.ok && r.log.includes("\n  leaveNoTrace ") && r.log.includes("\n    imagePlugin ") && r.log.includes("\nTopics\n  Gear up: install, "), r.log); // DELIBERATE (0.13): display titles (the audit's plan, step 5).
 	r = ssqch(["docs", "pinecone", "crunch", "sightings"]);

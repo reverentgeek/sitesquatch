@@ -21,6 +21,9 @@ where that version matches.
 - `ssqch docs markdown` answers with the Markdown page, after the `markdown` option's and
   function's lines, where it gave the option's row and an excerpt and the page came last, under
   "Also in". A name that's a page's title answers with the page.
+- `ssqch docs images` answers with the image plugin, which has a section of its own now ("Images",
+  in "The gear shed"), its options as a table with their defaults, where it answered with one
+  line of the feed how-to: the plugin was one list item of about 6,000 characters.
 
 ## 0.16.2 - 2026-11-27
 
