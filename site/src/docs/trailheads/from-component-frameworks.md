@@ -333,7 +333,7 @@ What doesn't have an equivalent: client-side routing between pages (links are or
 
 ## Per framework
 
-- **Astro:** `.astro` components are the closest to templates: the frontmatter script becomes data (front matter, `_data`, or a filter) and the template below it becomes Jinja or Edge. Starlight sites map onto `ssqch init --starter docs`. An `.mdx` page with React components keeps them: rename it to `.md`, keep its imports, and take the `client:*` directives off the tags, since `hydrate` says which components run in the browser. A `client:visible` left on a tag is ignored without a word, and the component is HTML only. Before:
+- **Astro:** `.astro` components are the closest to templates: the frontmatter script becomes data (front matter, `_data`, or a filter) and the template below it becomes Jinja or Edge. Starlight sites map onto `ssqch init --starter docs`. An `.mdx` page with React components keeps them: rename it to `.md`, keep its imports, and take the `client:*` directives off the tags, since `hydrate` says which components run in the browser. A `client:visible` left on a tag is ignored, and the build warns, naming the `hydrate` setting that does what it did. Before:
 
   ```mdx
   ---

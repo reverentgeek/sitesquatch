@@ -13,6 +13,9 @@ where that version matches.
 
 ### Fixed
 
+- Astro's `client:visible` (and the other `client:*`) left on a React component's tag rendered it
+  as HTML only with no word, and became one of its props. It's left off now, and the build warns
+  with the `hydrate` setting that does the same.
 - A `:::` container indented by one to three spaces, or a `:::` line inside raw HTML, an indented
   code block or a paragraph, left ssqch's own `<!--ssqch:container:...-->` comments in the page,
   with no warning. An indented container renders now, and the others keep the line as written,
