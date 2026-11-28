@@ -24,6 +24,9 @@ where that version matches.
 - `ssqch docs images` answers with the image plugin, which has a section of its own now ("Images",
   in "The gear shed"), its options as a table with their defaults, where it answered with one
   line of the feed how-to: the plugin was one list item of about 6,000 characters.
+- Liquid's hint for Jekyll's `page.title` habit no longer fires for `page.updated` and
+  `page.lastModified`, which `page` has only sometimes: the "updated" line's `updated | default:
+  page.updated` warned on every post with `updated` in its front matter.
 
 ### Changed
 
@@ -32,6 +35,12 @@ where that version matches.
   `leaveNoTrace`, that `dirs` end in `/`, and blueprints in the field guide. `ssqch serve --help`
   says it writes a development build into the output folder. The docs starter's Deploying page
   runs `ssqch patrol` before the first deploy, and its line marks show the list form (`{1,3}`).
+- How-tos for a post's "updated" line (front matter's `updated`, or `page.updated`, in Jinja,
+  Liquid and Edge) and for a page that looks out of date while serving; Pagefind while serving,
+  with `reads: "output"`; `%SSQCH_OUTPUT%` on Windows. The trailheads say what Eleventy's `git
+  Last Modified`, Hexo's `updated`, jekyll-last-modified-at and MkDocs' revision date become, how
+  Hugo's, MkDocs' and Docusaurus' math settings move (with a `preprocess` for `\(...\)`), and an
+  Astro and a Next.js page with `reactPlugin()`.
 
 ## 0.16.2 - 2026-11-27
 

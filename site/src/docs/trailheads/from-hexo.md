@@ -56,7 +56,7 @@ markdown: {
 | Hexo | SiteSquatch |
 | --- | --- |
 | `source/_posts/*.md` | The same folder, with a directory data file `source/_posts/_posts.json`: `{ "layout": "post.njk", "tags": "posts" }` plus the `permalink` above |
-| `title`, `date`, `updated`, `tags`, `permalink` | The same. `tags` build `collections.<tag>`. A date written with slashes (`2026/05/08 12:00`) is read as the same date with dashes. |
+| `title`, `date`, `updated`, `tags`, `permalink` | The same. `tags` build `collections.<tag>`. A post without `updated` has none in ssqch, where Hexo fills it with the file's time: [A post's "updated" line](../templates.md#a-posts-updated-line) shows it, or git's date for it. A date written with slashes (`2026/05/08 12:00`) is read as the same date with dashes. |
 | A page with no date of its own | Its file's time in ssqch, which a checkout or a save moves: dates and the order of lists change from one build to the next, and on each save `ssqch serve` renders the pages that show it (every page that reads collections, when the site's code sorts by dates). `dateFallback: "git"` gives it its last commit's date (`ssqch scout` counts the pages that have none) |
 | `categories` | A front matter list like any other; group pages by it in a custom collection (the `blog-categories` example) |
 | `layout: false` | `layout: false`; `permalink: false` for a page that isn't written |

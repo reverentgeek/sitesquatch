@@ -87,6 +87,7 @@ export default defineConfig({
 | jekyll-feed | `feedPlugin({ url })` from `ssqch/rss`: `/feed.xml` with no template ([A feed for a blog](../plugins.md#a-feed-for-a-blog)) |
 | jekyll-seo-tag | An include that writes its tags ([below](#from-jekyll-seo-tag), and `ssqch scout` drafts it), or a `seo` function (a tag) |
 | jekyll-toc | `toc(page.headings, ...)`, above |
+| jekyll-last-modified-at | `lastModified: "git"`: Jekyll's `page.last_modified_at` is `page.lastModified`, and `page.updated` is the date for a post's "updated" line ([A post's "updated" line](../templates.md#a-posts-updated-line)); a `last_modified_at` in front matter is `last_modified_at`, at the top level |
 | jekyll-github-metadata | Data in the config (`site.github.repository_nwo`) |
 | github-pages' default theme (jekyll-theme-primer) | Nothing: it writes `/assets/css/style.css`. Check whether a page links to it. |
 

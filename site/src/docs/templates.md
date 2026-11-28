@@ -252,3 +252,48 @@ export default { computed: { date: (data) => data.date ?? newest } };
 ```
 
 A guide with `date: 2026-10-05` keeps it, and one without gets the newest product's. A layout's `computed: { date: ... }` that returns a value without looking at `data.date` replaces every page's own, so a page that sets one, and even one with a date that isn't one, shows the layout's instead (The North Fake study's first guide showed the wrong day).
+
+## A post's "updated" line
+
+A post that changed after it went up can say so: "Posted January 5, 2026, updated February 10, 2026". The date comes from front matter when the post writes one (`updated: 2026-03-01`, as Hexo's posts and many Jekyll ones do), and otherwise from git: with `lastModified: "git"` (the starters set it), `page.updated` (above) is the last commit that changed the post's file, and it's unset until a commit after the one that added it, so a new site's first commit doesn't make every post "updated" that day.
+
+A filter in the config works the same in every template language, and keeps the rule in one place:
+
+```js
+// ssqch.config.js
+const day = (d) => d.toISOString().slice(0, 10);
+
+export default defineConfig({
+  lastModified: "git",
+  filters: {
+    // "2026-01-05", or "2026-01-05, updated 2026-02-10" once it changed on a later day.
+    postDates: (page, updated) => {
+      const changed = updated ?? page.updated;
+      return changed && day(changed) > day(page.date) ? `${day(page.date)}, updated ${day(changed)}` : day(page.date);
+    },
+  },
+});
+```
+
+Call it as `{{ postDates(page, updated) }}` in Jinja, Nunjucks and Edge, and `{{ page | postDates: updated }}` in Liquid. The blog starter's `postDates` filter does the same with its `readableDate`. Without a filter, in the layout itself:
+
+```jinja
+{# Jinja and Nunjucks #}
+{% set changed = updated or page.updated %}
+<p>Posted {{ page.date | dateformat("%B %-d, %Y") }}{% if changed %}, updated <time datetime="{{ changed | dateformat("iso") }}">{{ changed | dateformat("%B %-d, %Y") }}</time>{% endif %}</p>
+```
+
+```liquid
+{% assign changed = updated | default: page.updated %}
+<p>Posted {{ page.date | date: "%B %-d, %Y" }}{% if changed %}, updated {{ changed | date: "%B %-d, %Y" }}{% endif %}</p>
+```
+
+```edge
+@let(changed = updated || page.updated)
+<p>Posted {{ page.date.toISOString().slice(0, 10) }}{{ changed ? `, updated ${changed.toISOString().slice(0, 10)}` : "" }}</p>
+```
+
+- **Where git's date comes from:** the last commit that changed the file, so fixing a typo counts as an update. To say "updated" only for changes that matter, write `updated:` in front matter when you make one, and leave `page.updated` out of the line.
+- **In CI,** check out the whole history (`fetch-depth: 0` in GitHub Actions), or every post looks as if its only commit added it, and none says "updated". A file renamed in a commit starts its history there.
+- **A "Last updated" line on every page** (a docs site's footer) is `page.lastModified`, which is there from the first commit: `page.updated` is for a post whose first version is its date.
+- **For search engines and agents,** the same date is JSON-LD's `dateModified` (`"dateModified": "{{ changed | dateformat("iso") }}"`). `sitemapPlugin()`'s `<lastmod>` is the page's date, not this one.

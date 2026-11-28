@@ -63,7 +63,7 @@ On the httpx docs (Material, 24 pages), this config, with no template changed an
 | `use_directory_urls: true` | The default: `install.md` is `/install/` |
 | `plugins: [search]` (on when `plugins` isn't set) | [Pagefind](https://pagefind.app) after the build: `afterBuild: { run: "npx -y pagefind --site dist" }`. Material's own search box reads MkDocs' `search/search_index.json`, which isn't in ssqch yet: a page that loops over `collections.all` can write it |
 | `mkdocs-redirects` | `redirectsPlugin({ redirects })` from `ssqch/redirects`, or `aliases` on each page |
-| `git-revision-date-localized` | `lastModified: "git"`, then `page.lastModified` |
+| `git-revision-date-localized` | `lastModified: "git"`, then `page.lastModified` (its `git_revision_date_localized`); Material's blog's `date.updated` is `date.updated` in the page's data, and `page.updated` is git's ([A post's "updated" line](../templates.md#a-posts-updated-line)) |
 | A page with no date of its own | Its file's time in ssqch, which a checkout or a save moves: dates and the order of lists change from one build to the next, and on each save `ssqch serve` renders the pages that show it (every page that reads collections, when the site's code sorts by dates). `dateFallback: "git"` gives it its last commit's date (`ssqch scout` counts the pages that have none) |
 | `mkdocs-macros` (Jinja in Markdown) | Built in: Markdown runs through Jinja first (`markdownEngine: "jinja"`, the default) |
 | `extra_css` with Sass | `sassPlugin()` from `ssqch/sass` |
@@ -88,6 +88,7 @@ On the httpx docs (Material, 24 pages), this config, with no template changed an
 | `def_list` | `markdown: { definitionLists: true }` |
 | `md_in_html` (`markdown="1"`) | The `markdown` filter, or a container |
 | `pymdownx.emoji` (`:smile:`) | Not built in; write the emoji |
+| `pymdownx.arithmatex` (`generic: true`) with KaTeX or MathJax in `extra_javascript` | `markdown: { math: true }`, and the same scripts in the theme's layout ([Math with KaTeX or MathJax](../markdown.md#math-with-katex-or-mathjax)). A formula is `<span class="math math-inline">\(...\)</span>` where Arithmatex wrote `class="arithmatex"`, so a script that looks for that class looks for `math` instead; KaTeX's auto-render reads the whole page. Pages that write `\(...\)` or `\[...\]` need the `preprocess` in the [Hugo trailhead](from-hugo.md#content) |
 
 > [!NOTE]
 > **Byte for byte:** a move that has to match MkDocs' output exactly needs four things from Python today: Pygments for highlighted code (codehilite's markup and tokens), mkautodoc or mkdocstrings for API pages, Material's search indexer for `search/search_index.json`, and Python's gzip for `sitemap.xml.gz`. Run them once per build in `beforeBuild` or `afterBuild`. For the rest of Python-Markdown's ways (raw HTML blocks to their closing tag, lists nested at four spaces, `"` as it is in text, `<hr />`), set `markdown: { dialect: "python-markdown" }`. The fresh httpx move matched MkDocs byte for byte this way.

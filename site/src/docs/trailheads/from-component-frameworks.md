@@ -110,8 +110,51 @@ What doesn't have an equivalent: client-side routing between pages (links are or
 
 ## Per framework
 
-- **Astro:** `.astro` components are the closest to templates: the frontmatter script becomes data (front matter, `_data`, or a filter) and the template below it becomes Jinja or Edge. Starlight sites map onto `ssqch init --starter docs`.
-- **Next.js:** only statically exported pages (`output: "export"`) move. `next/link` and `next/image` become `<a>` and `<img>`; `getStaticProps` becomes a data file, and `generateStaticParams` pagination. `public/` is `passthrough: [{ public: "/" }]`. `ssqch scout` lists the route files and each of these with counts.
+- **Astro:** `.astro` components are the closest to templates: the frontmatter script becomes data (front matter, `_data`, or a filter) and the template below it becomes Jinja or Edge. Starlight sites map onto `ssqch init --starter docs`. An `.mdx` page with React components keeps them: rename it to `.md`, keep its imports, and take the `client:*` directives off the tags, since `hydrate` says which components run in the browser. A `client:visible` left on a tag is ignored without a word, and the component is HTML only. Before:
+
+  ```mdx
+  ---
+  title: Cedar Trail
+  layout: ../layouts/Trail.astro
+  ---
+  import Counter from "../components/Counter.jsx";
+
+  <Counter client:visible start={3} label="Pine cones" />
+  ```
+
+  After, as `src/trails/cedar.md`, with `layout: trail.jinja` (the `.astro` layout as a template) and the config:
+
+  ```md
+  import Counter from "../components/Counter.jsx";
+
+  <Counter start={3} label="Pine cones" />
+  ```
+
+  ```js
+  import { reactPlugin } from "ssqch/react";
+
+  export default defineConfig({ plugins: [reactPlugin({ hydrate: { Counter: "visible" } })] });
+  ```
+
+  The page gets the button as HTML, wrapped in `<ssqch-react data-hydrate="visible">`, and one script that runs it when it scrolls into view. `client:load` and `client:idle` are `"load"` and `"idle"`; `client:only` has no equivalent, since every component renders on the server first.
+- **Next.js:** only statically exported pages (`output: "export"`) move. `next/link` and `next/image` become `<a>` and `<img>`; `getStaticProps` becomes a data file, and `generateStaticParams` pagination. `public/` is `passthrough: [{ public: "/" }]`. `ssqch scout` lists the route files and each of these with counts. A route's page (`app/trails/page.jsx`) becomes a template, and the components it renders stay React: `components` makes them tags in every page and layout without an import, and a `"use client"` component is one to hydrate:
+
+  ```js
+  // ssqch.config.js
+  import { reactPlugin } from "ssqch/react";
+
+  export default defineConfig({
+    plugins: [reactPlugin({ components: { Counter: "src/components/Counter.jsx" }, hydrate: { Counter: "visible" } })],
+  });
+  ```
+
+  ```jinja
+  {# src/trails/index.jinja, from app/trails/page.jsx #}
+  <main>
+    <h1>{{ title }}</h1>
+    <Counter start={3} label="Trails hiked" />
+  </main>
+  ```
 - **Gatsby:** source plugins become data files (`fetch`, or reading files with `node:fs`), page queries become collections, and `gatsby-node.js` `createPages` becomes pagination. `ssqch scout` lists them with counts, and each `gatsby-*` plugin with ssqch's way. The usual remark plugins:
 
 | Gatsby | SiteSquatch |

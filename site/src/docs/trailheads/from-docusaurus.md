@@ -23,6 +23,7 @@ Two examples are distilled from reactnative.dev: [`versioned-docs`](https://gith
 | `i18n` | Not yet |
 | Several docs instances (`@docusaurus/plugin-content-docs` with an `id` each) | A folder for each in the input, each with its own directory data and sidebar data |
 | `docs: { path: "../docs" }`, content outside the site's folder | A link in the input to it (`ln -s ../../docs src/docs`): the build reads through links, `ssqch serve` watches what they lead to, and `lastModified: "git"` dates the pages by their commits |
+| `remark-math` with `rehype-katex` | `markdown: { math: { render: "katex" } }` with the site's own `katex` (`npm install -D katex`): every formula is rendered while the site builds, as rehype-katex does, and the layout links KaTeX's stylesheet ([Math with KaTeX or MathJax](../markdown.md#math-with-katex-or-mathjax)). With `math: true` alone, the TeX stays for a script in the page |
 | `remarkPlugins`, `rehypePlugins` | ssqch's Markdown has its own steps: `markdown.preprocess` for the source, render hooks for headings, links, images and fences, and transforms for the HTML. A remark plugin that only changes the text can run in `preprocess` with `unified`; most become a hook |
 | `themeConfig.prism.theme` | The highlighter's colors are the `--hl-*` properties of `/highlight.css`: set them for a Prism theme's colors, or `highlight: { css: false, classes: "prism" }` and the theme's own stylesheet |
 

@@ -63,6 +63,15 @@ export default defineConfig(({ env }) => ({
 
 The first hook empties the last index: Pagefind names its files by their contents and never deletes any, and `leaveNoTrace` leaves another tool's files alone, so without it every build's index stays in `dist/pagefind/` beside the new one, and a fresh copy of the site builds something else (The North Fake study's fresh copy had six such files). A function and not `rm -rf`, so it works on Windows too.
 
+**`reads: "output"`:** to search while serving too, run the two hooks in every build and mark each `{ run, reads: "output" }`, for a hook that reads only the output folder, its event and the site's files. A rebuild then still renders only the pages an edit can reach; a hook of the site's own without it makes every rebuild render every page ([What a rebuild renders](field-guide.md#step-4-build-it)):
+
+```js
+afterBuild: [
+  { run: ({ dirs }) => fs.rmSync(`${dirs.output}pagefind`, { recursive: true, force: true }), reads: "output" },
+  { run: "npx -y pagefind@1.6.0 --site dist", reads: "output" },
+],
+```
+
 Then Pagefind's Component UI in your layout: its stylesheet and script, and a search button with its dialog (Ctrl+K or Cmd+K opens it too). Mark the part of each page to index with `data-pagefind-body` (the `<main>`), or Pagefind indexes everything, navigation included:
 
 ```html

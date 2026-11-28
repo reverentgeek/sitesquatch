@@ -56,6 +56,18 @@ export default defineConfig({
 - **Sections:** an `_index.md` is a section's list page. In ssqch it's a page like any other: give it a layout in its folder's directory data, and list its folder's pages with a collection: a tag, or one in the config (`collections: { functions: (api) => api.byGlob("content/functions/**") }`).
 - **Page bundles:** a folder with `index.md` and its images is a bundle in both; set `bundles: true`.
 - **Headless pages** (`build.render: never`, snippets included elsewhere): `permalink: false`, or `ignore` them.
+- **Math:** Hugo's `markup.goldmark.extensions.passthrough` (with `params.math` and a partial that loads KaTeX or MathJax) is `markdown: { math: true }`, and the same script in the layout ([Math with KaTeX or MathJax](../markdown.md#math-with-katex-or-mathjax)). ssqch reads math between dollar signs. A page that writes `\(...\)` and `\[...\]`, as Hugo's docs suggest, loses their backslashes before math is read, with no warning, so turn them into dollar signs first:
+
+  ```js
+  // \(...\) and \[...\] as dollar signs, outside code, so `math: true` reads them.
+  const dollars = (source) => source.split(/(^```[\s\S]*?^```|`[^`\n]*`)/m).map((part, i) => i % 2 ? part : part
+    .replace(/\\\[([\s\S]+?)\\\]/g, (_, tex) => `$$${tex}$$`)
+    .replace(/\\\((.+?)\\\)/g, (_, tex) => `$${tex.trim()}$`)).join("");
+
+  export default defineConfig({ markdown: { math: true, preprocess: dollars } });
+  ```
+
+  `$5 and $10` stay prices either way. To render while the site builds, with no script in the page, use `math: { render: "katex" }` with the site's own `katex`.
 - **Summaries:** Hugo's `.Summary` is about the first 70 words, in whole paragraphs; ssqch's `page.excerpt` is what's before `<!-- more -->`, or else the first paragraph.
 
 ## Templates: Go templates in Jinja

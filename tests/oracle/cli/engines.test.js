@@ -563,9 +563,13 @@ test("liquid_page_front_matter_reads_say_the_rename", () => {
 		"_includes/head.liquid": "<meta content=\"{{ page.description }}\">{{ page.lantern }}",
 		"cedar.md": "---\nlayout: trail.liquid\ntitle: Cedar Trail\ndescription: Pine cones\n---\nx\n",
 		"ridge.md": "---\nlayout: trail.liquid\ntitle: Ridge Trail\ndescription: Stumps\n---\nx\n",
+		// DELIBERATE (0.16.3): `page.updated` is ssqch's own, there only sometimes, so the "updated"
+		// line's `updated | default: page.updated` beside front matter's `updated` is said nothing about.
+		"spruce.md": "---\nlayout: trail.liquid\ntitle: Spruce Trail\nupdated: 2026-03-01\n---\n{{ updated | default: page.updated | date: \"%Y\" }}\n",
 	});
 	const r = ssqch(["build", "--root", root]);
 	assert.ok(r.ok, r.log);
+	assert.ok(!r.log.includes("page.updated"), r.log);
 	const said = (key) => r.log.split(`: \`page.${key}\` is empty: in ssqch, front matter is at the top level, so it's \`${key}\``).length - 1;
 	assert.equal(said("title"), 1, r.log);
 	assert.equal(said("description"), 1, r.log);

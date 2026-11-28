@@ -143,6 +143,14 @@ None of that is written to the output folder: the server adds it to pages as it 
 
 **When changes aren't seen:** the server hears of a change from the system's file events, and some places send none: a Windows drive opened from WSL (`/mnt/c/...`), some Docker bind mounts, network shares. There it would build once and never again. Under WSL, a site on a Windows drive is watched by polling on its own; anywhere else, set `SSQCH_WATCH=poll` (`SSQCH_WATCH=poll ssqch serve`). Polling looks at every watched file's size and time every quarter of a second, or four times as long as a look takes (a 10,000-page site's look took 44 ms on a laptop, about a sixth of one core while serving), so a change shows a moment later than with events. The server says when it polls, and `SSQCH_WATCH=events` turns it off. On Linux, a site too big for the system's watches says so (`can't watch ...`): raise `fs.inotify.max_user_watches`, or poll.
 
+### A page that looks out of date
+
+When a page in the browser doesn't show an edit you saved, find out which step missed it:
+
+1. **Did a rebuild start?** The terminal says `Fresh tracks in <file>` for each save it hears. No line means the server didn't hear it: a file outside every watched folder (add its folder to `watch`), a file in `serve.ignore`, or a place that sends no file events ("When changes aren't seen", above).
+2. **Did it render the page?** `ssqch serve --verbose` lists each page a rebuild renders, `[ssqch] Writing ./dist/posts/cedar/index.html from ./src/posts/cedar.md`. Edit a post and you'll see the post and the pages that show it (the home page, a tag page); a page that isn't listed kept the file the last build wrote. "What a rebuild renders", above, says what reaches a page: a page that showed what you edited through something the server can't see (a command your code runs, a native module, a file read through `fs.open`) isn't listed.
+3. **Is it the rebuild, or the page?** Serve again with every page rendered on every rebuild: `SSQCH_INCREMENTAL=0 ssqch serve`. If the page is right with it and wrong without, that's a bug in ssqch: please report it, with the file you edited and the page that didn't change. If it's wrong both ways, the build itself makes it that way: `ssqch trace <page>` says where each of its values came from.
+
 ### On your phone
 
 The dev server listens on `127.0.0.1`, so only this machine can open the site. To look at it on a phone or a tablet (a real touch screen, the real small screen, a browser you don't have on your laptop), give it `--host`:
