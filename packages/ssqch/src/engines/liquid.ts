@@ -498,11 +498,15 @@ function liquidRenderer(env: EngineEnv, loaded: Set<string>): TemplateEngine["re
 	// says the rename once, for the whole build (osg #5; decided against a fallback, so `page`
 	// means the same in every engine).
 	const told = new Set<string>();
+	// Keys `page` has only sometimes (`page.updated` once a later commit changed the file,
+	// `page.lastModified` with the option on): reading one beside front matter of the same name
+	// (`updated | default: page.updated`, the "updated" line's recipe) isn't Jekyll's habit.
+	const sometimes = new Set(["updated", "lastModified"]);
 	const watched = (data: Data, ctx: RenderContext): Data => {
 		const page = data.page;
 		if (!isPlainObject(page) || told.size >= 20) return data;
 		const look = (key: string | symbol) => {
-			if (typeof key !== "string" || told.has(key) || Object.hasOwn(page, key) || !Object.hasOwn(data, key) || data[key] === undefined) return;
+			if (typeof key !== "string" || told.has(key) || sometimes.has(key) || Object.hasOwn(page, key) || !Object.hasOwn(data, key) || data[key] === undefined) return;
 			told.add(key);
 			// The page, not the template: the read can be in a layout or an include.
 			const shown = typeof page.inputPath === "string" ? page.inputPath.replace(/^\.\//, "") : path.relative(root, path.resolve(root, ctx.inputPath)).split(path.sep).join("/");

@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use anyhow::{bail, Result};
-use pulldown_cmark::{html, Alignment, BlockQuoteKind, CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd, TextMergeStream};
+use pulldown_cmark::{html, Alignment, BlockQuoteKind, CodeBlockKind, CowStr, Event, LinkType, Options, Parser, Tag, TagEnd, TextMergeStream};
 use pulldown_cmark_escape::{escape_href, escape_html};
 use regex::Regex;
 
@@ -512,6 +512,9 @@ pub fn render(source: &str, opts: &MarkdownOptions, hooks: Option<&dyn Hooks>) -
     } else {
         TextMergeStream::new(Parser::new_ext(&source, opts.parser_options())).map(tilde).collect()
     };
+    if !containers.is_empty() {
+        events = restore_markers(events, &containers);
+    }
     if opts.smart_punctuation {
         keep_flags(&mut events);
         close_open_quotes(&mut events);
@@ -923,6 +926,10 @@ struct Container {
     line: usize,
     /// The lines between the markers, as written.
     source: String,
+    /// The opening and closing lines, as written (less their indentation), for a marker that
+    /// lands where Markdown keeps the line as text. A container left open has no closing line.
+    opened_with: String,
+    closed_with: String,
 }
 
 const OPEN: &str = "<!--ssqch:container:open:";
@@ -978,6 +985,7 @@ fn mark_containers<'a>(source: &'a str, found: &mut Vec<Container>, markdown_it:
                     if colons >= opened {
                         stack.pop();
                         keep(found, &stack);
+                        found[id].closed_with = body.to_string();
                         let indent = if markdown_it && indent.len() < 4 { at } else { indent };
                         out.push_str(&format!("{}{}{}-->\n", indent, CLOSE, id));
                         continue;
@@ -990,7 +998,7 @@ fn mark_containers<'a>(source: &'a str, found: &mut Vec<Container>, markdown_it:
                 // `:::tip[A title]` (Docusaurus' spelling) has the args `A title`.
                 let args = rest[name_len..].trim();
                 let args = args.strip_prefix('[').and_then(|a| a.strip_suffix(']')).unwrap_or(args);
-                found.push(Container { name: rest[..name_len].to_string(), args: args.trim().to_string(), line: n + 1, source: String::new() });
+                found.push(Container { name: rest[..name_len].to_string(), args: args.trim().to_string(), line: n + 1, source: String::new(), opened_with: body.to_string(), closed_with: String::new() });
                 stack.push((id, colons, indent));
                 out.push_str(&format!("{}{}{}-->\n", indent, OPEN, id));
                 continue;
@@ -1009,6 +1017,57 @@ fn mark_containers<'a>(source: &'a str, found: &mut Vec<Container>, markdown_it:
         out.push_str(&format!("{}{}-->\n", CLOSE, id));
     }
     Cow::Owned(out)
+}
+
+/// Take back every marker that isn't an HTML block of its own: raw HTML, indented code, a
+/// paragraph or code span that ran over the line keeps the line as written, as Markdown does, and
+/// no page has ssqch's comment. A marker block that's indented (the indentation is an event of its
+/// own) is made the block `marker` reads.
+fn restore_markers<'a>(events: Vec<Event<'a>>, containers: &[Container]) -> Vec<Event<'a>> {
+    let restore = |text: CowStr<'a>| -> CowStr<'a> {
+        if !text.contains("<!--ssqch:container:") {
+            return text;
+        }
+        let mut out = text.to_string();
+        for (id, c) in containers.iter().enumerate() {
+            out = out.replace(&format!("{}{}-->", OPEN, id), &c.opened_with).replace(&format!("{}{}-->", CLOSE, id), &c.closed_with);
+        }
+        out.into()
+    };
+    let lone = |html: &str| {
+        let html = html.trim();
+        [OPEN, CLOSE].iter().any(|prefix| html.strip_prefix(prefix).and_then(|rest| rest.strip_suffix("-->")).is_some_and(|id| id.parse::<usize>().is_ok()))
+    };
+    let mut out = Vec::with_capacity(events.len());
+    let mut events = events.into_iter().peekable();
+    while let Some(event) = events.next() {
+        match event {
+            Event::Start(Tag::HtmlBlock) => {
+                // The block's lines, each an `Html` event and its indentation a `Text` one.
+                let mut inside = Vec::new();
+                while let Some(Event::Html(_) | Event::Text(_)) = events.peek() {
+                    inside.extend(events.next());
+                }
+                out.push(Event::Start(Tag::HtmlBlock));
+                let whole: String = inside.iter().map(|e| if let Event::Html(h) | Event::Text(h) = e { h.as_ref() } else { "" }).collect();
+                if lone(&whole) {
+                    out.push(Event::Html(format!("{}\n", whole.trim()).into()));
+                } else {
+                    out.extend(inside.into_iter().map(|e| match e {
+                        Event::Html(h) => Event::Html(restore(h)),
+                        Event::Text(t) => Event::Text(restore(t)),
+                        other => other,
+                    }));
+                }
+            }
+            Event::Html(h) => out.push(Event::Html(restore(h))),
+            Event::InlineHtml(h) => out.push(Event::InlineHtml(restore(h))),
+            Event::Text(t) => out.push(Event::Text(restore(t))),
+            Event::Code(t) => out.push(Event::Code(restore(t))),
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 /// The container id if `events[i..]` is an HTML block holding just a marker.
@@ -1190,7 +1249,7 @@ impl Writer<'_, '_> {
                         j += 1;
                     }
                     if j >= events.len() || depth != 0 {
-                        bail!("line {}: container `{}` has to close (with `:::`) inside the block it opened in, such as the same list item", c.line, c.name);
+                        bail!("line {}: container `{}` has to close (with `:::`) inside the block it opened in, such as the same list item. Raw HTML takes every line up to a blank one, so leave a blank line between HTML and the closing `:::`", c.line, c.name);
                     }
                     flush(&mut plain, out);
                     let (name, args, source) = (c.name.clone(), c.args.clone(), c.source.clone());
@@ -1200,7 +1259,15 @@ impl Writer<'_, '_> {
                     continue;
                 }
                 Event::Start(Tag::HtmlBlock) if marker(events, i, CLOSE).is_some() => {
-                    // A stray close (its container was opened inside other markup).
+                    // A stray close (its container was opened inside other markup, which kept that
+                    // line as written): this one shows too.
+                    let line = marker(events, i, CLOSE).and_then(|id| self.containers.get(id)).map(|c| c.closed_with.clone()).unwrap_or_default();
+                    if !line.is_empty() {
+                        flush(&mut plain, out);
+                        out.push_str("<p>");
+                        escape_html(&mut *out, &line).ok();
+                        out.push_str("</p>\n");
+                    }
                     i += 3;
                     continue;
                 }
@@ -1793,6 +1860,30 @@ mod tests {
         o.apply(&Value::from_pairs([("containers", Value::from("markdown-it"))])).unwrap();
         assert!(o.containers && o.markdown_it_containers);
         assert!(o.apply(&Value::from_pairs([("containers", Value::from("loose"))])).unwrap_err().to_string().contains("markdown.containers must be true, false or \"markdown-it\", not \"loose\""));
+    }
+
+    // A `:::` line indented, in raw HTML or in indented code left ssqch's own marker comments in
+    // the page (0.16.2 and before). No page has them, whatever is around the line.
+    #[test]
+    fn container_markers_never_reach_the_page() {
+        // Indented one to three spaces, a container all the same.
+        for indent in [" ", "  ", "   "] {
+            assert_eq!(md(&format!("{0}::: note\n{0}Indented.\n{0}:::\n", indent)), "<div class=\"note\">\n<p>Indented.</p>\n</div>\n");
+        }
+        // In raw HTML the lines are HTML, as written.
+        assert_eq!(md("<div>\n::: note\nInside a div.\n:::\n</div>\n"), "<div>\n::: note\nInside a div.\n:::\n</div>\n");
+        assert_eq!(md("<pre>\n::: note\nx\n:::\n</pre>\n"), "<pre>\n::: note\nx\n:::\n</pre>\n");
+        // Four spaces are a code block, which shows the lines.
+        assert_eq!(md("Text.\n\n    ::: note\n    x\n    :::\n"), "<p>Text.</p>\n<pre><code>::: note\nx\n:::\n</code></pre>\n");
+        // The opening line taken by raw HTML, the closing one left over: both show.
+        assert_eq!(md("<div>\n::: note\n\nx\n\n:::\n"), "<div>\n::: note\n<p>x</p>\n<p>:::</p>\n");
+        for source in ["> ::: note\n> q\n> :::\n", "- ::: note\n  x\n  :::\n", "<!--\n:::\nkept\n-->\n", "text\n    ::: note\n", "`a\n::: b`\n"] {
+            let html = render(source, &MarkdownOptions::default(), None).unwrap_or_default();
+            assert!(!html.contains("ssqch:container"), "{:?}: {}", source, html);
+        }
+        // Opened outside raw HTML, closed in it: an error that says why.
+        let err = render("::: note\n<div>x</div>\n:::\n", &MarkdownOptions::default(), None).unwrap_err();
+        assert!(err.to_string().contains("leave a blank line"), "{}", err);
     }
 
     #[test]

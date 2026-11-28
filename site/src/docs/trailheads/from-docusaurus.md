@@ -5,7 +5,7 @@ description: "Docusaurus sites are React apps that happen to render documentatio
 ---
 Docusaurus sites are React apps that happen to render documentation; ssqch builds the same documentation as static HTML that needs no JavaScript to read. The move is mostly mechanical for Markdown pages, and takes a decision for each React component: an Edge component, a container, or client-side JavaScript that stays.
 
-Two examples are distilled from reactnative.dev: [`versioned-docs`](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/versioned-docs/) (versions, sidebars, tabs, a blog with authors) and [`component-docs`](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/component-docs/) (components in place of MDX, live examples).
+Two examples are inspired by a real-world site: [`versioned-docs`](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/versioned-docs/) (versions, sidebars, tabs, a blog with authors) and [`component-docs`](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/component-docs/) (components in place of MDX, live examples).
 
 ## The config
 
@@ -23,6 +23,7 @@ Two examples are distilled from reactnative.dev: [`versioned-docs`](https://gith
 | `i18n` | Not yet |
 | Several docs instances (`@docusaurus/plugin-content-docs` with an `id` each) | A folder for each in the input, each with its own directory data and sidebar data |
 | `docs: { path: "../docs" }`, content outside the site's folder | A link in the input to it (`ln -s ../../docs src/docs`): the build reads through links, `ssqch serve` watches what they lead to, and `lastModified: "git"` dates the pages by their commits |
+| `remark-math` with `rehype-katex` | `markdown: { math: { render: "katex" } }` with the site's own `katex` (`npm install -D katex`): every formula is rendered while the site builds, as rehype-katex does, and the layout links KaTeX's stylesheet ([Math with KaTeX or MathJax](../markdown.md#math-with-katex-or-mathjax)). With `math: true` alone, the TeX stays for a script in the page |
 | `remarkPlugins`, `rehypePlugins` | ssqch's Markdown has its own steps: `markdown.preprocess` for the source, render hooks for headings, links, images and fences, and transforms for the HTML. A remark plugin that only changes the text can run in `preprocess` with `unified`; most become a hook |
 | `themeConfig.prism.theme` | The highlighter's colors are the `--hl-*` properties of `/highlight.css`: set them for a Prism theme's colors, or `highlight: { css: false, classes: "prism" }` and the theme's own stylesheet |
 
@@ -134,3 +135,5 @@ What ssqch builds itself (its own templates, Markdown and highlighting) is a dif
 ## Starting point
 
 `ssqch init --starter docs` creates a docs site with a sidebar, a table of contents, tabs, notes and search, to move your pages into. To check the move, build both sites and run `ssqch diff build dist`.
+
+A file whose changes are all dates or years says `only dates changed (2025 -> 2026)`, and the end of the report counts them (`All 12 changed files differ only in dates or years`). The usual cause is a page with no `date` of its own (in [Docs, versions and sidebars](#docs-versions-and-sidebars)), dated by its file's time: give it a `date` or set `dateFallback: "git"`, and write a copyright year as `{{ now() | dateformat("%Y") }}`.

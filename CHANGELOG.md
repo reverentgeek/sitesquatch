@@ -9,6 +9,66 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## 0.16.3 - 2026-11-28
+
+### Fixed
+
+- A `:::` container indented by one to three spaces, or a `:::` line inside raw HTML, an indented
+  code block or a paragraph, left ssqch's own `<!--ssqch:container:...-->` comments in the page,
+  with no warning. An indented container renders now, and the others keep the line as written,
+  as Markdown does. A container closed inside raw HTML says to leave a blank line.
+- `ssqch serve` with a Tailwind watcher in `serve.run` started 2 s late on every run after the
+  first: Tailwind leaves a stylesheet that's already as it would write it and prints `Done`, and
+  the server waited the whole 2 s for a write. When the output already has CSS or JavaScript, a
+  first compile is over now once every tool has printed and been quiet for 0.3 s, so a Tailwind
+  site serves in about 1 s instead of 2.4 s.
+- Astro's `client:visible` (and the other `client:*`) left on a React component's tag rendered it
+  as HTML only with no word, and became one of its props. It's left off now, and the build warns
+  with the `hydrate` setting that does the same.
+- `image()` gave a copied SVG or animated GIF `size: 0` on a first build, its copy still on the
+  way; and `imagePlugin({ widths: ["auto"] })` was refused where `image()` takes it.
+- Liquid's hint for Jekyll's `page.title` habit no longer fires for `page.updated` and
+  `page.lastModified`, which `page` has only sometimes: the "updated" line's `updated | default:
+  page.updated` warned on every post with `updated` in its front matter.
+- `ssqch scout`: an MkDocs draft offered the retired `mkdocsTemplates: true`, and its theme to-do
+  never counted as done; Jekyll's `markdown="1"` to-do stayed with `fromJekyll()` in the config; a
+  rescan said `package.json` and the move's patch had been left out of `passthrough`; Astro's MDX
+  integration pointed at a line that might not be there; the `npm init` advice now sets `"type":
+  "module"`. An Eleventy move lists the pages `.gitignore` hid from Eleventy, which ssqch would
+  have published, and puts them in the draft's `ignore`, and lists ```` ```js/1 ```` line marks.
+- `ssqch docs markdown` answers with the Markdown page, after the `markdown` option's and
+  function's lines, where it gave the option's row and an excerpt and the page came last, under
+  "Also in". A name that's a page's title answers with the page.
+- `ssqch docs images` answers with the image plugin, which has a section of its own now ("Images",
+  in "The gear shed"), its options as a table with their defaults, where it answered with one
+  line of the feed how-to: the plugin was one list item of about 6,000 characters.
+- `ssqch diff` said "All 1 changed file differ only in dates or years". `ssqch docs` finds a list
+  item by its bold label ("ssqch's cache") and a trailhead's heading with or without backticks,
+  and answers a plugin option with its own table row before a paragraph that mentions it.
+- The docs said `slugify`'s `ascii` matches Eleventy's `slugify` (it matches the `slugify`
+  package, Eleventy's `slug`), and that `diff --ignore` takes a JavaScript regex (it's Rust's,
+  with no look-around).
+
+### Changed
+
+- What the new-site reruns looked for is in the docs: what `llmsPlugin`'s `section` and `sort`
+  get, that `date` is checked without a schema, that a gone page's file stays without
+  `leaveNoTrace`, that `dirs` end in `/`, and blueprints in the field guide. `ssqch serve --help`
+  says it writes a development build into the output folder. The docs starter's Deploying page
+  runs `ssqch patrol` before the first deploy, and its line marks show the list form (`{1,3}`).
+- How-tos for a post's "updated" line (front matter's `updated`, or `page.updated`, in Jinja,
+  Liquid and Edge) and for a page that looks out of date while serving; Pagefind while serving,
+  with `reads: "output"`; `%SSQCH_OUTPUT%` on Windows. The trailheads say what Eleventy's `git
+  Last Modified`, Hexo's `updated`, jekyll-last-modified-at and MkDocs' revision date become, how
+  Hugo's, MkDocs' and Docusaurus' math settings move (with a `preprocess` for `\(...\)`), and an
+  Astro and a Next.js page with `reactPlugin()`.
+- The trailheads grew where the moves asked: a worked Jekyll move, an MDX codemod, what to check
+  beyond an Astro or Next.js site's pages, Eleventy's markdown-it, Prism and images, `this.page`
+  for Hugo and Hexo filters, highlighter and image-quality rows, and what `ssqch diff` says when
+  only dates changed. Also a page per item when titles repeat, what `avifEffort` costs, moving
+  0.7's quality numbers (every image encodes once again), and caching `.cache/ssqch` on GitHub
+  Pages. Examples drawn from real-world sites no longer name them.
+
 ## 0.16.2 - 2026-11-27
 
 ### Added

@@ -3,7 +3,7 @@ title: "Trailhead: moving from VitePress"
 navTitle: "From VitePress"
 description: "VitePress builds each Markdown page into a Vue component; SiteSquatch reads the same Markdown and writes HTML."
 ---
-VitePress builds each Markdown page into a Vue component and ships a client app that hydrates it. SiteSquatch reads the same Markdown and writes HTML, so a move keeps your pages as they are and turns the theme into templates. What takes the work is Vue in your pages: the components they use, and the parts that run in the browser. The vuejs.org docs (111 pages, 33 component names) moved with no Markdown page edited, 99.9% of their article text the same as VitePress's, and the generator step at 0.54 s against VitePress's 5.7 s.
+VitePress builds each Markdown page into a Vue component and ships a client app that hydrates it. SiteSquatch reads the same Markdown and writes HTML, so a move keeps your pages as they are and turns the theme into templates. What takes the work is Vue in your pages: the components they use, and the parts that run in the browser. A large real-world VitePress docs site (111 pages, 33 component names) moved with no Markdown page edited, 99.9% of their article text the same as VitePress's, and the generator step at 0.54 s against VitePress's 5.7 s.
 
 ## Scouting
 
@@ -12,7 +12,7 @@ VitePress builds each Markdown page into a Vue component and ships a client app 
 A whole move with the loop, scout's report before, halfway and at the end, with `baseline` and `diff` between: [A move, step by step](../agents.md#a-move-step-by-step).
 
 ```js
-// ssqch.config.js, as scout drafts it for vuejs.org
+// ssqch.config.js, as scout drafts it for a real-world docs site
 import { sitemapPlugin } from "ssqch/sitemap";
 import { vuePlugin } from "ssqch/vue";
 import { fromVitepress } from "ssqch/from-vitepress";
@@ -28,7 +28,7 @@ export default {
 	plugins: [
 		fromVitepress(),
 		vuePlugin({ components: { VueSchoolLink: ".vitepress/theme/components/VueSchoolLink.vue", ScrimbaLink: ".vitepress/theme/components/ScrimbaLink.vue" }, hydrate: "visible" }),
-		sitemapPlugin({ url: "https://vuejs.org" }),
+		sitemapPlugin({ url: "https://example.com" }),
 	],
 };
 ```
@@ -53,7 +53,7 @@ export default {
 | `[[toc]]` | The same, in any case |
 | `<script setup>`, `<style>`, `<ClientOnly>` in a page | Left out by `fromVitepress()`, as VitePress writes none of it |
 | A component in a page (`<VueSchoolLink href="..." />`) | A template in `_includes/components/VueSchoolLink.*`, with `component.props` and `component.content` ([components](../templates.md)) |
-| A `.vue` component a page imports, or the theme registers | `vuePlugin()` from `ssqch/vue` renders it with your Vite and Vue at build time; with `fromVitepress()`, VitePress's loaders and `useData()` work in it too; `hydrate: "visible"` runs it in the browser as an island (the vuejs.org demos work this way). Scout drafts it, with the theme's `app.component()`s. |
+| A `.vue` component a page imports, or the theme registers | `vuePlugin()` from `ssqch/vue` renders it with your Vite and Vue at build time; with `fromVitepress()`, VitePress's loaders and `useData()` work in it too; `hydrate: "visible"` runs it in the browser as an island (a real-world site's demos work this way). Scout drafts it, with the theme's `app.component()`s. |
 | A component with state, without Vue | Its HTML from a template, and what it does from a custom element in `ssqch/elements` |
 | `themeConfig.nav` and `sidebar` | Data: move them to `_data/themeConfig.js` and import that file in `.vitepress/config.ts`, so both read one list. `navTree` marks the page you're on; a sidebar keyed by path is the longest key the page's URL starts with. In Jinja, read `link.get("items")`: `link.items` is the dict's method where there's no key. |
 | The default theme's `Layout`, a theme's slots | A layout in `_includes/`. The theme's markup is in your build's HTML; `toc()`, `navTree` and `navPager` make the outline, the sidebar and the pager. |
@@ -67,7 +67,7 @@ export default {
 
 ## Keeping your VitePress theme
 
-You don't have to rebuild your theme as templates: `vuePlugin()` can render it around each page, so its nav, sidebar, outline and footer are the HTML VitePress writes (the vuejs.org move's theme came out with no differences). It takes a wrapper component and a layout, about 30 lines, and nothing in your pages changes. ssqch has no option for this: a theme's way of placing the page (`<Content />`) and reading `useData()` is VitePress's own.
+You don't have to rebuild your theme as templates: `vuePlugin()` can render it around each page, so its nav, sidebar, outline and footer are the HTML VitePress writes (one real-world move's theme came out with no differences). It takes a wrapper component and a layout, about 30 lines, and nothing in your pages changes. ssqch has no option for this: a theme's way of placing the page (`<Content />`) and reading `useData()` is VitePress's own.
 
 A wrapper that renders the theme, with the page as its slot. On the server, the theme's `<Content />` is the page ssqch rendered; in the browser (with `hydrate`), it's the HTML the server wrote:
 
@@ -125,7 +125,7 @@ And in `ssqch.config.js`, the wrapper as a component every page can use, with `h
 
 What it costs, and the choices:
 
-- **`hydrate` is for every component.** With it, the theme runs in the browser too (the vuejs.org move's dark mode, Options/Composition switch and sidebar work), and so does every demo; without it, the pages are HTML only, and the parts that need JavaScript are custom elements from `ssqch/elements`.
+- **`hydrate` is for every component.** With it, the theme runs in the browser too (one real-world move's dark mode, Options/Composition switch and sidebar work), and so does every demo; without it, the pages are HTML only, and the parts that need JavaScript are custom elements from `ssqch/elements`.
 - **`page: true`:** ssqch's `page` is its own. Give those pages a layout of their own (`layout: "page.njk"`), or read the value from the file in a `computed` (`vitepressPage: (data) => /^page:\s*true$/m.test(readFileSync(data.page.inputPath, "utf8"))`, in the input folder's data) and pass it to `frontmatter` as `page`.
 - **A dynamic route's `relativePath`** is its page's own: `vuePlugin()` gives `useRoute()` the page's URL, and the layout can pass `page.url` the same way.
 
@@ -138,8 +138,10 @@ VitePress compiles each page into a Vue component, so a page can have Vue in its
 - **Shiki's colors:** ssqch highlights with its own classes (`highlight: true`), so code is colored by its stylesheet, not inline. A site with one Shiki theme (VitePress's `markdown.theme: "github-dark"`) has no `vp-adaptive-theme` on its code blocks: a fence hook of your own (`_includes/hooks/fence.*`, starting from the dialect's markup) writes them without it.
 - **`llms.txt`:** `llmsPlugin()` writes llmstxt.org's format, not vitepress-plugin-llms' word for word. For the same bytes, a page with `permalink: /llms.txt` that lists `collections.all` writes your own.
 - **What only runs in VitePress's app:** a REPL, `<Teleport>`, and components that read the router at run time need their own JavaScript in the browser: a custom element, or Vue loaded for that part.
-- **Speed in the dev server:** VitePress compiles the one module the browser asks for (a few milliseconds); ssqch builds the site again (about half a second for vuejs.org, the Vue components kept from the last build when only pages changed).
+- **Speed in the dev server:** VitePress compiles the one module the browser asks for (a few milliseconds); ssqch builds the site again (about half a second for a 111-page site, the Vue components kept from the last build when only pages changed).
 
 ## Checking the move
 
 `ssqch diff .cache/ssqch/baseline/ref-1 dist` leaves out Vue's scoped-style attributes (`data-v-*`), its server renderer's `<!--[-->` markers and Vite's fingerprints (`style.Bfpn8qS8.css`). Expect two differences on every page: VitePress's client app in `<head>` (its scripts and preloads), and Shiki's inline colors where ssqch writes classes. The text should match. A Vite build's asset names and Vue's scope ids depend on the folder it ran in, so the reference builds' are their own; the comparison takes that into account.
+
+**Only dates:** a file whose changes are all dates or years says `only dates changed (2025 -> 2026)`, and the end of the report counts them (`All 12 changed files differ only in dates or years`). The usual cause is a page with no `date` of its own (in [What maps](#what-maps)), dated by its file's time: give it a `date` or set `dateFallback: "git"`, and write a copyright year as `{{ now() | dateformat("%Y") }}`.

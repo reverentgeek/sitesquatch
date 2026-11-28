@@ -5,7 +5,7 @@ description: "SiteSquatch keeps many of the same ideas as Eleventy (a data casca
 ---
 SiteSquatch keeps many of the same ideas as Eleventy (a data cascade, collections, pagination, layouts) but isn't a drop-in replacement: the config is one object instead of method calls, and names are SiteSquatch's own. Nunjucks and Liquid templates render as they are, so the first build usually comes early, and what's left is the config and a few front-matter keys.
 
-The [ReverentGeek blog](https://github.com/reverentgeek/blog) made this move (from Eleventy with Edge templates), and the [`blog-categories`](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/blog-categories/) example is distilled from eslint.org, an Eleventy site.
+The [ReverentGeek blog](https://github.com/reverentgeek/blog) made this move (from Eleventy with Edge templates), and the [`blog-categories`](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/blog-categories/) example is inspired by a real-world Eleventy site.
 
 ## Scouting
 
@@ -45,7 +45,9 @@ export default defineConfig(({ env }) => ({
 | `addWatchTarget` | `watch` |
 | `watchIgnores` | `serve: { ignore: [...] }`: files only a watcher (Tailwind, PostCSS) reads, so saving one doesn't rebuild |
 | `addPlugin` | `plugins`: objects with any of these keys, or functions that return one |
-| `on("eleventy.before")`, `on("eleventy.after")` | `beforeBuild`, `afterBuild` |
+| `addLayoutAlias("post", "layouts/post.njk")` | `layoutAliases: { post: "layouts/post.njk" }` |
+| `.eleventyignore`, `ignores.add()`, `.gitignore` | `ignore: ["drafts/**"]`, globs from the input folder. ssqch reads neither file, so a page one of them kept out of the build is published until it's listed (`ssqch scout` carries all three into the draft's `ignore`, `.gitignore`'s for the pages it hides now). |
+| `on("eleventy.before")`, `on("eleventy.after")` | `beforeBuild`, `afterBuild`. One that only reads the output (Pagefind, a list of files) says so, `{ run, reads: "output" }`, and `ssqch serve` then renders only the pages an edit can reach ([Search](../deploying.md#search)) |
 | `dir` | `dirs` (`dir` works too) |
 | `markdownTemplateEngine`, `htmlTemplateEngine` | `markdownEngine`, `htmlEngine` (Eleventy's names work too) |
 | `setLibrary("md", markdownIt(...).use(...))` | `markdown: { ... }` options, render hooks and containers (below), or keep your markdown-it as it is: `engines: { md }` ([Your own Markdown library](../markdown.md#your-own-markdown-library)) |
@@ -77,11 +79,14 @@ Where Eleventy's word means the same thing in ssqch, it works as it is: `ssqch d
 
 | Eleventy plugin | SiteSquatch |
 | --- | --- |
-| `@11ty/eleventy-img` | `imagePlugin()` from `ssqch/image`: every `<img>` becomes a `<picture>` |
+| `@11ty/eleventy-img` | `imagePlugin()` from `ssqch/image`: every `<img>` becomes a `<picture>`. Its defaults differ ([Images from eleventy-img](#images-from-eleventy-img)). |
+| eleventy-img's `Image(src, options)` in a data file or a shortcode | `await image(src, { widths, formats })` from `ssqch/image` ([Images from eleventy-img](#images-from-eleventy-img)) |
+| eleventy-plugin-nesting-toc's `toc` filter | `toc(content)`, built in. It writes the list alone, so the element around it is the layout's ([A table of contents](#things-that-work-differently)). |
+| The RSS plugin's 1.x names, `rssDate` and `rssLastUpdatedDate` | With `rssPlugin()` they work, and say ssqch's names once: `dateToRfc3339`, and `getNewestCollectionItemDate \| dateToRfc3339` |
 | `@11ty/eleventy-plugin-rss` | `rssPlugin()` from `ssqch/rss` for a feed template's filters, or its `feedPlugin({ url })` for the feed itself (v2's `feedPlugin`, with ssqch's names: `type` is `format`, `outputPath` is `output`, `collection: { name, limit }` is `collection` and `limit`, `metadata` is `url`, `title`, `description` and `author`) |
 | `@11ty/eleventy-plugin-syntaxhighlight` | `markdown: { highlight: true }`, or `highlight: { classes: "prism", css: false }` to keep your Prism theme's CSS ([Another highlighter's classes](../markdown.md#another-highlighters-classes)) |
 | A Prism language added in the plugin's `init({ Prism })`, or its `alias` option | `markdown: { highlight: { languages } }`: a function that returns `[text, kind]` tokens, another language's name (`cho: "chordpro"`), or a `.sublime-syntax` file (`ssqch docs languages`) |
-| markdown-it-anchor | Heading IDs are built in; add anchor links with a heading render hook |
+| markdown-it-anchor | Heading IDs are built in; add anchor links with a heading render hook ([Prism and permalink markup](#prism-and-permalink-markup-with-ssqchs-markdown)) |
 | markdown-it-footnote | Built in |
 | markdown-it-container | Built in: `::: name` |
 | markdown-it-attrs | `{#id .class}` on headings |
@@ -91,6 +96,69 @@ Where Eleventy's word means the same thing in ssqch, it works as it is: `ssqch d
 | A sitemap template | `sitemapPlugin({ url })` from `ssqch/sitemap` |
 | Redirect pages made with pagination | `redirectsPlugin()` from `ssqch/redirects`, with `aliases` front matter |
 
+## Images from eleventy-img
+
+`imagePlugin()` takes the place of the eleventy-img transform, and both encode with sharp. With no options, they don't write the same thing (compared with eleventy-img 7.1.1):
+
+| | eleventy-img's transform | `imagePlugin()` |
+| --- | --- | --- |
+| Formats and widths | WebP and JPEG, at the original's width | WebP and the source's own format, at 300, 600, 900, 1200 and 1500 pixels, never wider than the original |
+| An animated GIF | A still WebP and JPEG | The GIF as it is, still moving |
+| An SVG | Drawn as WebP and JPEG | The SVG as it is |
+| A link to a local image | Left as written | Pointed at a generated copy (`linkedImages: false` leaves it) |
+| Added to the `<img>` | `width` and `height` | Those, with `loading="lazy"`, `decoding="async"` and `sizes="auto"` |
+
+For the transform's markup while the move is checked (SVGs are still copied, and that's the difference left):
+
+```js
+import { imagePlugin } from "ssqch/image";
+
+export default {
+  plugins: [imagePlugin({
+    formats: ["webp", "jpeg"],
+    widths: ["auto"], // the original's width
+    defaultAttributes: {},
+    linkedImages: false,
+    webpQuality: 80, avifQuality: 50, avifEffort: 4, jpegQuality: 80,
+  })],
+};
+```
+
+**Quality settings:** eleventy-img hands `sharpWebpOptions`, `sharpAvifOptions` and `sharpJpegOptions` to sharp, and `imagePlugin()`'s four quality options are the same sharp numbers, so a number moves across as it is:
+
+| eleventy-img | `imagePlugin()` | Unset in eleventy-img (sharp's default) | Unset in ssqch |
+| --- | --- | --- | --- |
+| `sharpWebpOptions: { quality }` | `webpQuality` | 80 | 75 |
+| `sharpAvifOptions: { quality }` | `avifQuality` | 50 | 41 |
+| `sharpAvifOptions: { effort }` | `avifEffort` | 4 | 2 |
+| `sharpJpegOptions: { quality }` | `jpegQuality` | 80, without mozjpeg | 89, with mozjpeg |
+
+ssqch's JPEGs are always mozjpeg's, so at the same number they're other bytes, usually fewer. With these settings, one test picture's WebP came out byte for byte the same as eleventy-img's, its AVIF within 0.1% of the size, and its JPEG smaller. sharp's other settings (`lossless`, `sharpPngOptions`, `sharpOptions`) have no option: passing eleventy-img's names is an error that lists ssqch's.
+
+**`Image()` in a data file or a shortcode** is `image()`. The result has eleventy-img's shape, `{ webp: [{ format, width, height, url, sourceType, srcset, filename, outputPath, size }], jpeg: [...] }`, the smallest first:
+
+```js
+// src/_data/hero.js
+import { image } from "ssqch/image";
+
+export default async function () {
+  const files = await image("src/img/ridge.jpg", { widths: [600, "auto"], formats: ["webp", "jpeg"] });
+  return files.jpeg.at(-1); // the widest JPEG
+}
+```
+
+- **Options:** `widths`, `formats` and `name` (a name of your own for the files). The original's width is `"auto"`; eleventy-img's `null` is an error. Quality settings go on `imagePlugin()`, and `outputDir` and `urlPath` too: given to `image()`, they're errors.
+- **`formats: ["auto"]`** puts the files under the format they became and under `auto` as well, so a loop over `Object.values(files)` sees them twice.
+- **No `generateHTML()`:** write an `<img>` and let the plugin make the `<picture>`, or build the tags from the result ([Another crop on a phone](../plugins.md#another-crop-on-a-phone) does). Remote URLs aren't taken.
+
+**An `Image()`-made social card** is `imageUrl()`, a template function on every site. It takes the image's address on the site, not its file, and gives one copy, `{ url, width, height, type, format }`:
+
+```jinja
+{% set card = imageUrl("/img/ridge.jpg", { width: 1200, format: "png" }) %}
+<meta property="og:image" content="{{ absoluteUrl(card.url, site.url) }}">
+<meta property="og:image:width" content="{{ card.width }}">
+```
+
 ## Templates
 
 Nunjucks (`.njk`) renders with Nunjucks, the library Eleventy uses (ssqch's fork of it, which prints values as Nunjucks does: `true`, `a,b`), Liquid with liquidjs, Eleventy's Liquid library, and EJS (`.ejs`) with ejs (`include()` reads from `_includes`, as in Eleventy). Most templates work unchanged, shortcodes included; [Each template language](../template-languages.md) lists what differs (Liquid shortcodes become filters, for one). JavaScript templates (`.11ty.js`) need rewriting in a template language, or an engine of your own for a new extension: `engines: { page: (source, data) => html }` renders `.page` files. WebC isn't supported.
@@ -99,8 +167,14 @@ Nunjucks (`.njk`) renders with Nunjucks, the library Eleventy uses (ssqch's fork
 
 - **Templates in a passthrough folder aren't pages.** Eleventy renders a `feed.njk` inside a copied `static/` folder and also copies it. ssqch only copies it. Move templates out, or use a glob for the files to copy (`{ "src/static/*.{png,ico,svg}": "." }`).
 - **In Nunjucks, a filter called as a function loses to page data of the same name.** With `image:` in a post's front matter, `image(src)` is that string, not the filter. `src | image` and the tag form (`{% image src %}`) always reach the filter, and Edge's `image(src)` does too.
+- **`date: git Last Modified` and `date: Last Modified`** are Eleventy's words, and in ssqch they're a `date` that isn't one (the build stops at its line). Leave `date` out of those pages: an undated page takes its file's time, or with `dateFallback: "git"` its last commit's, which is `git Last Modified`. A post that keeps its published `date` and shows when it changed reads `page.updated` instead ([A post's "updated" line](../templates.md#a-posts-updated-line)). `git Created` and `Created` have no equivalent: write the date.
 - **A page without a date has its file's modification time,** not its creation time as in Eleventy. A footer with `{{ page.date.getFullYear() }}` can print a different year on every page, and `ssqch diff` says `differ only in dates or years`. For a copyright year, use the build's time: `{{ now() | dateformat("%Y") }}`. In data files, `dateformat` also saves formatting dates by hand (`toLocaleDateString`). While serving, every save of one renders the pages that show its date (every page that reads collections, when the site's code sorts by dates); `dateFallback: "git"` gives it its last commit's date instead (`ssqch scout` counts the pages that have none).
-- **`slugify` drops apostrophes** (`drews-brownies`), where a slug filter of your own might have split the words there (`drew_s_brownies`). `slugify(title, { separator: "_", apostrophes: "separate" })` matches that. It drops symbols too, where Eleventy's spells them out (`Old Growth & Cedar` is `old-growth-cedar`, and `old-growth-and-cedar` in Eleventy): `slugify(title, { ascii: true })` spells them out as Eleventy's does. Either way, `ssqch diff` shows any URL that changed before you swap one for the other.
+- **`slugify` isn't Eleventy's `slugify`,** which is the `@sindresorhus/slugify` package. Plain titles come out the same; accents, symbols and curly apostrophes don't. ssqch keeps `thomas-sjögren`, drops the `&` of `Old Growth & Cedar` (`old-growth-cedar`, where Eleventy writes `old-growth-and-cedar`) and joins `Drew’s` as `drews` (Eleventy splits that one, `drew-s`). `slugify(title, { ascii: true })` takes accents off and spells out `&`, though not as Eleventy does every time (`200%` becomes `200-percent`, and Eleventy writes `200`). `apostrophes: "separate"` splits at an apostrophe, the straight one too, and `separator: "_"` changes the dash. `stripTags: true` drops HTML tags before slugging (`Use <code>title</code>` is `use-title`). To keep every URL, keep the filter itself (below, in [Moving with identical output first](#moving-with-identical-output-first)), and run `ssqch diff` before swapping one for the other: a changed URL is a broken link.
+- **A table of contents comes without a wrapper.** `toc()` writes the list, `<ul>` (or `<ol>` with `ordered: true`) for `h2` and `h3`, and nothing for a page with no headings, so an element written around the call is left behind empty. Guard it: `{% set list = toc(content, { to: 4, ordered: true }) %}{% if list %}<nav class="toc">{{ list | safe }}</nav>{% endif %}` in Nunjucks, which is eleventy-plugin-nesting-toc's `<nav class="toc">`, ordered lists and `h2` to `h4`. In Liquid: `{% assign list = content | toc: to: 4, ordered: true %}{% if list != "" %}<nav class="toc">{{ list }}</nav>{% endif %}`.
+- **Some of Eleventy's built-in filters aren't there:** `log`, `slug`, `getCollectionItem`, `getCollectionItemIndex` and `inputPathToUrl` are errors until you define them (`ssqch scout` writes the first, third and fourth into the draft, and says how to port `slug`). `getPreviousCollectionItem` and `getNextCollectionItem` work.
+- **`url` gives the URL back as written.** Eleventy's also tidied it (`a/../b/` became `b/`, `./z` became `z`). A link that counted on that needs writing out.
+- **Data strings aren't templates.** With Eleventy's `dataTemplateEngine`, a data file could say `"{{ '/about/' | url }}"`; in ssqch it prints as written. Write `/about/`, or use a `computed` value or a `.data.js` file.
+- **Code fences mark lines with braces, counted from 1:** the syntax-highlight plugin's ```` ```js/1 ```` (the second line) is ```` ```js {2} ```` in ssqch. Left as it is, `js/1` is a language ssqch doesn't have, so the block isn't highlighted and nothing warns. Search the content for fences like it, or convert them as they're read ([below](#prism-and-permalink-markup-with-ssqchs-markdown)).
 - **`.length` works in Nunjucks,** on lists and strings, as in Eleventy (`{{ collections.post.length }}`); `| length` is the Jinja way and does the same.
 - **A data file can start with a byte-order mark** (SQL Server's and Excel's exports do): ssqch skips it in JSON, YAML, TOML, JavaScript and templates, as Node does.
 - **A folder of full-size photos** is what `imagePlugin()` from `ssqch/image` is for: every `<img>` gets sized, modern-format copies in a `<picture>`, and `image()` in a data file gives the URLs and dimensions without markup.
@@ -111,7 +185,50 @@ Nunjucks (`.njk`) renders with Nunjucks, the library Eleventy uses (ssqch's fork
 - **Includes come from `_includes`** (and themes), not from the project root as in Eleventy's Nunjucks. To show a source file in a page, read it in a filter: `filters: { readFile: (p) => fs.readFileSync(p, "utf8") }`.
 - **Filters get your real objects,** as in Eleventy, not copies: a filter that sorts or changes what it's given changes it for the pages rendered after it. Copy first (`[...posts].sort()`). Data that refers to itself (nav items whose `prev` and `next` point at each other) is fine.
 - **`{#id}` at the end of a Markdown line is a heading attribute,** not a Nunjucks comment, even though Markdown runs through Nunjucks or Jinja first.
-- **markdown-it-anchor's ids** need a slugger: `markdown: { headingIds: (text) => encodeURIComponent(text.trim().toLowerCase().replace(/\s+/g, "-")) }`, and a heading hook if you want its `tabindex="-1"`.
+- **markdown-it-anchor's ids** are `markdown: { headingIds: "markdown-it-anchor" }` (`What’s new?` is `what%E2%80%99s-new%3F`). Its `tabindex="-1"` and permalink are a heading hook's (below).
+
+## Prism and permalink markup with ssqch's Markdown
+
+When you move from markdown-it to ssqch's Markdown and the site's CSS or scripts expect the old markup, two [render hooks](../markdown.md) write the elements around the content. `classes: "prism"` keeps Prism's class names, so its theme still applies. The tokens are cut by ssqch's grammars, so a few spans differ from Prism's: this keeps the look and the structure, not the bytes (for the bytes, [keep markdown-it](#keeping-markdown-it)).
+
+```js
+// ssqch.config.js
+import { safe } from "ssqch";
+
+export default {
+  markdown: {
+    headingIds: "markdown-it-anchor",
+    highlight: { classes: "prism", css: false },
+    // Eleventy's ```js/1,3-4, counted from 0, as ssqch's ```js {2,4-5}, from 1.
+    preprocess: (source) => source.replace(/^([ \t]*(?:```+|~~~+)[\w+#-]+)\/([\d,\- ]+)$/gm, (_, fence, lines) => `${fence} {${lines.replace(/\d+/g, (n) => Number(n) + 1).replaceAll(" ", "")}}`),
+  },
+  // The syntax-highlight plugin's lineSeparator: "<br>".
+  filters: { brLines: (html) => safe(String(html).replace(/\n$/, "").replaceAll("\n", "<br>")) },
+};
+```
+
+The fence hook is where the plugin's `preAttributes` and `codeAttributes` go: write them on the `<pre>` and the `<code>` (here `tabindex="0"`).
+
+```njk
+{# _includes/hooks/fence.njk #}
+{%- if fence.lang -%}
+<pre class="language-{{ fence.lang }}" tabindex="0"><code class="language-{{ fence.lang }}">{{ (fence.highlighted or (fence.code | escape)) | brLines }}</code></pre>
+{%- else -%}
+<pre><code>{{ fence.code }}</code></pre>
+{%- endif %}
+```
+
+The heading hook writes markdown-it-anchor's `tabindex` and, here, its `linkInsideHeader` permalink with the `#` after the text. Copy the class and symbol your config gave it:
+
+```njk
+{# _includes/hooks/heading.njk #}
+<h{{ heading.level }} id="{{ heading.id }}" tabindex="-1">{{ heading.content | safe }} <a class="header-anchor" href="#{{ heading.id }}" aria-hidden="true">#</a></h{{ heading.level }}>
+```
+
+- **`aria-hidden="true"`** is the one thing added to the plugin's markup: it keeps the `#` out of `page.headings`, and so out of `toc()`.
+- **Without `lineSeparator: "<br>"`** (the plugin's default is a newline), keep `brLines` and take its `.replaceAll(...)` out: it still drops the last newline, as the plugin does.
+- **Marked lines:** with `classes: "prism"`, a marked line is the plugin's `<mark class="highlight-line highlight-line-active">`. The plugin also wraps the other lines of such a block in `<span class="highlight-line">`, and ssqch doesn't. Its added and removed lines (`js/1/3`) have no equivalent.
+- **The cost:** two templates and a filter of your own to maintain, which keep working until you change your mind about the markup.
 
 ## Moving with identical output first
 
@@ -122,12 +239,65 @@ A big site moves most safely in two steps: first the same pages, byte for byte, 
 - **Front matter strings:** `permalink` and `computed` strings never go through an engine of your own: they render with ssqch's template language (for a `.md` page, the `markdownEngine`), so your markdown-it never sees them.
 - **Install what Eleventy brought along:** liquidjs, nunjucks, gray-matter and luxon came with `@11ty/eleventy`, and a site's data files often import them without listing them. Pin the versions Eleventy had (`npm ls liquidjs nunjucks`), since the output depends on them.
 - **Plugins' filters, as they were:** the RSS plugin's are its exports (`const rss = require("@11ty/eleventy-plugin-rss")`, then `filters: { absoluteUrl: rss.absoluteUrl, htmlToAbsoluteUrls: (html, base) => (html ? rss.convertHtmlToAbsoluteUrls(html, base, { closingSingleTag: "slash" }) : ""), rssDate: rss.dateToRfc3339 }`), and eleventy-navigation's is `findNavigationEntries` (above). ssqch's own `absoluteUrl(url, base)` is on every site already, with the site's `base` in front, so `rss.absoluteUrl` is only for Eleventy's answer to the letter.
-- **Dates printed bare:** `{{ date }}` is `Date.toString()` in Eleventy (`Mon Mar 08 2021 00:00:00 GMT+0000 (Coordinated Universal Time)` with `TZ=UTC`) and ISO 8601 in ssqch. To match first, a transform can put Eleventy's text back; then format the date in the template (`{{ date | dateformat("iso") }}`), which also stops the page depending on the build machine's time zone. `ssqch diff` counts the two forms as dates and groups them.
+- **Slugs:** keep Eleventy's filters, not just their names. `npm install @sindresorhus/slugify` and `filters: { slugify: (text) => slugify(String(text), { decamelize: false }) }` is Eleventy 3's `slugify`, and takes the built-in's place. Its `slug` is the older `slugify` package, which keeps `.` and spells `200%` as `200percent`: `npm install slugify`, then `import slugifyPackage from "slugify"` and `filters: { slug: (text) => slugifyPackage(String(text), { lower: true }) }`. For heading ids made with that package (a markdown-it-anchor `slugify` option), give it to `headingIds` too: `markdown: { headingIds: (text) => slugifyPackage(text, { lower: true }) }` makes `## 200% More Pine Cones` `#200percent-more-pine-cones`.
+- **Unclosed elements and the minifier:** html-minifier-terser closes what a layout left open (`<main><section></main>` comes out with its `</section>`), and `minifyPlugin()` leaves it as written. It leaves out end tags HTML lets you skip too, such as `</p>` and `</li>`, which are harmless but show in `ssqch diff`. Browsers often hide the mistake, so it can be years old. Close the elements in the layout, which `ssqch diff` will point you to, or run html-minifier-terser as a transform until you do ([Packages](#packages)).
+- **Dates printed bare:** `{{ date }}` is `Date.toString()` in Eleventy (`Mon Mar 08 2021 00:00:00 GMT+0000 (Coordinated Universal Time)` with `TZ=UTC`) and ISO 8601 in ssqch. To match first, a transform puts Eleventy's text back (below); then format each date in its template (`{{ date | dateformat("iso") }}`), which also stops the page depending on the build machine's time zone, and delete the transform. `ssqch diff` counts the two forms as dates.
+- **The same time zone on both sides:** `ssqch baseline` builds Eleventy's copy with `TZ=UTC`, so build with `TZ=UTC ssqch build` too. A site's own `toLocaleDateString`, luxon without a zone and the transform below all read it.
+- **Minify last:** compare with both minifiers off until `ssqch diff` says `No differences`, then turn them on and look at what `--exact` shows. What's left is easier to read before every page is one line.
 - **Pages with the same date** (every undated page, with `SOURCE_DATE_EPOCH` or a baseline's pinned times) sort by path, folder by folder; Eleventy compares the paths as text, so `about-us.md` comes before `about/index.md` there and after it here. For Eleventy's order in a list that shows it (a sitemap over `collections.all`), sort in the template or define the collection: `collections: { all: (pages) => [...pages.all()].sort((a, b) => a.date - b.date || (a.inputPath < b.inputPath ? -1 : a.inputPath > b.inputPath ? 1 : 0)) }`.
 - **Undated pages' dates:** Eleventy gives them the file's creation time, so a sitemap's `<lastmod>` is the checkout's time and changes on every clone. `ssqch baseline` pins file times to the commit's; set `SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)` for `ssqch build`, and the two agree.
-- **Compare bytes:** `ssqch diff --exact`. Without `--exact`, whitespace between tags, image ids and how tags are written (attribute order, quotes, entities) are ignored.
+- **Compare bytes:** `ssqch diff --exact`. Without `--exact`, whitespace between tags, image ids and how tags are written (attribute order, quotes, entities) are ignored. With it, image names differ wherever ids do (`--ignore '/img/[A-Za-z0-9_-]{10}-'` leaves the ids out), and eleventy-img's transform rewrote every HTML page as it went (`<script defer>` came out as `<script defer="">`), which ssqch doesn't.
+
+The transform for bare dates changes ISO timestamps in the text of HTML pages, and leaves the quoted ones (`datetime="..."`, JSON-LD) alone:
+
+```js
+export default {
+  transforms: {
+    eleventyDates: (content, page) =>
+      page.outputPath.endsWith(".html")
+        ? content.replace(/(?<!["'=])\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\b(?!["'])/g, (iso) => new Date(iso).toString())
+        : content,
+  },
+};
+```
+
+An ISO timestamp a page meant to print as text changes too, and a bare date that Eleventy printed inside an attribute or a script stays ISO. `ssqch diff` shows both.
 
 Then move one feature at a time to ssqch's (Markdown, highlighting, minifying, the table of contents), with `ssqch diff` after each.
+
+### Keeping markdown-it
+
+A site whose markup comes from markdown-it and its plugins can keep all of it. This config gave the same bytes as Eleventy 3.1.8 (`ssqch diff --exact`) for a page with a permalink anchor, a `::: note` container, `breaks`, and Prism fences with marked lines, using markdown-it 14, markdown-it-anchor 9, markdown-it-container 4 and the syntax-highlight plugin 5.0.2:
+
+```js
+// ssqch.config.js
+import prismHighlighter from "@11ty/eleventy-plugin-syntaxhighlight/src/markdownSyntaxHighlightOptions.js";
+import markdownIt from "markdown-it";
+import anchor from "markdown-it-anchor";
+import container from "markdown-it-container";
+import { defineConfig } from "ssqch";
+
+const md = markdownIt({ html: true, breaks: true })
+  .use(anchor, { permalink: anchor.permalink.linkInsideHeader({ symbol: "#", class: "bookmark", placement: "after" }) })
+  .use(container, "note");
+
+// What Eleventy did to the library you gave setLibrary("md", ...).
+md.disable("code"); // Eleventy 3
+md.set({ highlight: prismHighlighter({ lineSeparator: "<br>", preAttributes: { tabindex: 0 } }) }); // the plugin's options (below)
+
+export default defineConfig({
+  markdownEngine: "liquid",
+  engines: { md: { render: (source) => md.render(source), cache: true } },
+  filters: { markdown: (text) => md.render(String(text ?? "")) },
+});
+```
+
+- **Install** what the config imports (`npm install -D markdown-it markdown-it-anchor ...`), at the versions the old site had (`npm ls markdown-it`, before removing `@11ty/eleventy`). Keep `@11ty/eleventy-plugin-syntaxhighlight` installed for its highlighter: it brings Prism with it, and works without Eleventy.
+- **The highlighter's options** are the ones you gave the plugin, with one difference: called this way, it joins lines with `<br>`, where the plugin's own default is a newline. If your Eleventy config set no `lineSeparator`, pass `lineSeparator: "\n"`.
+- **One line covers every `.md` page:** `engines: { md }` replaces ssqch's Markdown, so no folder needs a `render` of its own. ssqch's `markdown` options, containers and render hooks no longer apply to those pages.
+- **The `markdown` filter** stays ssqch's unless you define one, as above, so a front-matter string rendered with it matches the page around it.
+- **`env`:** the instance itself (`engines: { md }`) gets the page's data as `env`, as Eleventy gave it. The wrapper with `cache: true` doesn't, and caching is only right when the output depends on the source alone.
+- **Speed:** the library runs on Node, as it did. On a generated 500-page site of prose and code (an Apple silicon laptop, Node 26), `ssqch build` took about 0.2 s with markdown-it and Prism. ssqch's own Markdown with `highlight: true` took about 1 s with no `.cache/` yet, and 0.11 s with it.
 
 ## Packages
 
@@ -152,6 +322,8 @@ ssqch diff .cache/ssqch/baseline/ref-1 dist    # or ref-common, when the builds 
 ```
 
 It lists the URLs that were added and removed and what changed on each page, ignoring whitespace between tags, fingerprinted file names, eleventy-img's and `imagePlugin()`'s image ids, and markup browsers read the same (attribute order, `defer="defer"`, `<br/>`, `&#39;`); `--ignore <regex>` drops differences you expect (a generator meta tag, say). The link checker (`linksPlugin()`) catches pages and anchors that moved, and a `schemas` entry catches front matter that didn't survive the trip.
+
+**Only dates changed:** a file whose changes are all dates or years is noted `only dates changed (2024 -> 2026)` (a group of pages with the same change lists its lines instead, and `--format json` has `onlyDates: true` for each file), and the summary says `All 3 changed files differ only in dates or years`, or `3 of the 40 changed files` when there's more to look at. In a move from Eleventy it's usually a page with no `date`, which takes its file's time ([above](#things-that-work-differently)): give it one, set `dateFallback: "git"`, or print the build's year for a copyright line. A bare `Date.toString()` against ISO 8601 counts as a date change too ([Dates that changed](../comparing-builds.md)).
 
 If the site has a second build tool (Gulp, webpack, PostCSS) writing into the same folder, keep it for the first step: build with `ssqch build && <the tool>` (ssqch never touches files it didn't write) and give `ssqch baseline` both commands (`ssqch baseline "npx @11ty/eleventy && npx gulp build"`). ssqch needs Node 22.18 or newer, so a site pinned to an older Node moves its other tools too: build the old site once on the new Node and compare it with the old Node's build, so a difference the new Node makes isn't blamed on ssqch. When `ssqch baseline` says files vary, three builds show that they do, not which version is usual: `--runs 20` (or more) counts each version, and `.cache/ssqch/baseline/ref-common` has each file's most common one to compare with.
 

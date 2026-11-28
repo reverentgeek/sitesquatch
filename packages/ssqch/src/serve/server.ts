@@ -318,7 +318,8 @@ async function serving(first: Builder, { args, options, live, site, port, quiet 
 			live.startFirstCompile(info.output, FIRST_COMPILE_GRACE, () => started.anyRunning());
 		};
 		// Returns once a changed configuration has loaded.
-		builder = await watch({ builder, live, args, quiet, startedTools, firstBuild, sayWhere, restart });
+		const toolsQuiet = (ms: number) => companions.printedAndQuiet(ms);
+		builder = await watch({ builder, live, args, quiet, startedTools, firstBuild, sayWhere, restart, toolsQuiet });
 	}
 }
 
@@ -330,6 +331,12 @@ export const QUIET = 150;
  * hold the first build this long.
  */
 const FIRST_COMPILE = 2000;
+/**
+ * How long every tool has been quiet after printing when its first compile is taken as over
+ * without a write: Tailwind's watcher leaves a stylesheet that's already as it would write it, and
+ * prints `Done in 80ms` (mm #1: every start after the first waited the whole 2 s).
+ */
+const PRINTED_QUIET = 300;
 /** How long a missing stylesheet or script is taken for one the `serve.run` tools are still compiling, before it's warned about. */
 const FIRST_COMPILE_GRACE = 30_000;
 /** How much longer a tool that keeps writing can hold an update. */
@@ -347,6 +354,8 @@ interface Watching {
 	sayWhere: () => void;
 	/** Starts `serve.run`'s tools again, when something else deleted what they wrote. */
 	restart: () => Promise<void>;
+	/** Whether the running tools have printed and then been quiet for a while (`Companions.printedAndQuiet`). */
+	toolsQuiet: (ms: number) => boolean;
 }
 
 /**
@@ -354,7 +363,7 @@ interface Watching {
  * configuration came from changes, it's read again by a new process: if it loads, this returns
  * that builder (the caller has a new configuration to watch with); if not, the watch goes on.
  */
-async function watch({ builder, live, args, quiet, startedTools, firstBuild, sayWhere, restart }: Watching): Promise<Builder> {
+async function watch({ builder, live, args, quiet, startedTools, firstBuild, sayWhere, restart, toolsQuiet }: Watching): Promise<Builder> {
 	const site: SiteInfo = builder.site;
 	const tools = live.tools.length > 0;
 	const rx = new Channel<string[]>();
@@ -416,7 +425,7 @@ async function watch({ builder, live, args, quiet, startedTools, firstBuild, say
 		// What the build itself writes while it's watched is told apart as after a rebuild: the
 		// output's files by their contents, and sources by whether they've changed.
 		const built = async () => {
-			if (tools && startedTools) await firstCompile(site.output, quiet);
+			if (tools && startedTools) await firstCompile(site.output, quiet, toolsQuiet);
 			// What the build left, to tell a tool's write from the build's own: the output as it was,
 			// with the files the build put there as it left them.
 			const stamps = assetStamps(site.output);
@@ -728,10 +737,16 @@ async function publish(site: SiteInfo, live: Live, listing?: Listed[], touched?:
  * Wait for the `serve.run` tools' first compile, so the first build finds their files (a page
  * links `/assets/index.css`, not the fingerprinted copy a production build left) and the first
  * page served has its CSS: until a stylesheet or script in `output` changes, for
- * `FIRST_COMPILE` at most, and then until they stay the same for `QUIET`. A watcher writes when
- * it starts, even the contents that are there already.
+ * `FIRST_COMPILE` at most, and then until they stay the same for `QUIET`. Most watchers write
+ * when they start, even the contents that are there already; one that doesn't (Tailwind's, when
+ * its stylesheet is already as it would write it) has finished once every tool has printed and
+ * been quiet for `PRINTED_QUIET`, while the output has CSS or JavaScript from before. Into an
+ * output with none, a tool has something to write, so a banner (`tsc --watch`'s "Starting
+ * compilation") isn't taken for its end. With some, a tool that says it's starting and then
+ * compiles for longer is built past, as one slower than `FIRST_COMPILE` is: what it writes goes
+ * in when it's ready.
  */
-async function firstCompile(output: string, quiet: boolean): Promise<void> {
+async function firstCompile(output: string, quiet: boolean, toolsQuiet: (ms: number) => boolean): Promise<void> {
 	const started = performance.now();
 	let last = assetStamps(output);
 	let wroteAt: number | undefined;
@@ -743,6 +758,8 @@ async function firstCompile(output: string, quiet: boolean): Promise<void> {
 			wroteAt = performance.now();
 		} else if (wroteAt !== undefined) {
 			if (performance.now() - wroteAt >= QUIET) return;
+		} else if (last.size > 0 && toolsQuiet(PRINTED_QUIET)) {
+			return;
 		} else if (performance.now() - started >= FIRST_COMPILE) {
 			if (!quiet) diagnostics.progress(`[ssqch] serve.run's tools wrote no CSS or JavaScript in ${FIRST_COMPILE / 1000} s; building now, and what they write goes in when it's ready`);
 			return;

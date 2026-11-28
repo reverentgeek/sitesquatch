@@ -371,12 +371,20 @@ export function definedIn(site: SiteConfig, defines: readonly string[]): string 
 			if (hit !== undefined) return `${folder}/${hit.split(path.sep).join("/")}`;
 			continue;
 		}
-		// `has:ignore:**/*.data.ts`: a list at that path with the value in it.
+		// `has:ignore:**/*.data.ts`: a list at that path with the value in it (several values, a line
+		// each, all of them).
 		if (want.startsWith("has:")) {
-			const [, at, value] = /^has:([^:]+):(.*)$/.exec(want) ?? [];
+			const [, at, value] = /^has:([^:]+):([\s\S]*)$/.exec(want) ?? [];
 			let list: unknown = config;
 			for (const key of (at ?? "").split(".")) list = isPlainObject(list) ? (list as Record<string, unknown>)[key] : undefined;
-			if (Array.isArray(list) && list.includes(value)) return `${at}: "${value}"`;
+			if (Array.isArray(list) && value.split("\n").every((one) => list.includes(one))) return `${at}: "${value.split("\n").join('", "')}"`;
+			continue;
+		}
+		// `plugin-option:fromMkdocs.templates`: the plugin is there with that option on.
+		if (want.startsWith("plugin-option:")) {
+			const [name, key] = want.slice("plugin-option:".length).split(".");
+			const plugins = Array.isArray(config.plugins) ? config.plugins.flat(Infinity) : [];
+			if (plugins.some((p) => isPlainObject(p) && (p as { name?: unknown }).name === name && (p as { options?: Record<string, unknown> }).options?.[key])) return `${name}({ ${key}: true })`;
 			continue;
 		}
 		if (want.startsWith("plugin:")) {
@@ -979,6 +987,35 @@ export function eleventy(dir: string): Plan {
 		const rel = m[1].replace(/^\.\//, "").replace(/\/$/, "/**");
 		ignored.push(rel.startsWith(`${input}/`) && input !== "." ? rel.slice(input.length + 1) : rel);
 	}
+	// Which files the draft's `ignore` came from, for its comment.
+	let ignoredFrom = ".eleventyignore";
+	// Eleventy skips what `.gitignore` names (a drafts folder, notes); ssqch builds every file in
+	// the input folder, so the move would publish them.
+	if (!/setUseGitIgnore\(\s*false/.test(blankComments(configText))) {
+		// `--directory` names a folder that's ignored whole (`drafts/`) once.
+		const found = spawnSync("git", ["-C", dir, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--", input || "."], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+		const page = /\.(md|markdown|html|njk|liquid|hbs|ejs|haml|pug|webc|11ty\.c?js)$/;
+		// The output (ssqch leaves it out itself), the installs and the caches aren't the site's.
+		const built = (rel: string) => samePath(rel.replace(/\/$/, ""), output) || /(^|\/)(_site|\.cache|node_modules)\//.test(rel) || (output !== "." && rel.startsWith(`${output.replace(/^\.\//, "").replace(/\/$/, "")}/`));
+		const holdsPages = (rel: string): boolean => {
+			if (!rel.endsWith("/")) return page.test(rel);
+			try { return fs.readdirSync(path.join(dir, rel), { recursive: true }).map(String).some((f) => page.test(f) && !f.split(path.sep).includes("node_modules")); } catch { return false; }
+		};
+		const hidden = (found.status === 0 ? found.stdout.split("\0") : []).filter((rel) => rel !== "" && !built(rel) && holdsPages(rel)).sort(compareText);
+		if (hidden.length) {
+			const globs = hidden.map((rel) => {
+				const inside = input && input !== "." && rel.startsWith(`${input}/`) ? rel.slice(input.length + 1) : rel;
+				return inside.endsWith("/") ? `${inside}**` : inside;
+			});
+			ignoredFrom = ignored.length ? ".eleventyignore and .gitignore" : ".gitignore";
+			ignored.push(...globs.filter((glob) => !ignored.includes(glob)));
+			const named = `${hidden.slice(0, 3).join(", ")}${hidden.length > 3 ? ", ..." : ""}`;
+			plan.byHand.push([hidden[0], `\`.gitignore\` hides pages from Eleventy (${named}), and ssqch doesn't read it, so they'd be published. The draft's \`ignore\` lists ${globs.length === 1 ? "it" : "them"} (${globs.slice(0, 3).map((g) => `\`${g}\``).join(", ")}${globs.length > 3 ? ", ..." : ""}); add what you ignore later too`, { code: "eleventy-gitignore", status: "option", defines: [`has:ignore:${globs.join("\n")}`] }]);
+		}
+	}
+	// Eleventy's highlighter takes a fence's lines after a slash (```` ```js/1,3 ````), which ssqch
+	// reads as another language, and leaves the block plain.
+	listSyntax(plan, entries.filter((e) => e.isFile && /\.(md|markdown)$/.test(e.name)), [["fences with line marks after a slash (```` ```js/1 ````)", /^[ \t]*(```|~~~)[A-Za-z0-9+#-]+\/[0-9,\/ -]*[ \t]*$/m, "ssqch marks lines with braces, from 1 (```` ```js {2} ````), and leaves such a block unhighlighted: `ssqch docs --from eleventy` has a `preprocess` that rewrites them", "eleventy-fence-lines", "site"]]);
 	// The site's own modules the config passes `eleventyConfig` to: their calls count as the config's.
 	const followed = config === undefined ? new Map<string, string>() : helperModules(dir, config, configText);
 	const helpers: Array<[string, Array<[string, string]>]> = [];
@@ -998,7 +1035,7 @@ export function eleventy(dir: string): Plan {
 	outputChanges(entries, configText, input, plan);
 	otherBuildTools(dir, plan);
 	if (config !== undefined) {
-		const [source, byHand] = draftConfig(config, configText, extensions, ports, major, helpers, new Set(followed.keys()), ignored);
+		const [source, byHand] = draftConfig(config, configText, extensions, ports, major, helpers, new Set(followed.keys()), ignored, ignoredFrom);
 		plan.byHand.push(...byHand, ...helperLists);
 		plan.newFiles.push(["ssqch.config.js", `a first draft, from ${config}`, source]);
 	} else {
@@ -1623,7 +1660,7 @@ function reindent(source: string, fromIndent: string, toIndent: string): string 
 }
 
 /** A first `ssqch.config.js` from an Eleventy config, and what in it needs porting. */
-export function draftConfig(name: string, text: string, extensions: ReadonlySet<string>, ports: ReadonlyArray<[string, string]> = [], eleventyMajor?: number, helpers: ReadonlyArray<[string, ReadonlyArray<[string, string]>]> = [], followed: ReadonlySet<string> = new Set(), ignored: readonly string[] = []): [string, Array<[string, string, Todo?]>, Array<[string, string]>] {
+export function draftConfig(name: string, text: string, extensions: ReadonlySet<string>, ports: ReadonlyArray<[string, string]> = [], eleventyMajor?: number, helpers: ReadonlyArray<[string, ReadonlyArray<[string, string]>]> = [], followed: ReadonlySet<string> = new Set(), ignored: readonly string[] = [], ignoredFrom = ".eleventyignore"): [string, Array<[string, string, Todo?]>, Array<[string, string]>] {
 	const code = blankComments(text);
 	const lineOf = (offset: number) => occurrences(text.slice(0, offset), "\n") + 1;
 	const style = styleOf(text);
@@ -1817,7 +1854,7 @@ export function draftConfig(name: string, text: string, extensions: ReadonlySet<
 		entries.push(`${ind}markdown: {\n${styleItems(style, items)}${ind}}`);
 	} else if (markdown.length) entries.push(`${ind}// From the Eleventy config's markdown-it options.\n${ind}markdown: { ${markdown.join(", ")} }`);
 	if (aliases.length) entries.push(`${ind}// From addLayoutAlias: \`layout: ${aliases[0][0]}\` is that file (without it, it'd be \`_includes/${aliases[0][0]}.*\`).\n${ind}layoutAliases: { ${aliases.map(([name, target]) => `${styleKey(style, name)}: "${target}"`).join(", ")} }`);
-	if (ignored.length) entries.push(`${ind}// From .eleventyignore.\n${ind}ignore: ${styleList(style, ignored.map((g) => `"${g}"`))}`);
+	if (ignored.length) entries.push(`${ind}// From ${ignoredFrom}.\n${ind}ignore: ${styleList(style, ignored.map((g) => `"${g}"`))}`);
 	// Eleventy renders a JSON data file's strings with this engine; ssqch reads data as it is.
 	const dataEngine = /\bdataTemplateEngine\s*:\s*["'\x60]([^"'\x60]*)["'\x60]/.exec(code)?.[1];
 	if (dataEngine) byHand.push([name, `dataTemplateEngine: "${dataEngine}" -> ssqch doesn't render data files' strings. The ones that were only a literal through \`url\` (\`{{ '/about/' | url }}\`) are the literal now; the files with other template code are listed`]);
@@ -2471,7 +2508,7 @@ export function jekyll(dir: string): Plan {
 		plan.byHand.push([at, name === "seo" ? `\`{% seo %}\` (in ${n} ${n === 1 ? "place" : "places"}; this is the first): jekyll-seo-tag's tag becomes an include, \`{% include seo.liquid %}\`: \`ssqch docs "From jekyll-seo-tag"\` has one that writes its tags` : `\`{% ${name} %}\` (in ${n} ${n === 1 ? "place" : "places"}; this is the first) is a plugin's tag: a function in \`filters\` is a Liquid tag too (\`{% ${name} x %}\` calls \`${name}(x)\`), or an include`]);
 	}
 	if (ial) plan.byHand.push([".", `${ial} kramdown attribute lists (\`{: .class}\`): ssqch's Markdown doesn't read them, so they print as text. A \`{.class}\` on a heading works (\`## Title {#id .class}\`); for the others, HTML, or a container (\`::: name\`)`]);
-	if (markdownAttr) plan.byHand.push([".", `${markdownAttr} \`markdown="1"\` elements: \`htmlMarkdown: "kramdown"\` (in the draft) reads them as kramdown does`]);
+	if (markdownAttr) plan.byHand.push([".", `${markdownAttr} \`markdown="1"\` elements: \`htmlMarkdown: "kramdown"\` (in the draft) reads them as kramdown does`, { code: "jekyll-other", status: "option", option: 'markdown: { htmlMarkdown: "kramdown" }', defines: ["plugin:fromJekyll"] }]);
 	// Jekyll renders any file with front matter (`assets/js/search_worker.js`, `feed.xml`): in ssqch
 	// that's an engine for its extension that hands the text back, the extension in
 	// `templateFormats`, and in the file's front matter, Liquid first and a permalink that keeps
@@ -2564,9 +2601,12 @@ export function jekyll(dir: string): Plan {
 	const tracked = spawnSync("git", ["-C", dir, "ls-files", "-z", "--others", "--exclude-standard"], { encoding: "utf8" });
 	const untracked = tracked.status === 0 ? new Set(tracked.stdout.split("\0").filter(Boolean)) : new Set<string>();
 	// The config scout drafted is untracked too, until the move is committed.
-	const left = statics.filter((rel) => untracked.has(rel) && !/^ssqch\.config\.[cm]?[jt]s$/.test(rel));
+	const skipped = statics.filter((rel) => untracked.has(rel));
+	for (const rel of skipped) statics.splice(statics.indexOf(rel), 1);
+	// What the move itself writes (the package files, the patch, the editor types) isn't a file
+	// Jekyll copied.
+	const left = skipped.filter((rel) => !/^(ssqch\.config\.[cm]?[jt]s|ssqch\.d\.ts|jsconfig\.json|package(-lock)?\.json)$|\.patch$/.test(rel));
 	if (left.length) {
-		for (const rel of left) statics.splice(statics.indexOf(rel), 1);
 		const folders = [...new Set(left.map((rel) => (rel.includes("/") ? `${rel.slice(0, rel.indexOf("/"))}/` : rel)))].sort(compareText);
 		plan.byHand.push([folders[0], `${left.length} ${left.length === 1 ? "file" : "files"} git doesn't track (${folders.slice(0, 4).join(", ")}${folders.length > 4 ? ", ..." : ""}) left out of \`passthrough\`: Jekyll copied ${left.length === 1 ? "it" : "them"} from this folder, a fresh checkout wouldn't have ${left.length === 1 ? "it" : "them"}. Add ${left.length === 1 ? "it" : "them"} to git if ${left.length === 1 ? "it's" : "they're"} the site's`]);
 	}
@@ -2744,7 +2784,7 @@ export function jekyll(dir: string): Plan {
 	out += pageDefaults.length ? `  // ${configFile}'s \`defaults\` for every page.\n  data: { site, ${pageDefaults.join(", ")} },\n` : "  data: { site },\n";
 	out += `  filters: {\n    // Plugins' tags and filters go here: name: (...args) => result\n  },\n  plugins: [${plugins.join(", ")}],\n});\n`;
 	plan.newFiles.unshift(["ssqch.config.js", `a first draft, from ${configFile}`, out]);
-	if (!isFile(path.join(dir, "package.json"))) plan.byHand.push([".", "no package.json: `npm init -y && npm install -D ssqch` pins the version the site builds with"]);
+	if (!isFile(path.join(dir, "package.json"))) plan.byHand.push([".", "no package.json: `npm init -y && npm pkg set type=module && npm install -D ssqch` pins the version the site builds with (`npm init` may write `commonjs`, and Node then warns as it loads the config)"]);
 	if (typeof config.url === "string" && config.url !== "" && !config.url.startsWith("http")) plan.byHand.push([configFile!, `url: ${config.url}: the site's address starts with https://`]);
 	return plan;
 }
@@ -3096,7 +3136,7 @@ export function mkdocs(dir: string): Plan {
 	// MkDocs turns on `search` when the config names no plugins.
 	const plugins = config.plugins === undefined ? ["search"] : named(config.plugins);
 	const theme = isPlainObject(config.theme) ? config.theme.name : config.theme;
-	if (typeof theme === "string") plan.byHand.push([`${configFile}: theme`, `the ${theme === "material" ? "Material" : theme} theme's templates are Jinja, which ssqch runs as written with \`fromMkdocs({ templates: true })\` (in the draft, to turn on once they're there): it gives them MkDocs' context (\`config\`, \`nav\`, \`page\`, \`base_url\`, the \`url\` filter). Copy the theme's templates from its Python package into an ssqch theme first (\`ssqch docs --from mkdocs\`, "The theme")`, { code: "mkdocs-theme", status: "option", option: "mkdocsTemplates: true", docs: "mkdocsTemplates" }]);
+	if (typeof theme === "string") plan.byHand.push([`${configFile}: theme`, `the ${theme === "material" ? "Material" : theme} theme's templates are Jinja, which ssqch runs as written with \`fromMkdocs({ templates: true })\` (in the draft, to turn on once they're there): it gives them MkDocs' context (\`config\`, \`nav\`, \`page\`, \`base_url\`, the \`url\` filter). Copy the theme's templates from its Python package into an ssqch theme first (\`ssqch docs --from mkdocs\`, "The theme")`, { code: "mkdocs-theme", status: "option", option: "fromMkdocs({ templates: true })", docs: "fromMkdocs", defines: ["plugin-option:fromMkdocs.templates"] }]);
 	for (const name of plugins) {
 		const known = MKDOCS_PLUGINS[name.replace(/^material\//, "")];
 		plan.byHand.push([`${configFile}: plugins`, `\`${name}\`: ${known?.say ?? "not in ssqch yet: port it as a plugin (`ssqch docs plugins`)"}`, { code: "mkdocs-plugin", status: known?.status ?? "site" }]);
@@ -3163,7 +3203,7 @@ export function mkdocs(dir: string): Plan {
 	out += `  dirs: { input: ${JSON.stringify(docsDir)}, output: ${JSON.stringify(siteDir)}, includes: ${JSON.stringify(customDir ? path.posix.relative(docsDir, customDir) : "../_includes")}, data: "../_data" },\n`;
 	if (basePath(url) !== undefined) out += `  // site_url's path: the site is served under it.\n  base: ${JSON.stringify(basePath(url))},\n`;
 	out += "  // MkDocs doesn't run template code in pages; its blocks and links read as it writes them.\n  markdownEngine: false,\n";
-	if (typeof theme === "string") out += `  // The ${theme} theme's templates as they are: copy them into theme/ (\`ssqch docs --from mkdocs\`,\n  // "The theme"), then turn these on.\n  // theme: "theme", mkdocsTemplates: true,\n`;
+	if (typeof theme === "string") out += `  // The ${theme} theme's templates as they are: copy them into theme/ (\`ssqch docs --from mkdocs\`,\n  // "The theme"), then turn on \`theme\` here and \`fromMkdocs({ templates: true })\` in plugins.\n  // theme: "theme",\n`;
 	if (markdown.length) out += `  markdown: { ${markdown.join(", ")} },\n`;
 	// MkDocs copies every file in the docs folder that isn't Markdown, at its own path.
 	const copied = walk(path.join(dir, docsDir), (name) => name.startsWith(".") || name === "node_modules", false).filter((e) => e.isFile && !/\.md$/i.test(e.name) && !(customDir && path.join(dir, docsDir, e.rel).startsWith(path.join(dir, customDir) + path.sep)));
@@ -3498,7 +3538,7 @@ export function other(dir: string, id: string): Plan {
 		const collections = ["src/content/config.ts", "src/content.config.ts", "src/content/config.mjs"].find((f) => isFile(path.join(dir, f)));
 		if (collections) plan.byHand.push([collections, "content collections with schemas: ssqch's are collections and `schemas` (`ssqch docs schemas`)", { code: "astro-content-collections", status: "ssqch", docs: "schemas" }]);
 		listSyntax(plan, pages, [["`import` in MDX pages", /^import\s+.+\s+from\s+['"][^'"]+['"]/m, "React components: `reactPlugin()` from \"ssqch/react\" reads the imports in a `.md` page; other frameworks' become templates or custom elements", "astro-mdx-imports", "ssqch"]]);
-		for (const pkg of packagesLike(dir, /^@astrojs\//)) plan.byHand.push(["package.json", `${pkg}: ${/sitemap/.test(pkg) ? "`sitemapPlugin()` from \"ssqch/sitemap\"" : /mdx/.test(pkg) ? "MDX pages: see the MDX line" : /rss/.test(pkg) ? "`rssPlugin()` from \"ssqch/rss\"" : /react/.test(pkg) ? "`reactPlugin()` from \"ssqch/react\"" : /vue/.test(pkg) ? "`vuePlugin()` from \"ssqch/vue\"" : /svelte|preact|solid/.test(pkg) ? "framework islands: custom elements" : "not in ssqch yet: port it as a plugin"}`, { code: "astro-integration", status: /sitemap|rss/.test(pkg) ? "ssqch" : "site" }]);
+		for (const pkg of packagesLike(dir, /^@astrojs\//)) plan.byHand.push(["package.json", `${pkg}: ${/sitemap/.test(pkg) ? "`sitemapPlugin()` from \"ssqch/sitemap\"" : /mdx/.test(pkg) ? "MDX pages: rename them to `.md` (`reactPlugin()` reads their imports): `ssqch docs --from astro`, \"MDX and components\"" : /rss/.test(pkg) ? "`rssPlugin()` from \"ssqch/rss\"" : /react/.test(pkg) ? "`reactPlugin()` from \"ssqch/react\"" : /vue/.test(pkg) ? "`vuePlugin()` from \"ssqch/vue\"" : /svelte|preact|solid/.test(pkg) ? "framework islands: custom elements" : "not in ssqch yet: port it as a plugin"}`, { code: "astro-integration", status: /sitemap|rss/.test(pkg) ? "ssqch" : "site" }]);
 	} else if (id === "hexo") {
 		// Hexo's pages are in `source/`: its scaffolds, the theme's own Markdown and a README aren't.
 		const sourcePages = pages.filter((e) => e.rel.startsWith("source/"));

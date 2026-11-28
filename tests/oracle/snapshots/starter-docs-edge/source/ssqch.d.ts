@@ -380,7 +380,7 @@ declare module "ssqch" {
 	}
 	/** The `slugify` template filter, for data files: `slugify("Taco Bake", { separator: "_" })` is `"taco_bake"`. Lowercase letters and digits, with `separator` (a dash by default) for each run of anything else. A string is the separator. */
 	export function slugify(text: string, options?: SlugifyOptions | string): string;
-	/** A `slugify` that counts, so every slug it makes is different: the first "Misc Pictures" is `misc-pictures`, the next `misc-pictures-1`, then `misc-pictures-2`. Make one per list, in a data file, and store the slug with each item, so a paginated page's permalink and the links to it agree. */
+	/** A `slugify` that counts, so every slug it makes is different: the first "Misc Pictures" is `misc-pictures`, the next `misc-pictures-1`, then `misc-pictures-2`. Make one per list, in a data file, where the list is made (inside the exported function, if it's a function, or it keeps counting from one rebuild to the next), and store the slug with each item, so a paginated page's permalink and the links to it agree. */
 	export function slugger(options?: SlugifyOptions): (text: string) => string;
 	/** The `withBase` template function, for a site's own code (a data file, a filter, `computed`): a URL from the site's root with the site's `base` in front, `withBase("/provisions/moss-mix/")` is `"/repo/provisions/moss-mix/"` under `base: "/repo/"`, and the URL as it is without one. Anything that isn't from the root (relative, `#top`, `https:`) is returned as it is. The base is the build's, so in the config's own top-level code, which runs before the build, it's `""`: call it from a function. */
 	export function withBase(url: string): string;
@@ -398,10 +398,10 @@ declare module "ssqch/image" {
 	type FormatName = ImageFormat | (string & {});
 
 	export interface ImagePluginOptions {
-		/** Output formats; the last is the `<img>` fallback. `"auto"` keeps the source's format. */
+		/** Output formats; the last is the `<img>` fallback. `"auto"` keeps the source's format. Default `["webp", "auto"]`. */
 		formats?: FormatName[];
-		/** Widths to generate (never wider than the original). */
-		widths?: number[];
+		/** Widths to generate (never wider than the original); `"auto"` is the original's. Default `[300, 600, 900, 1200, 1500]`. */
+		widths?: (number | "auto")[];
 		/** Attributes added to every `<img>`, like `{ loading: "lazy" }`. */
 		defaultAttributes?: Record<string, string>;
 		/** Folder in the output for generated images. Default `img`. */
@@ -674,7 +674,7 @@ declare module "ssqch/react" {
 
 declare module "ssqch/llms" {
 	import type { BuiltinPlugin } from "ssqch";
-	/** A page as `section` and `sort` get it. */
+	/** A page as `section` and `sort` get it: `inputPath` and `outputPath` are absolute, and `data` is the page's data after the cascade, its front matter included. */
 	export interface LlmsPage { url: string; inputPath: string; outputPath: string; date: Date; data: Record<string, any> }
 	export interface LlmsPluginOptions {
 		/** The `# heading` of `llms.txt`. Default: `site.title` in the site's data, or the home page's title. */

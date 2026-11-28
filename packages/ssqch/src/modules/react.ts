@@ -23,7 +23,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { BUILTINS } from "../config.ts";
 import type { Config, GeneratedFile } from "../config.ts";
-import { BuildError, bail, error } from "../diagnostics.ts";
+import { BuildError, bail, error, warn, warning } from "../diagnostics.ts";
 import { jsxEnd } from "../components.ts";
 import { addMarkdownSteps } from "../markdown-options.ts";
 import { startReading } from "../plugin-files.ts";
@@ -35,6 +35,14 @@ import { packageEntry } from "./vue.ts";
 
 /** A value in an error: a string as Rust's `{:?}` writes it, anything else as JSON. */
 const shown = (v: unknown) => (typeof v === "string" ? debugString(v) : JSON.stringify(v) ?? String(v));
+
+/** What to write instead of Astro's `client:*` on `<name>`, whose `hydrate` is `when` already. */
+function clientDirective(directive: string, name: string, when: When | false): string {
+	const asked = ({ "client:load": "load", "client:idle": "idle", "client:visible": "visible" } as Record<string, When>)[directive];
+	if (when !== false) return `hydrate already runs it in the browser ("${when}"): take ${directive} off the tag`;
+	if (asked !== undefined) return `To run it in the browser, take it off the tag and name the component in hydrate: reactPlugin({ hydrate: { ${name}: "${asked}" } })`;
+	return `ssqch renders every component on the server first, and hydrate says which run in the browser ("load", "idle" or "visible"): reactPlugin({ hydrate: { ${name}: "visible" } })`;
+}
 
 export function reactPlugin(options: Record<string, unknown> = {}) {
 	return { name: "ssqch/react", builtin: "ssqch/react", options };
@@ -495,6 +503,13 @@ BUILTINS.set("ssqch/react", (config: Config, given) => {
 		// and `class` as React's `className`.
 		const props: Record<string, unknown> = {};
 		for (const [k, v] of Object.entries(value.props)) {
+			// Astro's `client:visible` on a tag: the component would be HTML only with no word, and
+			// the directive one of its props. It's left off, and says what to write instead.
+			if (k.startsWith("client:")) {
+				const at = where();
+				warn(warning("template", `reactPlugin(): <${name}> at ${at.text}: ${k} is Astro's, and ssqch ignores it. ${clientDirective(k, name, hydrateFor(name))}`, at.extra));
+				continue;
+			}
 			if (/^[a-z][\w]*[A-Z]/.test(k) && Object.keys(value.props).some((w) => w.includes("-") && w.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase()) === k)) continue;
 			props[k] = v;
 		}

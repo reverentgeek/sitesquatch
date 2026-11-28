@@ -304,7 +304,7 @@ function leadsWith(block: string, name: string): boolean {
  * as code, as in a table row or a list item), in the section that has the best one, and that
  * section. Without a definition, the block that writes it as code most often.
  */
-function passages(all: Section[], name: string): [number, string[], boolean] | undefined {
+function passages(all: Section[], name: string, ownRows = false): [number, string[], boolean] | undefined {
 	let best: [number, number, string] | undefined;
 	const defining: Array<[number, string]> = [];
 	all.forEach((s, i) => {
@@ -315,7 +315,12 @@ function passages(all: Section[], name: string): [number, string[], boolean] | u
 			const at = firstMention(block, name);
 			const defines = (at !== undefined && at < 60) || leads;
 			if (defines) defining.push([i, block]);
-			const score = n + (defines ? 1000 : 0) + mentions(s.title, name) * 100;
+			// For a plugin's option (`ownRows`: not one of ssqch's own names), its table row
+			// (`| \`avifEffort\` | ...`) beats a paragraph that mentions it early, or a heading that
+			// names it; a paragraph labelled with the name still beats the row, which may only point
+			// at it.
+			const own = !ownRows ? 0 : leads ? 1000 : block.startsWith("|") && ownRow(block, name) ? 500 : 0;
+			const score = n + (defines ? 1000 : 0) + own + mentions(s.title, name) * 100;
 			if (best === undefined || score > best[1]) best = [i, score, block];
 		}
 	});
@@ -325,6 +330,12 @@ function passages(all: Section[], name: string): [number, string[], boolean] | u
 	const defined = found.length > 0;
 	if (!defined) found = [block];
 	return [section, found, defined];
+}
+
+/** Whether a table row's first cell is `name` written as code. */
+function ownRow(block: string, name: string): boolean {
+	const cell = /^\|\s*`([^`]+)`\s*\|/.exec(block.split("\n").at(-1) ?? "")?.[1];
+	return cell === name;
 }
 
 /** Other sections that write `name` as code, most often first. */
@@ -389,8 +400,10 @@ function search(all: Section[], query: string): Array<[number, string]> {
 				const code = words((block.match(/`[^`\n]+`/g) ?? []).join(" "));
 				for (const [k, w] of q.entries()) hits[k] += 3 * code.filter((t) => t === w).length;
 				// A paragraph's bold label is a small heading (`**Your own languages:**`): one that has every word of the query is the answer.
-				const labelEnd = block.startsWith("**") ? block.indexOf(":**") : -1;
-				const label = labelEnd === -1 ? [] : words(block.slice(2, labelEnd));
+				// A list item's (`- **ssqch's cache:**`) is one too.
+				const item = block.replace(/^[-*] /, "");
+				const labelEnd = item.startsWith("**") ? item.indexOf(":**") : -1;
+				const label = labelEnd === -1 ? [] : words(item.slice(2, labelEnd));
 				const labeled = q.every((w) => label.some((t) => t.startsWith(w)));
 				const score = Math.floor((hits.reduce((a, b) => a + b, 0) * 100_000) / (byteLength(block) + 400)) + (labeled ? 1_000_000 : 0);
 				found.push([i, block, score]);
@@ -441,6 +454,11 @@ export function answer(grammar: Grammar, all: Section[], known: Name[], rawQuery
 		const help = command && helpOf(grammar, command.name);
 		const others = matching.some((n) => n.kind !== "command");
 		const a: Answer = { ...blank, names: matching, help };
+		// A name that's a page's title too (`markdown`, and the "Markdown" page) answers with the
+		// page, after the names' lines: the page is the topic, where the option's row is one part
+		// of it, and the agent asking for `markdown` wanted the syntax (new-docs2 D4).
+		const topic = others ? topicNamed(all, query) : undefined;
+		if (topic !== undefined) return { ...a, section: topic, also: also(all, query, topic) };
 		const found = others ? passages(all, query) : undefined;
 		if (found) {
 			a.also = also(all, query, found[0]);
@@ -460,7 +478,7 @@ export function answer(grammar: Grammar, all: Section[], known: Name[], rawQuery
 	if (i !== undefined) return { ...blank, section: i };
 	const bare = query.replace(/^`+|`+$/g, "");
 	if (!/\s/.test(bare)) {
-		const found = passages(all, bare);
+		const found = passages(all, bare, true);
 		// A plain word no block defines, only mentions (`feed`, in a list about diff that names a
 		// `feed.xml`), is a word to search for, as several are. One that looks like code
 		// (`avifEffort`, `page.url`) keeps the block that writes it most.
@@ -472,6 +490,14 @@ export function answer(grammar: Grammar, all: Section[], known: Name[], rawQuery
 	const others: number[] = [];
 	for (const [j] of hits) if (j !== section && !others.includes(j)) others.push(j);
 	return { ...blank, section, passages: [block], also: others.slice(0, 4) };
+}
+
+/** The page (a top-level section) whose title, or its plain words, is `query` without regard to case. */
+function topicNamed(all: Section[], query: string): number | undefined {
+	const q = words(query).join(" ");
+	if (q === "") return undefined;
+	const i = all.findIndex((s) => s.level <= 2 && (words(s.title).join(" ") === q || words(plainTitle(s.title)).join(" ") === q));
+	return i === -1 ? undefined : i;
 }
 
 /** Up to three names with a word of `query` in them (a word of four letters or more, its plural's `s` off), shortest first. */
@@ -646,13 +672,15 @@ function guide(generator: string): { file: string; text: string | null } | undef
 
 /** The section of a trailhead whose heading is the query, ignoring case: its page, generator and text. */
 function trailheadSection(query: string): { page: string; generator: string; heading: string; text: string } | undefined {
-	const wanted = query.trim().toLowerCase();
+	// A heading's code (`this`) is asked for without its backticks too.
+	const plain = (text: string) => text.replaceAll("`", "").toLowerCase();
+	const wanted = plain(query.trim());
 	for (const file of bundledNames("docs/trailheads").sort()) {
 		const { title, body } = docsPage(bundled(`docs/trailheads/${file}`));
 		const lines = body.split("\n");
 		for (let i = 0; i < lines.length; i++) {
 			const m = /^(#{2,6})\s+(.+?)\s*#*\s*$/.exec(lines[i]);
-			if (!m || m[2].toLowerCase() !== wanted) continue;
+			if (!m || plain(m[2]) !== wanted) continue;
 			let end = i + 1;
 			let fence = false;
 			for (; end < lines.length; end++) {

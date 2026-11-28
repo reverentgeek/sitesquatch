@@ -5,11 +5,11 @@ description: "Jekyll sites move well."
 ---
 Jekyll sites move well: Liquid runs as it is, `_layouts/`, `_includes/` and `_data/` keep their names, and `redirect_from`, `relative_url`, `markdownify` and `jsonify` work. What takes the time is the Ruby around the templates (Jekyll's `page` and `site`, its plugins) and kramdown, Jekyll's Markdown.
 
-opensource.guide (382 pages in 29 languages, on GitHub Pages' gem) was moved this way as a study: the same 478 files, 95% of pages with the same text, and builds 5.9 times faster. Two thirds of the work was kramdown's `markdown="1"`, which ssqch reads now: `markdown: { htmlMarkdown: "kramdown" }` (below).
+A real-world site (382 pages in 29 languages, on GitHub Pages' gem) was moved this way as a study: the same 478 files, 95% of pages with the same text, and builds 5.9 times faster. Two thirds of the work was kramdown's `markdown="1"`, which ssqch reads now: `markdown: { htmlMarkdown: "kramdown" }` (below).
 
 ## Scouting
 
-`ssqch scout` (see [Scouting a site](../trailheads.md#scouting-a-site)) lists what this guide describes for your site, with file and line, and drafts the mechanical part. It reads the files a fresh checkout has: ones git doesn't track (notes, a scratch folder) are left out of `passthrough`, and listed. Its draft is a first `ssqch.config.js` from `_config.yml`: Liquid for Markdown and HTML pages, `layouts_dir`, kramdown's Markdown options, `exclude` as `ignore`, the files Jekyll copies as they are (those without front matter) as `passthrough`, `site` read from `_config.yml`, the `defaults` for every page as data, and the plugins it knows (jekyll-sitemap, jekyll-redirect-from, jekyll-feed; Sass when there's a `_sass` folder or a stylesheet with front matter). It drafts directory data for `_posts` (the `posts` tag and the `permalink` style) and for each collection (its tag, its `defaults`, and its `permalink`, or none when `output` isn't true), and for the other folders `defaults` names. It turns on `fromJekyll()`, so layouts, includes and pages keep Jekyll's `page` and `site` as they're written (`page.title`, `site.posts`, `site.data.locales`, `post.title`). For what the plugins wrote beside the pages it drafts `_includes/seo.liquid` (jekyll-seo-tag's tags), `redirects.liquid` (jekyll-redirect-from's `/redirects.json`), `robots.liquid` (jekyll-sitemap's `/robots.txt`, when the site has none) and a redirect hook with the new URL whole; for a GitHub Pages site, `site.url` from `CNAME` (as jekyll-github-metadata gave it) and Rouge's markup on code. Its edits are only what's mechanical: `{% seo %}` includes `_includes/seo.liquid`, a `.rss` or `.xml` layout becomes `.liquid`, and a file with front matter in another extension gets `render` and a permalink. It lists the rest with file and line: where Jekyll's `excerpt` and `sort` mean something else, Jekyll's own `page` keys (`page.next`), plugins' tags, kramdown's attribute lists (`{: .class}`), each `_plugins/*.rb` and what it registers, and what each plugin is in ssqch. It changes nothing on its own: `--write-draft` writes the draft and `--patch move.patch` the edits, to read and `git apply`. opensource.guide went from a fresh checkout to a full build with no hand edits this way, and 306 of its 404 pages matched Jekyll's.
+`ssqch scout` (see [Scouting a site](../trailheads.md#scouting-a-site)) lists what this guide describes for your site, with file and line, and drafts the mechanical part. It reads the files a fresh checkout has: ones git doesn't track (notes, a scratch folder) are left out of `passthrough`, and listed. Its draft is a first `ssqch.config.js` from `_config.yml`: Liquid for Markdown and HTML pages, `layouts_dir`, kramdown's Markdown options, `exclude` as `ignore`, the files Jekyll copies as they are (those without front matter) as `passthrough`, `site` read from `_config.yml`, the `defaults` for every page as data, and the plugins it knows (jekyll-sitemap, jekyll-redirect-from, jekyll-feed; Sass when there's a `_sass` folder or a stylesheet with front matter). It drafts directory data for `_posts` (the `posts` tag and the `permalink` style) and for each collection (its tag, its `defaults`, and its `permalink`, or none when `output` isn't true), and for the other folders `defaults` names. It turns on `fromJekyll()`, so layouts, includes and pages keep Jekyll's `page` and `site` as they're written (`page.title`, `site.posts`, `site.data.locales`, `post.title`). For what the plugins wrote beside the pages it drafts `_includes/seo.liquid` (jekyll-seo-tag's tags), `redirects.liquid` (jekyll-redirect-from's `/redirects.json`), `robots.liquid` (jekyll-sitemap's `/robots.txt`, when the site has none) and a redirect hook with the new URL whole; for a GitHub Pages site, `site.url` from `CNAME` (as jekyll-github-metadata gave it) and Rouge's markup on code. Its edits are only what's mechanical: `{% seo %}` includes `_includes/seo.liquid`, a `.rss` or `.xml` layout becomes `.liquid`, and a file with front matter in another extension gets `render` and a permalink. It lists the rest with file and line: where Jekyll's `excerpt` and `sort` mean something else, Jekyll's own `page` keys (`page.next`), plugins' tags, kramdown's attribute lists (`{: .class}`), each `_plugins/*.rb` and what it registers, and what each plugin is in ssqch. It changes nothing on its own: `--write-draft` writes the draft and `--patch move.patch` the edits, to read and `git apply`. That site went from a fresh checkout to a full build with no hand edits this way, and 306 of its 404 pages matched Jekyll's.
 
 A whole move with the loop, scout's report before, halfway and at the end, with `baseline` and `diff` between: [A move, step by step](../agents.md#a-move-step-by-step).
 
@@ -20,6 +20,83 @@ git apply move.patch                          # after reading it
 ```
 
 The [`jekyll-guides`](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/jekyll-guides/) example is a small Jekyll site laid out as Jekyll lays one out, with these settings: its layouts and pages are written for Jekyll and run as they are.
+
+### A Jekyll move, worked
+
+A small Jekyll site (two posts, a `guides` collection, `{% seo %}`, jekyll-redirect-from and jekyll-sitemap) moved with scout. The output is scout's own, trimmed. In the Jekyll site, committed to git:
+
+```text
+$ ssqch scout
+Scouting the Jekyll site in . (found _config.yml)
+
+6 to do: 3 ssqch does, 3 an option does (the draft turns it on).
+
+Reference build
+  ssqch baseline "bundle exec jekyll build"
+
+To do (6)
+  ssqch.config.js: 2 of 4 pages have no date of their own (_guides/cedar.md, _guides/old-growth.md): ...
+  index.html: `excerpt` isn't Jekyll's: ...
+  [option] .: 2 `markdown="1"` elements: `htmlMarkdown: "kramdown"` (in the draft) reads them as kramdown does
+  [option] Gemfile: jekyll-redirect-from -> `redirectsPlugin()`, in the draft: ...
+  [option] Gemfile: jekyll-sitemap -> `sitemapPlugin({ url: site.url })`, in the draft ...
+  .: no package.json: `npm init -y && npm pkg set type=module && npm install -D ssqch` pins the version the site builds with (...)
+
+Draft (7 to write): --write-draft writes them, and never overwrites a file
+  ssqch.config.js (a first draft, from _config.yml)
+  _includes/seo.liquid (jekyll-seo-tag's tags, for `{% seo %}`: ...)
+  _posts/_posts.json (Jekyll's posts: the `posts` tag, and the permalink)
+  _guides/_guides.json (the `guides` collection: its tag and permalink)
+  redirects.liquid (jekyll-redirect-from's /redirects.json)
+  robots.liquid (jekyll-sitemap's /robots.txt (the site has none))
+  _includes/hooks/redirect.liquid (jekyll-redirect-from's page for each old URL)
+
+Edits (1): --patch <file> writes them as a patch to review, and changes nothing
+  _layouts/default.html: {% seo %} -> {% include seo.liquid %}
+```
+
+Build the reference first, while the site is still all Jekyll (`Every build is the same: 7 pages and 4 other files.`). Then write the draft and the patch, read them, build with the time the reference was built with (the last commit's), and compare:
+
+```sh
+ssqch baseline "bundle exec jekyll build"
+ssqch scout --write-draft --patch move.patch
+git apply move.patch
+rm move.patch
+npm init -y && npm pkg set type=module && npm install -D ssqch
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) npx ssqch build
+npx ssqch diff .cache/ssqch/baseline/ref-1 _site
+```
+
+The drafted config built the site with no hand edits:
+
+```text
+note: redirect_from works; ssqch calls it aliases (ssqch docs aliases)
+note: markdownify works; ssqch calls it markdown (ssqch docs markdown)
+First confirmed sighting. Built in 96.6 ms (production)
+  Pages   8 written from 8 templates, 12.9 KB
+  Copied  1 file, 132 B
+  Output  _site: 11 files, 14.3 KB
+```
+
+The comparison with Jekyll 4.4.1's build, trimmed to the first line of each change:
+
+```text
+Changed (7)
+  ~ 6 pages: ...
+      - <!-- Begin Jekyll SEO tag v2.9.1 -->
+      + <!-- Begin Jekyll SEO tag v2.8.0 -->
+  ~ 6 pages, the same but for attribute values: ... (twitter:description)
+  ~ 6 pages, the same but for attribute values: ... (twitter:title)
+  ~ 4 pages, the same but for attribute values: ... (article:modified_time)
+  ~ /guides/old-growth/  (text and markup)
+  ~ /sitemap.xml
+
+Changes found: 6 pages and 1 other file (7 changed, 0 added, 0 removed); 1 page and 3 other files are the same. The stump has moved.
+```
+
+The first four are this site's newer jekyll-seo-tag ([below](#from-jekyll-seo-tag)). `/guides/old-growth/` has a `{% highlight %}` block whose words ssqch's highlighter marks differently from Rouge, and `sitemap.xml` is ssqch's own (another order and form). `redirects.json` and `robots.txt` came out the same.
+
+Run `ssqch scout` again: the patch's edit is gone from the list and there's nothing left to write. What's left is for you to decide: whether undated pages take git's date (`dateFallback: "git"`), and whether any page needs `<!-- more -->` where Jekyll's `excerpt` ended. `markdown="1"` counts as done with `fromJekyll()` in the config, and the two plugins' `[option]` lines stay listed for you to check. Commit `package.json` with the move, and remove `move.patch` once it's applied.
 
 ## Build it both ways first
 
@@ -58,6 +135,7 @@ export default defineConfig({
 | `_data/locales/fr.yml` as `site.data.locales.fr` | `locales.fr`: `_data` is global data, and a folder in it is an object. Add `data: { site: { ...site, data: ... } }` only if templates must keep `site.data`. |
 | `collections: { guides: { output: true, permalink: "/:path/" } }` | `collections: { guides: (c) => c.byGlob("_guides/**") }`, and `_guides/_guides.json` with the permalink: `{ "permalink": "{{ page.filePathStem \| remove_first: '/_guides' }}/" }` |
 | `defaults` for a `path` | Directory data in that folder: `_guides/_guides.json` with `{ "layout": "guide" }` |
+| `site.guides` in a template (a collection's items) | The same with `fromJekyll()`. Without it, `collections.guides` (the tag or the config's collection), whose items keep front matter under `data` and the rendered page in `templateContent` (Jekyll's `post.content`) |
 | `layouts_dir` | `dirs: { layouts: "_layouts" }` |
 | `sass: { load_paths }` | `sassPlugin({ files, loadPaths })` from `ssqch/sass`. Front matter on a `.scss` file is fine. |
 | `time:` | `SOURCE_DATE_EPOCH=1767225600 ssqch build` (seconds since 1970): `now()` and every undated page get that time, as with `time:` |
@@ -82,17 +160,44 @@ export default defineConfig({
 
 | Jekyll | ssqch |
 | --- | --- |
-| jekyll-redirect-from | `redirect_from` works (ssqch calls it `aliases`, and templates read it as `aliases`: `p.data.aliases`), with `redirectsPlugin()`; `_includes/hooks/redirect.*` for its page's markup (`ssqch scout` drafts jekyll-redirect-from's). Its `redirects.json` is a template of your own over `collections.all`. |
-| jekyll-sitemap | `sitemapPlugin({ url: site.url })`. It needs the site's address: Jekyll's `url` (`url: https://example.com` in `_config.yml`, which `site.url` reads). jekyll-sitemap wrote paths from the root without one, which search engines can't read; ssqch's build stops and asks for it, and `ssqch scout` leaves the plugin commented out in its draft until `url` is there |
+| jekyll-redirect-from | `redirect_from` works (ssqch calls it `aliases`, and templates read it as `aliases`: `p.data.aliases`), with `redirectsPlugin()`; `_includes/hooks/redirect.*` for its page's markup (`ssqch scout` drafts jekyll-redirect-from's). Its `redirects.json` is a template ([below](#redirectsjson-and-robotstxt)). |
+| jekyll-sitemap | `sitemapPlugin({ url: site.url })`. Its `robots.txt` is a template too ([below](#redirectsjson-and-robotstxt)). It needs the site's address: Jekyll's `url` (`url: https://example.com` in `_config.yml`, which `site.url` reads). jekyll-sitemap wrote paths from the root without one, which search engines can't read; ssqch's build stops and asks for it, and `ssqch scout` leaves the plugin commented out in its draft until `url` is there |
 | jekyll-feed | `feedPlugin({ url })` from `ssqch/rss`: `/feed.xml` with no template ([A feed for a blog](../plugins.md#a-feed-for-a-blog)) |
 | jekyll-seo-tag | An include that writes its tags ([below](#from-jekyll-seo-tag), and `ssqch scout` drafts it), or a `seo` function (a tag) |
 | jekyll-toc | `toc(page.headings, ...)`, above |
+| jekyll-last-modified-at | `lastModified: "git"`: Jekyll's `page.last_modified_at` is `page.lastModified`, and `page.updated` is the date for a post's "updated" line ([A post's "updated" line](../templates.md#a-posts-updated-line)); a `last_modified_at` in front matter is `last_modified_at`, at the top level |
+| A photo gallery (a plugin, or a loop over `site.static_files`, which ssqch doesn't have) | A data file that lists the photos with `files()`, a page per album and `imagePlugin()` for the sizes: [A photo album from a folder](../templates.md#a-photo-album-from-a-folder) |
 | jekyll-github-metadata | Data in the config (`site.github.repository_nwo`) |
 | github-pages' default theme (jekyll-theme-primer) | Nothing: it writes `/assets/css/style.css`. Check whether a page links to it. |
 
+### redirects.json and robots.txt
+
+Two files that Jekyll's plugins wrote beside the pages. `ssqch scout` drafts both as templates, for a site with `data: { site }` and `liquid` in `templateFormats` (the draft's config has them):
+
+```liquid
+---
+permalink: /redirects.json
+excludeFromCollections: true
+---
+{%- comment -%} redirects.liquid: jekyll-redirect-from's redirects.json, each old URL and the new one. {%- endcomment -%}
+{%- assign docs = collections.all | sort: "inputPath" -%}
+{%- assign first = true -%}
+{ {%- for doc in docs -%}{%- for from in doc.data.aliases -%}{%- unless first %},{% endunless -%}{{ from | jsonify }}:{{ site.url | append: doc.url | jsonify }}{%- assign first = false -%}{%- endfor -%}{%- endfor -%} }
+```
+
+```liquid
+---
+permalink: /robots.txt
+excludeFromCollections: true
+---
+Sitemap: {{ site.url }}/sitemap.xml
+```
+
+A page with `redirect_from: [/pine-cones/]` makes `redirects.json` `{"/pine-cones/":"https://example.com/news/2026/03/pine-cone-season/"}`. jekyll-sitemap wrote `robots.txt` only when the site had none, so keep the site's own file if it has one, and don't add the second template. If the bytes don't matter, `robotsPlugin()` from `ssqch/robots` writes the file instead of the template, with `sitemapPlugin()`'s address and a group that lets every crawler in ([robots.txt](../robots.md#robotstxt)).
+
 ## From jekyll-seo-tag
 
-Jekyll's `{% seo %}` becomes an include, `{% include seo.liquid %}` in the layout. This one writes what jekyll-seo-tag 2.8 writes, in its order and its bytes, for a site whose `_config.yml` is read as `site` (`data: { site: readData("_config.yml") }`) and whose pages have `title`, `description` and `image` in front matter. As jekyll-seo-tag does, the title and description go through `markdownify` for their quotes and dashes; the canonical link and `og:url` need `site.url`; a dated page (front matter `date`, or a post's or collection's `tags`) is an `article` with its `published_time` and a `BlogPosting`; the home page (`/` or `/about/`) is a `WebSite` with a `name`; `site.twitter.username`, `site.facebook.publisher` and `site.logo` add their tags; and the generator is ssqch's (`ssqch scout`'s draft for a Jekyll site writes Jekyll's version there instead, from `Gemfile.lock`, so the first build matches). Add the tags for options this leaves out (authors, `fb:app_id`, webmaster verifications):
+Jekyll's `{% seo %}` becomes an include, `{% include seo.liquid %}` in the layout. This one writes what jekyll-seo-tag 2.8 writes, in its order and its bytes, for a site whose `_config.yml` is read as `site` (`data: { site: readData("_config.yml") }`) and whose pages have `title`, `description` and `image` in front matter. As jekyll-seo-tag does, the title and description go through `markdownify` for their quotes and dashes; the canonical link and `og:url` need `site.url`; a dated page (front matter `date`, or a post's or collection's `tags`) is an `article` with its `published_time` and a `BlogPosting`; the home page (`/` or `/about/`) is a `WebSite` with a `name`; `site.twitter.username`, `site.facebook.publisher` and `site.logo` add their tags; and the generator is ssqch's (`ssqch scout`'s draft for a Jekyll site writes Jekyll's version there instead, from `Gemfile.lock`, so the first build matches). Add the tags for options this leaves out (authors, `fb:app_id`, webmaster verifications). A site on jekyll-seo-tag 2.9 differs from it in a few lines: 2.9.1 writes `<meta name="twitter:title">` where 2.8 wrote `property=`, one `<meta name="twitter:description" property="og:description">` beside the description, and an `article:modified_time` on a dated page. Edit those lines of the include to match.
 
 ```liquid
 {%- comment -%} _includes/seo.liquid {%- endcomment -%}
@@ -128,11 +233,11 @@ Jekyll's `{% seo %}` becomes an include, `{% include seo.liquid %}` in the layou
 <!-- End Jekyll SEO tag -->
 ```
 
-A function can write all of it instead, when the template passes it what it needs: functions are Liquid tags too, so `{% seo page, title, description %}` calls `seo(page, title, description)` (a function doesn't see the page unless it's given). opensource.guide's port did that, writing jekyll-seo-tag's bytes, JSON-LD included, in 100 lines.
+A function can write all of it instead, when the template passes it what it needs: functions are Liquid tags too, so `{% seo page, title, description %}` calls `seo(page, title, description)` (a function doesn't see the page unless it's given). One real-world port did that, writing jekyll-seo-tag's bytes, JSON-LD included, in 100 lines.
 
 ## Porting a site's own plugins
 
-A Jekyll site's own Ruby plugins (`_plugins/*.rb`) can't run in ssqch, but each kind has an ssqch feature that does its job. `ssqch scout` lists each file with what it registers; port each to that feature, in a module of the site's own that the config imports (`lib/jekyll.js`), and build and compare with `ssqch diff` after each. www.ruby-lang.org's 8 plugins (705 lines of Ruby) became 572 lines of JavaScript.
+A Jekyll site's own Ruby plugins (`_plugins/*.rb`) can't run in ssqch, but each kind has an ssqch feature that does its job. `ssqch scout` lists each file with what it registers; port each to that feature, in a module of the site's own that the config imports (`lib/jekyll.js`), and build and compare with `ssqch diff` after each. One real-world site's 8 plugins (705 lines of Ruby) became 572 lines of JavaScript.
 
 | In the Ruby | What it is | In ssqch |
 | --- | --- | --- |
@@ -154,8 +259,11 @@ ssqch's Markdown is CommonMark; Jekyll's is kramdown. `fromJekyll()` turns on wh
 - **Heading ids:** `headingIds: "kramdown"` gives kramdown's: its GFM ids for the page's headings (accents and other letters kept, emoji dropped), and its ASCII ids for headings inside `markdown="1"` HTML (`section`, `section-1`). Repeats are counted within each, where kramdown counts them across the page.
 - **Bold next to punctuation** (`**完成。**下一步`) closes in kramdown but not in CommonMark.
 - **Code:** GitHub Pages adds Rouge's `class="language-plaintext highlighter-rouge"` to code; ssqch doesn't (`markdown: { highlight: true }` highlights, with its own classes). To keep those classes on code spans, write them in a `code` render hook: `_includes/hooks/code.liquid` with `<code class="language-plaintext highlighter-rouge">{{ code.code | escape }}</code>` ([Code spans](../markdown.md)).
+- **A link's or image's title in a hook:** `link.title` and `image.title` are `nil` when there's none (or it's `""`), so `{% if link.title %} title="{{ link.title | escape }}"{% endif %}` writes the attribute only for a link that has a title, though an empty string is otherwise true in Liquid. Don't test `link.title != ""`: `nil` isn't `""`, so every link would get `title=""`.
 - **Link URLs:** ssqch percent-encodes non-ASCII characters in them (`#كتابة` as `#%D9%83...`) and kramdown keeps them. Browsers go to the same place, and `ssqch diff` reads them as the same. Smart quotes next to non-Latin letters can come out differently; readers see the same page.
 
 ## Checking the move
 
 `ssqch baseline "bundle exec jekyll build"` builds the Jekyll site three times from fresh copies, with the clock pinned and the site's gems linked in (`.bundle` and its `BUNDLE_PATH`), into `.cache/ssqch/baseline/ref-1` to `-3`, with Jekyll's `site.time` pinned by a `time:` config of its own, and says what changes by itself; then `ssqch diff .cache/ssqch/baseline/ref-1 _site` lists the files that differ and how. Most of what's left after the steps above is Markdown: kramdown's spacing and quotes. `linksPlugin()` from `ssqch/links` checks every internal link and anchor on each build.
+
+**Only dates changed:** a file whose changes are all dates or years says `only dates changed (2025 -> 2026)`, and when every changed file is like that the summary says `All N changed files differ only in dates or years`. Look at where the date comes from. An undated page gets `site.time` in Jekyll (pinned above) and its file's time in ssqch, which a fresh checkout sets: give the page a `date`, set `dateFallback: "git"`, or for a copyright year print the build's time, `{{ "now" | date: "%Y" }}` ([Dates that changed](../comparing-builds.md)).

@@ -20,7 +20,7 @@ The lay of the land:
 - **`SOURCE_DATE_EPOCH`:** set it (whole seconds since 1970, the reproducible-builds convention: `SOURCE_DATE_EPOCH=1767225600 ssqch build`) to pin the build's time, as Jekyll's `time:` does. `now()` in Jinja and Nunjucks, Liquid's `"now"`, Edge's `new Date()`, the date of every page without one and a `page.lastModified` that comes from a file's time become that time, so two builds of the same files write the same pages. A value that isn't a number is an error before the build starts. A site's own JavaScript (`Date.now()` in a filter) isn't changed.
 - **Drafts:** `draft: true` builds the page in development (`ssqch serve`, or `--env development`) and leaves it out of production builds, collections included.
 - **Excerpts and reading time:** `page.excerpt` is the HTML before a `<!-- more -->` comment, or else the first paragraph, for layouts and collections (`post.page.excerpt` in a list of posts). `readingTime(content)` is the minutes it takes to read some HTML at 200 words a minute (`readingTime(content, 250)` for another pace), at least 1.
-- **Slugs:** `slugify("Pine Cone Crunch!")` is `pine-cone-crunch`: lowercase letters and digits, with a dash for each run of anything else (apostrophes are dropped, and letters outside ASCII are kept). It's the same function in every template language (`{{ title | slugify }}` in Jinja, Nunjucks and Liquid), and a config filter named `slugify` replaces it. `slugify(title, { separator: "_" })` (or `slugify(title, "_")`, `{{ title | slugify: "_" }}` in Liquid) puts another separator between the words, for URLs like `/recipes/taco_bake/`. Apostrophes are dropped (`Drew's Brownies` is `drews-brownies`); `apostrophes: "separate"` splits words there instead (`drew-s-brownies`), for a site whose URLs were made that way. `ascii: true` takes accents off and spells out a few letters and symbols first, as the slugify package (Eleventy's `slugify`) does (`Thomas Sjögren` is `thomas-sjogren`, `Straße & 50%` is `strasse-and-50-percent`; other scripts stay as they are), and `stripTags: true` drops HTML tags first (`Use <code>title</code>` is `use-title`). Another option is an error. Before replacing a site's own slug filter with `slugify`, build with both and compare with `ssqch diff`: one changed URL is a broken link. Data files can import it, and `slugger()`, from `ssqch`.
+- **Slugs:** `slugify("Pine Cone Crunch!")` is `pine-cone-crunch`: lowercase letters and digits, with a dash for each run of anything else (apostrophes are dropped, and letters outside ASCII are kept). It's the same function in every template language (`{{ title | slugify }}` in Jinja, Nunjucks and Liquid), and a config filter named `slugify` replaces it. `slugify(title, { separator: "_" })` (or `slugify(title, "_")`, `{{ title | slugify: "_" }}` in Liquid) puts another separator between the words, for URLs like `/recipes/taco_bake/`. Apostrophes are dropped (`Drew's Brownies` is `drews-brownies`); `apostrophes: "separate"` splits words there instead (`drew-s-brownies`), for a site whose URLs were made that way. `ascii: true` takes accents off and spells out a few letters and symbols first, as the `slugify` package (Eleventy's `slug` filter; its `slugify` is another package) does (`Thomas Sjögren` is `thomas-sjogren`, `Straße & 50%` is `strasse-and-50-percent`; other scripts stay as they are), and `stripTags: true` drops HTML tags first (`Use <code>title</code>` is `use-title`). Another option is an error. Before replacing a site's own slug filter with `slugify`, build with both and compare with `ssqch diff`: one changed URL is a broken link. Data files can import it, and `slugger()`, from `ssqch`.
 - **Choosing engines:** pages are Jinja (`.jinja`) unless you list other languages in `templateFormats`, and `.md` files run through Jinja first, then Markdown (change that with `markdownEngine` and `htmlEngine`). Layouts follow the same rules, so a `.html` layout is a Jinja template by default. A template's `render` front matter overrides it: `render: md` for Markdown only (handy for a post full of `{{ }}` code samples), `render: [edge, md]` for a chain, or `render: false` to write the body as it is. A layout chain can mix languages (a Markdown post in a Liquid layout that sits in an Edge one). Around here that's called trail mix.
 - **Text files with front matter** (Jekyll renders any file that starts with `---`, like a `.js` or `.txt` file): give the extension an engine that hands the text back, `engines: { js: (s) => s }`, add it to `templateFormats`, and in that folder's directory data (`assets/js/js.json`), or in each file's front matter, set `"render": "liquid,js"` (Liquid first, or the engine you use) and `"permalink": "{{ page.filePathStem }}.js"` (`filePathStem` starts with its own `/`), so the file keeps its name instead of becoming `app/index.html`. `ssqch scout` drafts all three for a Jekyll site. The config and the modules it imports are never pages, so `lib/filters.js` stays code. A `.scss` file with front matter needs nothing: `sassPlugin()` blanks it.
 - **Everything else:** layout chaining, `page.*`, `templateContent` in collections, and an error when two pages would write the same file. Every template can read `ssqch.version`, `ssqch.env`, `ssqch.serving`, `ssqch.generator` and `ssqch.base` (the site's `base`, `/repo`, or `""` without one). It's global data like any other, so code that gets a page's data has it too: a `computed` function's `data.ssqch.base`, and `this.data.ssqch` in a filter. A script for production only, such as analytics, goes in an `if` on `ssqch.env`, so `ssqch serve` and development builds leave it out: `{% if ssqch.env == "production" %}<script defer src="https://stats.example/script.js"></script>{% endif %}` (`ssqch build --env development` builds without it).
@@ -130,6 +130,37 @@ export default {
 - **The photos:** each `<img>` becomes a `<picture>` with a WebP and a JPEG at 400 and 800 pixels, and its `width` and `height`. Don't write a `width` on the `<img>`: that pins it to one size. The originals aren't copied to the output, only the sizes the pages use.
 - **The dates:** `20250704_01.jpg` and `2026-04-12-stump.jpg` have a date in their names, which `files()` reads (`dateFrom: "name"`); `bench.jpg` doesn't, so its date is when the file last changed, and the template leaves its caption out. The sort puts each album's photos oldest first.
 - **A new album** is a folder and a line in `albums.json`. A new photo is a file in the folder: `files()` reads the folders again on every build, and `ssqch serve` rebuilds when a file in `src/` changes.
+
+## A page per item when titles repeat
+
+Pagination over a list with repeated titles (two sightings are both a "Footprint by the creek") can't take its permalink from the title: with `permalink: "/sightings/{{ sighting.title | slugify }}/"`, the two are one address, and the build stops with `output conflicts`: `sighting.jinja makes 2 pages that write to ./dist/sightings/footprint-by-the-creek/index.html`. `slugger()` is `slugify` with a memory: it numbers a slug it has made before. Give each item its slug in a data file, so the page's permalink and every link to it agree:
+
+```js
+// src/_data/sightings.js
+import { readData, slugger } from "ssqch";
+
+const slug = slugger();
+
+export default readData( "data/sightings.json" ).map( sighting => ( { ...sighting, slug: slug( sighting.title ) } ) );
+```
+
+```jinja
+---
+pagination: { data: sightings, size: 1, alias: sighting }
+permalink: "/sightings/{{ sighting.slug }}/"
+---
+<h1>{{ sighting.title }}</h1>
+<p>{{ sighting.trail }} Trail</p>
+```
+
+A list of them links the same slug: `{% for sighting in sightings %}<a href="/sightings/{{ sighting.slug }}/">{{ sighting.title }}</a>{% endfor %}`.
+
+- **The addresses:** `/sightings/footprint-by-the-creek/`, and `/sightings/footprint-by-the-creek-1/` for the second.
+- **Another separator:** `slugger({ separator: "_" })` makes `footprint_by_the_creek` and `footprint_by_the_creek_1`. It's `slugify`'s own `separator` (`slugify(title, { separator: "_" })` is `footprint_by_the_creek`), and `slugger` takes `slugify`'s other options too (`ascii`, `apostrophes`, `stripTags`).
+- **The order is part of the address:** the first item with a title gets the plain slug. Add a repeat at the end of the list and the others keep their URLs; add it at the top and they all move along by one. For a list that grows at the top, put something of the item's own in the slug: `` slug(`${sighting.title} ${sighting.trail}`) ``.
+- **One per list:** two lists that each need their own numbering get a `slugger()` each. In a data file that exports a function, make it inside the function (`export default () => { const slug = slugger(); return ...; }`): one made outside keeps counting while `ssqch serve` rebuilds, and the numbers in the URLs climb with each save.
+
+[A photo album from a folder](#a-photo-album-from-a-folder) does the same for albums with the same name.
 
 ## Tags and tag pages
 
@@ -252,3 +283,48 @@ export default { computed: { date: (data) => data.date ?? newest } };
 ```
 
 A guide with `date: 2026-10-05` keeps it, and one without gets the newest product's. A layout's `computed: { date: ... }` that returns a value without looking at `data.date` replaces every page's own, so a page that sets one, and even one with a date that isn't one, shows the layout's instead (The North Fake study's first guide showed the wrong day).
+
+## A post's "updated" line
+
+A post that changed after it went up can say so: "Posted January 5, 2026, updated February 10, 2026". The date comes from front matter when the post writes one (`updated: 2026-03-01`, as Hexo's posts and many Jekyll ones do), and otherwise from git: with `lastModified: "git"` (the starters set it), `page.updated` (above) is the last commit that changed the post's file, and it's unset until a commit after the one that added it, so a new site's first commit doesn't make every post "updated" that day.
+
+A filter in the config works the same in every template language, and keeps the rule in one place:
+
+```js
+// ssqch.config.js
+const day = (d) => d.toISOString().slice(0, 10);
+
+export default defineConfig({
+  lastModified: "git",
+  filters: {
+    // "2026-01-05", or "2026-01-05, updated 2026-02-10" once it changed on a later day.
+    postDates: (page, updated) => {
+      const changed = updated ?? page.updated;
+      return changed && day(changed) > day(page.date) ? `${day(page.date)}, updated ${day(changed)}` : day(page.date);
+    },
+  },
+});
+```
+
+Call it as `{{ postDates(page, updated) }}` in Jinja, Nunjucks and Edge, and `{{ page | postDates: updated }}` in Liquid. The blog starter's `postDates` filter does the same with its `readableDate`. Without a filter, in the layout itself:
+
+```jinja
+{# Jinja and Nunjucks #}
+{% set changed = updated or page.updated %}
+<p>Posted {{ page.date | dateformat("%B %-d, %Y") }}{% if changed %}, updated <time datetime="{{ changed | dateformat("iso") }}">{{ changed | dateformat("%B %-d, %Y") }}</time>{% endif %}</p>
+```
+
+```liquid
+{% assign changed = updated | default: page.updated %}
+<p>Posted {{ page.date | date: "%B %-d, %Y" }}{% if changed %}, updated {{ changed | date: "%B %-d, %Y" }}{% endif %}</p>
+```
+
+```edge
+@let(changed = updated || page.updated)
+<p>Posted {{ page.date.toISOString().slice(0, 10) }}{{ changed ? `, updated ${changed.toISOString().slice(0, 10)}` : "" }}</p>
+```
+
+- **Where git's date comes from:** the last commit that changed the file, so fixing a typo counts as an update. To say "updated" only for changes that matter, write `updated:` in front matter when you make one, and leave `page.updated` out of the line.
+- **In CI,** check out the whole history (`fetch-depth: 0` in GitHub Actions), or every post looks as if its only commit added it, and none says "updated". A file renamed in a commit starts its history there.
+- **A "Last updated" line on every page** (a docs site's footer) is `page.lastModified`, which is there from the first commit: `page.updated` is for a post whose first version is its date.
+- **For search engines and agents,** the same date is JSON-LD's `dateModified` (`"dateModified": "{{ changed | dateformat("iso") }}"`). `sitemapPlugin()`'s `<lastmod>` is the page's date, not this one.

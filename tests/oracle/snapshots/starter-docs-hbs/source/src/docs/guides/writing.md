@@ -40,9 +40,9 @@ Without JavaScript, tabs are labeled sections, one after another. With it, picki
 
 ## Code
 
-Fences are highlighted while the site builds. Mark lines with braces:
+Fences are highlighted while the site builds. Mark lines with braces: `{2}` for one, `{1,3}` for a list, `{1-3}` for a range. For a language of your own (trail logs, say), `ssqch docs "your own highlighter"` shows how to write its highlighter.
 
-```js {2}
+```js {1,3}
 export function trail(name) {
   return `/trails/${name}/`;
 }

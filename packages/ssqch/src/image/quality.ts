@@ -14,14 +14,15 @@
 //   WebP  the same numbers (sharp's libwebp reads them as 0.7's did): 1% smaller
 //   JPEG  mozjpeg: 10% smaller at 0.7's 80, 25% at 50; a tenth of 0.7's time
 //
-// A higher effort makes smaller files still (a third smaller at effort 4) and takes three times
-// as long, which a first build of the blog's 4,985 files would feel. From about 0.7's JPEG 92
+// A higher effort makes smaller files still (about 6% smaller at effort 4, for 4 to 5 times the
+// time: measured 2026-11-28, `ssqch docs "AVIF effort costs"`), which a first build of the blog's 4,985 files would feel. From about 0.7's JPEG 92
 // and AVIF 98 up, sharp's best (its 100) doesn't reach 0.7's score.
 //
 // The tables do two more jobs now: the changelog's conversion for a site moving from 0.7, and
 // the image names. A file's name has the settings in it, written as 0.7 wrote them (`75|50|8|80`),
 // so the same settings in sharp's numbers (`75|41|2|89`) are written as the 0.7 numbers they came
-// from (`legacySettings`), and a site that converts its numbers keeps its names and its cache.
+// from (`legacySettings`). (Since 0.15.0 copies are named by each format's own settings, so a site
+// coming from 0.7 encodes every image once all the same.)
 //
 // PNG is lossless, so there's no number to turn. 0.7's encoder chose a filter for each row
 // (adaptive); sharp here doesn't (its default, decided 2026-11-18), at zlib's level 6 as 0.7. On

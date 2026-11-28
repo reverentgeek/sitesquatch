@@ -59,6 +59,24 @@ test("react_plugin_without_react_says_what_to_install", () => {
 	assert.ok(!typo.ok && typo.log.includes("unknown option \"hydrat\" (did you mean \"hydrate\"?)"), typo.log);
 });
 
+// DELIBERATE (0.16.3): Astro's `client:visible` left on a tag rendered the component as HTML only
+// with no word, and made the directive one of its props.
+test("react_plugin_warns_about_astros_client_directives", needsReact, () => {
+	const dir = reactSite("react-client", {
+		"ssqch.config.js": "import { reactPlugin } from \"ssqch/react\";\nexport default { dirs: { input: \"src\" }, plugins: [reactPlugin({ hydrate: { Counter: \"idle\" } })] };\n",
+		"src/components/Counter.jsx": COUNTER.replace("import \"./Counter.css\";\n", ""),
+		"src/components/Trail.jsx": TRAIL,
+		"src/index.md": "import Counter from \"./components/Counter.jsx\"\nimport { Trail } from \"./components/Trail.jsx\"\n\n<Counter client:load start={3} />\n\n<Trail client:visible name=\"Cedar\" miles={1} />\n\n<Trail client:only=\"react\" name=\"Moss\" miles={2} />\n",
+	});
+	const r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok, r.log);
+	assert.ok(r.log.includes("<Counter> at src/index.md:4: client:load is Astro's, and ssqch ignores it. hydrate already runs it in the browser (\"idle\"): take client:load off the tag"), r.log);
+	assert.ok(r.log.includes("<Trail> at src/index.md:6: client:visible is Astro's, and ssqch ignores it. To run it in the browser, take it off the tag and name the component in hydrate: reactPlugin({ hydrate: { Trail: \"visible\" } })"), r.log);
+	assert.ok(r.log.includes("client:only is Astro's") && r.log.includes("ssqch renders every component on the server first"), r.log);
+	const page = fs.readFileSync(path.join(dir, "_site/index.html"), "utf8");
+	assert.ok(!page.includes("client:"), page);
+});
+
 test("react_components_render_and_one_runs_in_the_browser", needsReact, () => {
 	const dir = reactSite("react-render", {
 		"ssqch.config.js": "import { reactPlugin } from \"ssqch/react\";\nexport default { dirs: { input: \"src\" }, markdownEngine: false, plugins: [reactPlugin({ components: { Counter: \"src/components/Counter.jsx\" }, hydrate: { Counter: \"visible\" } })] };\n",
