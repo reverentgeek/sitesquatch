@@ -302,6 +302,31 @@ test("serve_waits_past_a_tools_banner_into_an_empty_output", unixOnly, async () 
 	}
 });
 
+// A package runner's own lines (`npm notice run ...`, `pnpm run`'s `> ...` echo) come before the
+// tool starts, and aren't its first compile: with CSS in the output from before, the server still
+// waits for the tool's own line, or its write.
+test("serve_waits_past_a_runners_echo_for_the_tool", unixOnly, async () => {
+	const dir = tempDir("serve-runner-echo");
+	const script = "#!/bin/sh\ncat > /dev/null &\necho '> site@1.0.0 serve:css'\necho '> tailwindcss --watch'\necho ''\necho 'npm notice run tailwindcss'\nsleep 0.8\nmkdir -p \"$SSQCH_OUTPUT/assets\"\necho 'body { color: gold; }' > \"$SSQCH_OUTPUT/assets/app.css\"\necho 'Done in 80ms'\nwhile true; do sleep 0.2; done\n";
+	write(dir, { "bin/echocss": script });
+	fs.chmodSync(path.join(dir, "bin/echocss"), 0o755);
+	write(dir, {
+		"ssqch.config.js": "export default { dirs: { input: \"src\" }, serve: { run: [\"./bin/echocss --watch\"] } };\n",
+		"src/index.html": "<link rel=\"stylesheet\" href=\"/assets/app.css\"><p>camp</p>",
+		"_site/assets/app.css": "body { color: pine; }\n",
+	});
+	const log = path.join(tempDir("serve-runner-echo-log"), "serve.log");
+	const ready = path.join(tempDir("serve-runner-echo-ready"), "ready.json");
+	const server = start(["serve", "--port", "0", "--root", dir, "--ready-file", ready], { logFile: log });
+	try {
+		await waitFor(ready, "\"ok\": true");
+		assert.equal(fs.readFileSync(path.join(dir, "_site/assets/app.css"), "utf8"), "body { color: gold; }\n", readOr(log));
+		assert.ok(!readOr(log).includes("wrote no CSS or JavaScript"), readOr(log));
+	} finally {
+		await server.stop();
+	}
+});
+
 test("serve_reads_a_changed_config_again", async () => {
 	const dir = tempDir("serve-reload");
 	write(dir, {

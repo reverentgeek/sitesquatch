@@ -84,7 +84,7 @@ export class Companions {
 			companions.running.push(one);
 			const { child } = one;
 			child.stdin?.on("error", () => { /* the tool closed it */ });
-			const printed = () => { one.printedAt = performance.now(); };
+			const printed = (line: string) => { if (!runnersOwn(line)) one.printedAt = performance.now(); };
 			const shown = [relay(child.stdout, name, false, printed), relay(child.stderr, name, true, printed)];
 			child.on("error", () => { /* said when it exits */ });
 			child.once("exit", (code, signal) => {
@@ -186,7 +186,7 @@ async function stop(one: Running): Promise<void> {
 }
 
 /** Show each line from `stream` with `[name]` in front. Done when the stream ends. */
-function relay(stream: NodeJS.ReadableStream | null, name: string, error: boolean, printed: () => void): Promise<void> {
+function relay(stream: NodeJS.ReadableStream | null, name: string, error: boolean, printed: (line: string) => void): Promise<void> {
 	if (!stream) return Promise.resolve();
 	const show = (line: string) => {
 		// On Windows, Ctrl-C reaches the tools as well as ssqch (they share its console), and
@@ -200,10 +200,13 @@ function relay(stream: NodeJS.ReadableStream | null, name: string, error: boolea
 	let rest = "";
 	stream.setEncoding("utf8");
 	stream.on("data", (chunk: string) => {
-		printed();
 		const lines = (rest + chunk).split("\n");
 		rest = lines.pop()!;
-		for (const line of lines) show(line);
+		for (const line of lines) {
+			printed(line);
+			show(line);
+		}
+		if (rest !== "") printed(rest);
 	});
 	return new Promise((resolve) => {
 		const done = () => {
@@ -214,6 +217,16 @@ function relay(stream: NodeJS.ReadableStream | null, name: string, error: boolea
 		stream.once("end", done);
 		stream.once("error", done);
 	});
+}
+
+/**
+ * A line the package runner prints before the tool starts, which says nothing about the tool's
+ * first compile: npx's `npm notice run ...`, `npm run`'s and pnpm's `> site@1.0.0 serve:css` and
+ * `> tailwindcss ...` echo, yarn's `yarn run v1.22.22` and `$ tailwindcss ...`, and blank lines.
+ */
+export function runnersOwn(line: string): boolean {
+	const text = line.trim();
+	return text === "" || /^(npm (notice|warn|WARN)\b|> |\$ |yarn run v\d)/.test(text);
 }
 
 /**
