@@ -1326,8 +1326,8 @@ export function diffText(report: DiffReport, limit: number, color: boolean): str
 	const found = others === 0 ? plural(pages, "page", "pages") : pages === 0 ? plural(others, "other file", "other files") : `${plural(pages, "page", "pages")} and ${plural(others, "other file", "other files")}`;
 	const dated = report.changed.filter((f) => f.onlyDates).length;
 	if (dated > 0) {
-		const which = dated === report.changed.length ? `All ${plural(dated, "changed file", "changed files")}` : `${count(dated)} of the ${plural(report.changed.length, "changed file", "changed files")}`;
-		out += `\n${which} differ only in dates or years. See \`ssqch docs "dates that changed"\`: a page with no date of its own gets its file's modification time.\n`;
+		const which = dated !== report.changed.length ? `${count(dated)} of the ${plural(report.changed.length, "changed file", "changed files")}` : dated === 1 ? "The changed file" : `All ${plural(dated, "changed file", "changed files")}`;
+		out += `\n${which} ${dated === 1 ? "differs" : "differ"} only in dates or years. See \`ssqch docs "dates that changed"\`: a page with no date of its own gets its file's modification time.\n`;
 	}
 	// Files an earlier build left behind are added or removed files too (osg #15).
 	if (report.added.length || report.removed.length) out += "\nIf a folder held an earlier build, its leftover files are among the added and removed: to rule that out, build each side into an empty folder.\n";

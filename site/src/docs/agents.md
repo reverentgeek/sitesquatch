@@ -190,7 +190,7 @@ Changed (1)
       + <a href="/maps/#old-growth-cedar">
 ```
 
-Eleventy's `slugify` spells out `&` as `and`, and ssqch's drops it; `slugify({ ascii: true })` spells out symbols as Eleventy's does. With that in the template, every page is the same.
+Eleventy's `slugify` spells out `&` as `and`, and ssqch's drops it; `slugify({ ascii: true })` spells it out too (other symbols as the `slugify` package does, which isn't always as Eleventy's `slugify` does: `ssqch docs --from eleventy`). With that in the template, every page is the same.
 
 **7. Done is a decision.** What's left is the feed, and it's on purpose: Eleventy's listed the posts oldest first (the plugin reverses the collection, which this site had already put newest first) and its subtitle was the plugin's placeholder (`This is a longer description about your blog.`), and ssqch's is newest first, which is what feed readers expect, with the site's `description` as the subtitle. Its picture is a generated copy (`/img/uAgOSjhLVO-4.png`), as `feedHtml()` writes one. Each goes in the move's notes with why, and scout's last to-do is `npm install`.
 

@@ -389,8 +389,10 @@ function search(all: Section[], query: string): Array<[number, string]> {
 				const code = words((block.match(/`[^`\n]+`/g) ?? []).join(" "));
 				for (const [k, w] of q.entries()) hits[k] += 3 * code.filter((t) => t === w).length;
 				// A paragraph's bold label is a small heading (`**Your own languages:**`): one that has every word of the query is the answer.
-				const labelEnd = block.startsWith("**") ? block.indexOf(":**") : -1;
-				const label = labelEnd === -1 ? [] : words(block.slice(2, labelEnd));
+				// A list item's (`- **ssqch's cache:**`) is one too.
+				const item = block.replace(/^[-*] /, "");
+				const labelEnd = item.startsWith("**") ? item.indexOf(":**") : -1;
+				const label = labelEnd === -1 ? [] : words(item.slice(2, labelEnd));
 				const labeled = q.every((w) => label.some((t) => t.startsWith(w)));
 				const score = Math.floor((hits.reduce((a, b) => a + b, 0) * 100_000) / (byteLength(block) + 400)) + (labeled ? 1_000_000 : 0);
 				found.push([i, block, score]);
@@ -659,13 +661,15 @@ function guide(generator: string): { file: string; text: string | null } | undef
 
 /** The section of a trailhead whose heading is the query, ignoring case: its page, generator and text. */
 function trailheadSection(query: string): { page: string; generator: string; heading: string; text: string } | undefined {
-	const wanted = query.trim().toLowerCase();
+	// A heading's code (`this`) is asked for without its backticks too.
+	const plain = (text: string) => text.replaceAll("`", "").toLowerCase();
+	const wanted = plain(query.trim());
 	for (const file of bundledNames("docs/trailheads").sort()) {
 		const { title, body } = docsPage(bundled(`docs/trailheads/${file}`));
 		const lines = body.split("\n");
 		for (let i = 0; i < lines.length; i++) {
 			const m = /^(#{2,6})\s+(.+?)\s*#*\s*$/.exec(lines[i]);
-			if (!m || m[2].toLowerCase() !== wanted) continue;
+			if (!m || plain(m[2]) !== wanted) continue;
 			let end = i + 1;
 			let fence = false;
 			for (; end < lines.length; end++) {

@@ -13,6 +13,11 @@ where that version matches.
 
 ### Fixed
 
+- `ssqch diff` said "All 1 changed file differ only in dates or years". `ssqch docs` finds a list
+  item by its bold label ("ssqch's cache"), and a trailhead's heading without its backticks.
+- The docs said `slugify`'s `ascii` matches Eleventy's `slugify` (it matches the `slugify`
+  package, Eleventy's `slug`), and that `diff --ignore` takes a JavaScript regex (it's Rust's,
+  with no look-around).
 - `ssqch scout`: an MkDocs draft offered the retired `mkdocsTemplates: true`, and its theme to-do
   never counted as done; Jekyll's `markdown="1"` to-do stayed with `fromJekyll()` in the config; a
   rescan said `package.json` and the move's patch had been left out of `passthrough`; Astro's MDX
