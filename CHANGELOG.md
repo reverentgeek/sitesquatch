@@ -13,6 +13,12 @@ where that version matches.
 
 ### Fixed
 
+- `ssqch scout`: an MkDocs draft offered the retired `mkdocsTemplates: true`, and its theme to-do
+  never counted as done; Jekyll's `markdown="1"` to-do stayed with `fromJekyll()` in the config; a
+  rescan said `package.json` and the move's patch had been left out of `passthrough`; Astro's MDX
+  integration pointed at a line that might not be there; the `npm init` advice now sets `"type":
+  "module"`. An Eleventy move lists the pages `.gitignore` hid from Eleventy, which ssqch would
+  have published, and puts them in the draft's `ignore`, and lists ```` ```js/1 ```` line marks.
 - `image()` gave a copied SVG or animated GIF `size: 0` on a first build, its copy still on the
   way; and `imagePlugin({ widths: ["auto"] })` was refused where `image()` takes it.
 - Astro's `client:visible` (and the other `client:*`) left on a React component's tag rendered it

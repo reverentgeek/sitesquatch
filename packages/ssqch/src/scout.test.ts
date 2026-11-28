@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { readToml } from "./data.ts";
-import { blankComments, detect, draftConfig, eleventy, hugo, jekyll, mkdocs, other, vitepress, patchOf, scoutReport, scoutText, setIn, siteConfig, unifiedHunks, jekyllPermalink, rewriteData, jekyllTemplateNotes, rewriteScript, rewriteTemplate, rewriteZolaFrontMatter, SEO_INCLUDE, tomlError, zola } from "./scout.ts";
+import { blankComments, detect, draftConfig, eleventy, hugo, jekyll, mkdocs, other, vitepress, patchOf, scoutReport, scoutText, setIn, siteConfig, unifiedHunks, jekyllPermalink, rewriteData, jekyllTemplateNotes, rewriteScript, rewriteTemplate, rewriteZolaFrontMatter, SEO_INCLUDE, tomlError, zola, definedIn } from "./scout.ts";
 import { VERSION } from "./version.ts";
 
 test("zola_front_matter_gets_ssqch_names", () => {
@@ -926,4 +926,29 @@ test("scout_reads_a_vitepress_site_and_drafts_its_config", async () => {
 	const done = after.done.map((d) => d.code);
 	for (const code of ["vitepress-script-setup", "vitepress-indented-container", "vitepress-containers", "vitepress-urls", "vitepress-loaders", "vitepress-sitemap", "vitepress-public", "vitepress-component", "vitepress-head", "vitepress-theme", "vitepress-front-matter"]) assert.ok(done.includes(code), `${code} done: ${JSON.stringify(after.done)}`);
 	assert.ok(after.todo.some((t) => t.what.startsWith("`<Counter>`")), "Counter has no template yet");
+});
+
+// Bugs the 2026-11-28 docs sweep found: what Eleventy skipped by .gitignore would be published,
+// and its slash line marks go plain without a word.
+test("eleventy_scout_lists_gitignored_pages_and_slash_line_marks", { skip: spawnSync("git", ["--version"]).status !== 0 && "needs git" }, () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ssqch-scout-gitignore-"));
+	fs.mkdirSync(path.join(dir, "src/drafts"), { recursive: true });
+	fs.writeFileSync(path.join(dir, ".eleventy.js"), "module.exports = () => ({ dir: { input: \"src\" } });\n");
+	fs.writeFileSync(path.join(dir, ".gitignore"), "src/drafts/\nnode_modules/\n");
+	fs.writeFileSync(path.join(dir, "src/drafts/secret.md"), "# Not yet\n");
+	fs.writeFileSync(path.join(dir, "src/index.md"), "```js/1\nconst a = 1;\n```\n");
+	spawnSync("git", ["-C", dir, "init", "-q"]);
+	const plan = eleventy(dir);
+	const said = plan.byHand.map(([at, what]) => `${at}: ${what}`).join("\n");
+	assert.ok(said.includes("src/drafts/secret.md: 1 page `.gitignore` names (src/drafts/secret.md)"), said);
+	assert.ok(said.includes("fences with line marks after a slash"), said);
+	assert.ok(plan.newFiles.some(([file, , text]) => file === "ssqch.config.js" && text.includes("\"drafts/secret.md\"")), JSON.stringify(plan.newFiles.map((f) => f[2])));
+});
+
+// The MkDocs theme's to-do is done once `fromMkdocs()` has `templates` on (it waited for the
+// retired `mkdocsTemplates`, which the draft's comment offered too).
+test("a_plugins_option_counts_as_done", () => {
+	const config = { plugins: [{ name: "fromMkdocs", options: { templates: true } }] };
+	assert.equal(definedIn({ config }, ["plugin-option:fromMkdocs.templates"]), "fromMkdocs({ templates: true })");
+	assert.equal(definedIn({ config: { plugins: [{ name: "fromMkdocs" }] } }, ["plugin-option:fromMkdocs.templates"]), undefined);
 });

@@ -40,7 +40,7 @@ To do (6)
   [option] .: 2 `markdown="1"` elements: `htmlMarkdown: "kramdown"` (in the draft) reads them as kramdown does
   [option] Gemfile: jekyll-redirect-from -> `redirectsPlugin()`, in the draft: ...
   [option] Gemfile: jekyll-sitemap -> `sitemapPlugin({ url: site.url })`, in the draft ...
-  .: no package.json: `npm init -y && npm install -D ssqch` pins the version the site builds with
+  .: no package.json: `npm init -y && npm pkg set type=module && npm install -D ssqch` pins the version the site builds with (...)
 
 Draft (7 to write): --write-draft writes them, and never overwrites a file
   ssqch.config.js (a first draft, from _config.yml)
@@ -67,7 +67,7 @@ SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) npx ssqch build
 npx ssqch diff .cache/ssqch/baseline/ref-1 _site
 ```
 
-The drafted config is an ES module, so the new `package.json` says `"type": "module"` (`npm init` may write `commonjs`, and Node then warns as it loads the config). The drafted config built the site with no hand edits:
+The drafted config built the site with no hand edits:
 
 ```text
 note: redirect_from works; ssqch calls it aliases (ssqch docs aliases)
