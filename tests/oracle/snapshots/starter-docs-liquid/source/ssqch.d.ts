@@ -674,7 +674,7 @@ declare module "ssqch/react" {
 
 declare module "ssqch/llms" {
 	import type { BuiltinPlugin } from "ssqch";
-	/** A page as `section` and `sort` get it. */
+	/** A page as `section` and `sort` get it: `inputPath` and `outputPath` are absolute, and `data` is the page's data after the cascade, its front matter included. */
 	export interface LlmsPage { url: string; inputPath: string; outputPath: string; date: Date; data: Record<string, any> }
 	export interface LlmsPluginOptions {
 		/** The `# heading` of `llms.txt`. Default: `site.title` in the site's data, or the home page's title. */

@@ -63,6 +63,15 @@ jobs:
 
 ## Check before you publish
 
+Before the first deploy, give the site its real address (`url` in `src/_data/site.json`), and check the build:
+
+```sh
+npx ssqch build
+npx ssqch patrol
+```
+
+`patrol` reads the built site the way a crawler would, and warns about what's missing or wrong, the starter's own `https://example.com` included.
+
 Build the site before and after a big change, and compare the two:
 
 ```sh

@@ -25,6 +25,14 @@ where that version matches.
   in "The gear shed"), its options as a table with their defaults, where it answered with one
   line of the feed how-to: the plugin was one list item of about 6,000 characters.
 
+### Changed
+
+- What the new-site reruns looked for is in the docs: what `llmsPlugin`'s `section` and `sort`
+  get, that `date` is checked without a schema, that a gone page's file stays without
+  `leaveNoTrace`, that `dirs` end in `/`, and blueprints in the field guide. `ssqch serve --help`
+  says it writes a development build into the output folder. The docs starter's Deploying page
+  runs `ssqch patrol` before the first deploy, and its line marks show the list form (`{1,3}`).
+
 ## 0.16.2 - 2026-11-27
 
 ### Added

@@ -36,7 +36,9 @@
           <span class="hl-tag">path</span>: <span class="hl-string">dist</span>
       - <span class="hl-tag">id</span>: <span class="hl-string">deployment</span>
         <span class="hl-tag">uses</span>: <span class="hl-string">actions/deploy-pages@v4</span>
-</code></pre><h2 id="check-before-you-publish">Check before you publish <a class="anchor" data-pagefind-ignore href="#check-before-you-publish" aria-hidden="true" tabindex="-1">#</a></h2><p>Build the site before and after a big change, and compare the two:</p><pre class="highlight"><code class="language-sh"><span class="hl-function">npx</span> ssqch build <span class="hl-parameter">--output</span> dist-before
+</code></pre><h2 id="check-before-you-publish">Check before you publish <a class="anchor" data-pagefind-ignore href="#check-before-you-publish" aria-hidden="true" tabindex="-1">#</a></h2><p>Before the first deploy, give the site its real address (<code>url</code> in <code>src/_data/site.json</code>), and check the build:</p><pre class="highlight"><code class="language-sh"><span class="hl-function">npx</span> ssqch build
+<span class="hl-function">npx</span> ssqch patrol
+</code></pre><p><code>patrol</code> reads the built site the way a crawler would, and warns about what's missing or wrong, the starter's own <code>https://example.com</code> included.</p><p>Build the site before and after a big change, and compare the two:</p><pre class="highlight"><code class="language-sh"><span class="hl-function">npx</span> ssqch build <span class="hl-parameter">--output</span> dist-before
 <span class="hl-comment"># ...make the change...</span>
 <span class="hl-function">npx</span> ssqch build
 <span class="hl-function">npx</span> ssqch diff dist-before dist
