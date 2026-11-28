@@ -13,6 +13,10 @@ where that version matches.
 
 ### Fixed
 
+- A `:::` container indented by one to three spaces, or a `:::` line inside raw HTML, an indented
+  code block or a paragraph, left ssqch's own `<!--ssqch:container:...-->` comments in the page,
+  with no warning. An indented container renders now, and the others keep the line as written,
+  as Markdown does. A container closed inside raw HTML says to leave a blank line.
 - `ssqch serve` with a Tailwind watcher in `serve.run` started 2 s late on every run after the
   first: Tailwind leaves a stylesheet that's already as it would write it and prints `Done`, and
   the server waited the whole 2 s for a write. When the output already has CSS or JavaScript, a
