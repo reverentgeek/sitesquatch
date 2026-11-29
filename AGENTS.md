@@ -342,7 +342,9 @@ skips, see `already-tested` in `ci.yml`):
 
 The 0.7 line is released from `release/0.7` (cut before these workflows), with dist, as it
 always was; see "One last 0.7.x" in `docs/node-migration.md`. The `sitesquatch` crates and the
-`ssqch` crate end at 0.7. From `main`, only `ssqch-plugin` goes to crates.io: with 0.8.0, set
+`ssqch` crate end at 0.7: `ssqch` 0.7.2 (2026-11-29, not from `release/0.7`) is only a README and a
+binary that point at npm and sitesquatch.dev, because agents searching for ssqch landed on its
+docs.rs page and installed from what 0.7.1 said. From `main`, only `ssqch-plugin` goes to crates.io: with 0.8.0, set
 the workspace's version in `Cargo.toml` to the release's, remove `publish = false` from
 `crates/ssqch-plugin/Cargo.toml`, and `cargo publish -p ssqch-plugin` from the tag with every
 release (step 5 above; by hand, since no workflow does it).

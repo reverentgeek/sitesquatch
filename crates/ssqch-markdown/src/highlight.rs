@@ -90,21 +90,13 @@ pub fn cached() -> usize {
     FENCES.with(|fences| fences.borrow().html.len())
 }
 
-thread_local! {
-    /// The fence languages this build has said are plain text: once a build each, with the first
-    /// page that has one ([`begin`] starts a build).
-    static WARNED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
-}
-
-/// A fence in `lang` came out plain text with highlighting on: say so, once a build for each
-/// language, unless it's plain on purpose (`text`, or a site's alias to it) or the site's own
+/// A fence in `lang` came out plain text with highlighting on: say so, unless it's plain on purpose (`text`, or a site's alias to it) or the site's own
 /// function said why already. A misspelling (`js/1`) or a name ssqch doesn't have was silent,
-/// and a whole site's code could be unhighlighted with no word (rdx2 #4).
+/// and a whole site's code could be unhighlighted with no word (rdx2 #4). Every fence says it:
+/// Node says it once a build for each language (`plainSaid` in `engines/markdown.ts`), since a
+/// dry run's warnings never reach it. Node matches the words up to "called ".
 pub fn unknown_language(languages: &Languages, lang: &str) {
     if lang.is_empty() || site_function(languages, lang) || crate::syntax::plain_on_purpose(languages, lang) {
-        return;
-    }
-    if !WARNED.with(|warned| warned.borrow_mut().insert(lang.to_ascii_lowercase())) {
         return;
     }
     let page = crate::markdown::current_page();
@@ -176,7 +168,6 @@ pub fn highlight_in(languages: &Languages, lang: &str, code: &str, marked: &[usi
 /// otherwise it's to be written again. Without `file`, the disk is as this process last left it
 /// (the next build while serving). Returns how many fences the file gave.
 pub fn begin(version: &str, file: Option<&str>) -> usize {
-    WARNED.with(|warned| warned.borrow_mut().clear());
     let found = file.map(|text| (text.is_empty(), read(version, text)));
     FENCES.with(|fences| {
         let mut fences = fences.borrow_mut();

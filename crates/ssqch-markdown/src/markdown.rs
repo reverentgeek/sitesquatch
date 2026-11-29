@@ -137,7 +137,7 @@ pub enum Language {
     /// `{ text, kind }` objects, where `kind` is an `hl-*` name without the
     /// prefix (`keyword`, `string`, ...), or nothing for plain text.
     Tokens(Value),
-    /// Another language's name: `cho: "chordpro"`, `jsx: "js"`.
+    /// Another language's name: `cho: "chordpro"`, `workflow: "yaml"`.
     Alias(String),
     /// A `.sublime-syntax` file, from the project root, and the scope it
     /// names once it's loaded.
@@ -2090,25 +2090,20 @@ mod tests {
         assert_eq!(render("```js\nlet a;\n```\n", &own, None).unwrap(), "<pre class=\"highlight\"><code class=\"language-js\"><span class=\"tok-keyword\">let</span> a;\n</code></pre>\n");
     }
 
-    // rdx2 #4: a fence in a language nothing highlights says so, once a build for each language;
-    // `text`, an alias to it, and a language with a hook of its own don't.
+    // rdx2 #4: a fence in a language nothing highlights says so (Node says it once a build for
+    // each language); `text`, an alias to it, and no language at all don't.
     #[cfg(feature = "highlight")]
     #[test]
-    fn a_fence_nothing_highlights_warns_once() {
+    fn a_fence_nothing_highlights_warns() {
         crate::diagnostics::take();
-        crate::highlight::begin("test", None);
         let opts = MarkdownOptions { highlight: true, ..Default::default() };
-        render("```nope\na\n```\n\n```NOPE\nb\n```\n\n```text\nc\n```\n\n```jsx\n<b />\n```\n\n```\nd\n```\n", &opts, None).unwrap();
+        render("```nope\na\n```\n\n```text\nc\n```\n\n```jsx\n<b />\n```\n\n```\nd\n```\n", &opts, None).unwrap();
         let said: Vec<String> = crate::diagnostics::take().into_iter().map(|d| d.message).collect();
         assert_eq!(said, vec!["a `nope` fence is plain text: ssqch has no grammar called nope. Name one it has in markdown.highlight.languages (`{ nope: \"js\" }`), give it a .sublime-syntax file, or write `{ nope: \"text\" }` to keep it plain".to_string()]);
         render("```js/1\na\n```\n\n```javscript\na\n```\n", &opts, None).unwrap();
         let said = crate::diagnostics::take();
         assert!(said[0].message.contains("`{ \"js/1\": \"js\" }`"), "{}", said[0].message);
         assert!(said[1].message.contains("no grammar called javscript (did you mean javascript?). Name one it has in markdown.highlight.languages (`{ javscript: \"javascript\" }`)"), "{}", said[1].message);
-        // The next build says it again.
-        crate::highlight::begin("test", None);
-        render("```nope\na\n```\n", &opts, None).unwrap();
-        assert_eq!(crate::diagnostics::take().len(), 1);
         let mut aliased = MarkdownOptions { highlight: true, ..Default::default() };
         aliased.languages.entries.push(("mermaid".into(), Language::Alias("text".into())));
         render("```mermaid\ngraph\n```\n", &aliased, None).unwrap();

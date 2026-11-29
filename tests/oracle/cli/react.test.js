@@ -140,7 +140,7 @@ test("a_react_component_that_throws_points_at_its_tag", needsReact, () => {
 test("serve_renders_only_the_edited_page_with_react_components", needsReact, async () => {
 	const renders = path.join(tempDir("react-serve-renders"), "renders.log");
 	const dir = reactSite("react-serve", {
-		"ssqch.config.js": `import fs from "node:fs";\nimport { reactPlugin } from "ssqch/react";\nexport default { dirs: { input: "src" }, leaveNoTrace: true, markdownEngine: false, filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } }, plugins: [reactPlugin({ hydrate: { Counter: "load" } })] };\n`,
+		"ssqch.config.js": `import fs from "node:fs";\nimport { reactPlugin } from "ssqch/react";\nexport default { dirs: { input: "src" }, leaveNoTrace: true, markdownEngine: false, filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } }, plugins: [reactPlugin({ components: { Counter: "src/components/Counter.jsx" }, hydrate: { Counter: "load" } })] };\n`,
 		"src/components/Counter.jsx": COUNTER,
 		"src/components/Counter.css": ".counter { color: #233B2B; }\n",
 		"src/_includes/base.njk": "<!doctype html>\n<html><head><title>{{ title | noted }}</title></head>\n<body>{{ content | safe }}</body></html>\n",
@@ -165,6 +165,19 @@ test("serve_renders_only_the_edited_page_with_react_components", needsReact, asy
 		const rebuilt = [...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, name]) => name))];
 		assert.deepEqual(rebuilt, ["plain"], JSON.stringify(lines));
 		assert.ok(fs.existsSync(path.join(dir, "_site/assets/react/islands.js")));
+		// Then the island's own page: its body, its front matter, and its island taken out and put back.
+		for (const [edit, text] of [
+			["body", "---\ntitle: island\nlayout: base.njk\n---\nimport Counter from \"./components/Counter.jsx\"\n\n<Counter start={4} />\n"],
+			["front matter", "---\ntitle: island\nlayout: base.njk\ntrail: cedar\n---\nimport Counter from \"./components/Counter.jsx\"\n\n<Counter start={4} />\n"],
+			["no island", "---\ntitle: island\nlayout: base.njk\n---\nNo counter today.\n"],
+			["island back", "---\ntitle: island\nlayout: base.njk\n---\nimport Counter from \"./components/Counter.jsx\"\n\n<Counter start={5} />\n"],
+		]) {
+			await sleep(1000);
+			const at = said().length;
+			fs.writeFileSync(path.join(dir, "src/index.md"), text);
+			for (let i = 0; i < 600 && !said().slice(at).includes("check-rebuilds: "); i++) await sleep(100);
+			assert.match(said().slice(at), /check-rebuilds: the rebuild after .+ wrote what a clean build writes/, `${edit}: ${said().slice(at)}`);
+		}
 	} finally {
 		await server.stop();
 	}

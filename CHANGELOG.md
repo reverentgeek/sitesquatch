@@ -17,11 +17,13 @@ where that version matches.
   misspelling (`javscript`) or a name ssqch didn't know left code unhighlighted unseen. With
   `highlight` on, the build now warns once a build for each such language, naming the page, with
   a "did you mean" and how to give it a grammar or keep it plain (`{ mermaid: "text" }`). `text`,
-  a fence with no language and one with its own `fence-<lang>` hook don't warn.
+  a fence with no language and one with its own `fence-<lang>` hook don't warn. A site whose own
+  build script fails on any warning (in CI, say) stops at such a fence until it's named or kept
+  plain: a `mermaid` fence a script draws in the browser, for one.
 - `jsx` and `javascriptreact` fences weren't highlighted; they take the `tsx` grammar now, which
   reads JSX. Other highlighters' names for languages ssqch has work too: `jsonc`, `json5`,
-  `jsonl`, `mdx`, `csharp`, `fsharp`, `objc`, `postgres`, `mysql`, `docker`, `terminal` and
-  `shellscript`.
+  `jsonl`, `mdx`, `csharp`, `fsharp`, `objc`, `golang`, `postgres`, `mysql`, `docker`,
+  `terminal`, `shell-session` and `shellscript`.
 - `ssqch serve` never rebuilt for an edit in an input folder under `.cache` (a copy a script
   prepares): it took the files for its own. A watched folder's files are the site's now, wherever
   it is.

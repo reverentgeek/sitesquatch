@@ -91,7 +91,7 @@ fn grammar_token(lang: &str) -> Option<String> {
     let lang = lang.to_ascii_lowercase();
     Some(match lang.as_str() {
         "" | "text" | "txt" | "plain" | "plaintext" => return None,
-        "sh" | "shell" | "zsh" | "console" | "shellsession" | "sh-session" | "shellscript" | "terminal" => "bash".into(),
+        "sh" | "shell" | "zsh" | "console" | "shellsession" | "sh-session" | "shell-session" | "shellscript" | "terminal" => "bash".into(),
         "js" | "mjs" | "cjs" | "javascript" => "js".into(),
         // JSX, by the grammar that reads it: the JavaScript one takes `</button>` for a regular
         // expression (rdx2 #4, a Docusaurus site's fences were all plain text).
@@ -105,6 +105,7 @@ fn grammar_token(lang: &str) -> Option<String> {
         "objc" => "objective-c".into(),
         "mysql" | "postgres" | "postgresql" | "pgsql" => "sql".into(),
         "docker" => "dockerfile".into(),
+        "golang" => "go".into(),
         "mdx" => "markdown".into(),
         "htaccess" | "apacheconf" => "htaccess".into(),
         "py" => "python".into(),
@@ -1046,7 +1047,7 @@ mod tests {
             assert!(supports(lang), "{}", lang);
         }
         assert!(highlight("text", "x", &[]).is_none());
-        for lang in ["jsonc", "json5", "csharp", "fsharp", "objc", "postgres", "docker", "mdx", "apacheconf", "terminal", "shellscript"] {
+        for lang in ["jsonc", "json5", "csharp", "fsharp", "objc", "postgres", "docker", "golang", "shell-session", "mdx", "apacheconf", "terminal", "shellscript"] {
             assert!(supports(lang), "{}", lang);
         }
         for lang in ["jsx", "JSX", "javascriptreact", "typescriptreact"] {

@@ -39,7 +39,7 @@ The [`docs-sidebar`](https://github.com/reverentgeek/sitesquatch/tree/main/examp
 | `per_page: 0` | One archive page: pagination with `size` the collection's length |
 | `hexo server`, `hexo generate` | `ssqch serve`, `ssqch build` (`ssqch server` and `ssqch generate` work too) |
 | Heading ids (`#Join-us`, case kept) | `headingIds` with hexo-util's `slugize`: [Hexo's heading ids](#hexos-heading-ids), below |
-| A highlight.js or Prism language name ssqch doesn't have (`jsx`, `golang`, `csharp`, `docker`, `shell-session`), so the fence comes out plain | An alias: `markdown: { highlight: { languages: { jsx: "js", golang: "go", csharp: "cs", docker: "dockerfile", "shell-session": "console" } } }`. A language of your own is a function that returns tokens, or a `.sublime-syntax` file ([Your own highlighter](../markdown.md#your-own-highlighter-step-by-step)) |
+| A highlight.js or Prism language name | Most are built in under those names too (`jsx`, `golang`, `csharp`, `docker`, `shell-session`). One that isn't comes out plain, and the build warns, once for each language, with the page: give it an alias, `markdown: { highlight: { languages: { prettyprint: "text" } } }` or `{ workflow: "yaml" }`. A language of your own is a function that returns tokens, or a `.sublime-syntax` file ([Your own highlighter](../markdown.md#your-own-highlighter-step-by-step)) |
 | highlight.js's classes (`<span class="keyword">`) | `markdown: { highlight: { css: false, classes: { keyword: "keyword", string: "string", comment: "comment" } } }`, and a `fence` render hook for Hexo's `<figure class="highlight">` |
 | `sitemap.txt`, or another file a generator writes | A template with that `permalink` (`permalink: /sitemap.txt`) that loops over `collections.all` |
 

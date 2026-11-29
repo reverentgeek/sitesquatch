@@ -360,3 +360,25 @@ test("a_link_without_a_title_has_none_in_its_hook", () => {
 	assert.ok(r.ok, r.log);
 	assert.equal(read(dir, "_site/index.html"), "<p><a href=\"/x\">a</a> <a href=\"/y\" title=\"Why\">b</a> <img src=\"/c.png\" alt=\"c\"></p>\n");
 });
+
+// rdx2 #4 (DELIBERATE, the owner's call on 2026-11-29): a fence in a language nothing highlights
+// was plain text with no word. It warns once a build for each language, with the first page; on
+// the next build too, when its fences come from the cache; and when the site has a function of its
+// own, which renders each page twice (the dry run's warnings are dropped).
+test("a_fence_nothing_highlights_warns_once_a_build", () => {
+	const dir = tempDir("markdown-plain-fence");
+	write(dir, {
+		"ssqch.config.js": "export default { dirs: { input: \"src\" }, markdown: { highlight: { languages: { trail: (code) => [[code, \"keyword\"]], mermaid: \"text\" } } } };\n",
+		"src/a.md": "```javscript\nlet a;\n```\n\n```trail\nCedar\n```\n",
+		"src/b.md": "```Javscript\nlet b;\n```\n\n```mermaid\ngraph\n```\n\n```text\nplain\n```\n",
+	});
+	const expected = "warn: src/a.md: a `javscript` fence is plain text: ssqch has no grammar called javscript (did you mean javascript?). Name one it has in markdown.highlight.languages (`{ javscript: \"javascript\" }`), give it a .sublime-syntax file, or write `{ javscript: \"text\" }` to keep it plain";
+	for (const build of ["first", "from the cache"]) {
+		const r = ssqch(["build", "--root", dir]);
+		assert.ok(r.ok && r.log.includes(expected), `${build}: ${r.log}`);
+		assert.equal(r.log.split("fence is plain text").length - 1, 1, `${build}: ${r.log}`);
+	}
+	assert.ok(fs.existsSync(path.join(dir, ".cache/ssqch/highlight/fences.json")));
+	const json = JSON.parse(ssqch(["build", "--root", dir, "--format", "json"]).stdout);
+	assert.deepEqual(json.warnings.map((w) => [w.code, w.file]), [["config", "src/a.md"]]);
+});

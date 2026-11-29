@@ -11,6 +11,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage = "https://sitesquatch.dev"
 documentation = "https://docs.rs/ssqch-plugin"
 readme = "README.md"
 keywords = ["ssqch", "static-site", "plugin", "wasm"]
