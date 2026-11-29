@@ -17,11 +17,11 @@ AGENTS.md ("Releasing") says why each piece is as it is. If this page and the wo
 
 ## 1. The release commit
 
-One commit, `Release <version>`. A patch release touches seven files; 0.13.3's (`git show --stat cb596ce`) is the pattern.
+One commit, `Release <version>`. A patch release touches seven files; 0.13.3's (`git show --stat cb596ce`) is the pattern, with a `.wasm` file or more when step 3 finds one stale.
 
 1. **`CHANGELOG.md`:** rename `## Unreleased` to `## <version> - <YYYY-MM-DD>` (today, UTC). This section becomes the GitHub release's notes, and the workflow refuses a tag without it.
 2. **`packages/ssqch/package.json`:** set `version`, then `npm install` in `packages/ssqch/` so `package-lock.json` has it.
-3. **`Cargo.toml`:** the workspace's `version` (`ssqch-plugin` is published at ssqch's version), then `cargo update --workspace`, which rewrites only the workspace's own lines in `Cargo.lock`. Look at the diff: version lines and nothing else.
+3. **`Cargo.toml`:** the workspace's `version` (`ssqch-plugin` is published at ssqch's version), then `cargo update --workspace`, which rewrites only the workspace's own lines in `Cargo.lock`. Look at the diff: version lines and nothing else. Then check the `.wasm` files (`preflight.mjs` does, in step 7): each is checked against what it's built from, the crate's Rust and its `Cargo.toml`, the SDK's, the wasm profile and the versions of the crates it depends on, so any change to those since the last build fails every `node` job in CI (`scripts/wasm-inputs.test.ts`) until the files are rebuilt. The version bump alone doesn't: the workspace's own crates count without their versions. 0.16.4's first run failed on a `homepage` line added to `crates/ssqch-plugin/Cargo.toml`. When one is stale, rebuild it (`node scripts/build-wasm.ts <name>` in `packages/ssqch/`, or all of them without a name; it needs `rustup target add wasm32-wasip1`) and commit the `.wasm` files that changed.
 4. **The docs' pinned versions:** `git grep -n "ssqch@0\.\|SSQCH_VERSION" site/src/docs`. `site/src/docs/netlify.md` has two and `github-pages.md` one (it stayed at 0.12.0 through five releases, which is why `preflight.mjs` checks them).
 5. **"Not released yet" notes:** `node scripts/unreleased-notes.mjs` lists the ones this release ships. Take each out (the `> [!NOTE]` line and the line under it). The workflow refuses a tag while one is left.
 6. **The site's changelog, which is for people** (`site/src/changelog/`):
@@ -35,7 +35,7 @@ One commit, `Release <version>`. A patch release touches seven files; 0.13.3's (
    (cd site && node --test "tests/*.test.ts")
    ```
 
-   `preflight.mjs` checks what the workflow would refuse the tag for, and what a release commit tends to forget: the five places the version lives, the changelog's section, the docs' pins, the notes, and the site's entry. Fix what it lists and run it again.
+   `preflight.mjs` checks what the workflow would refuse the tag for, and what a release commit tends to forget: the five places the version lives, that the `.wasm` files are built from the Rust as it is, the changelog's section, the docs' pins, the notes, and the site's entry. Fix what it lists and run it again.
 
 Commit, push the branch, and open the pull request. If the branch is behind `main`, bring it up to date first: a merge commit whose tree the pull request didn't test runs all of CI again.
 

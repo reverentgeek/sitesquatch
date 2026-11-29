@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // What the release workflow refuses a tag for (`plan` in .github/workflows/release.yml), and what a
 // release commit tends to forget, checked before the commit is pushed: the places the version
-// lives, the changelog's section, the docs' pinned versions, the "Not released yet" notes and the
+// lives, the .wasm files' inputs, the changelog's section, the docs' pinned versions, the "Not released yet" notes and the
 // site's changelog entry.
 //
 //   node .claude/skills/release/scripts/preflight.mjs [version]
@@ -41,6 +41,12 @@ const cargo = /\[workspace\.package\][^[]*?^version = "([^"]+)"/ms.exec(read("Ca
 check(cargo === version, "Cargo.toml (the workspace's version)", `It's ${cargo}: set it to ${version}.`);
 const cargoLock = /name = "ssqch-plugin"\nversion = "([^"]+)"/.exec(read("Cargo.lock"))?.[1];
 check(cargoLock === version, "Cargo.lock (ssqch-plugin)", `It has ${cargoLock}: run \`cargo update --workspace\`.`);
+// Each .wasm file is checked against what it's built from (the crate's Rust and Cargo.toml, the
+// SDK's, the profile, its dependencies' versions): 0.16.4's every `node` job failed in CI on a
+// `homepage` line in ssqch-plugin's Cargo.toml until the files were rebuilt.
+const wasm = spawnSync(process.execPath, ["--test", "packages/ssqch/scripts/wasm-inputs.test.ts"], { cwd: root, encoding: "utf8" });
+const stale = [...(wasm.stdout + wasm.stderr).matchAll(/rebuild the wasm: (node [^\n]+)/g)].map((m) => m[1]);
+check(wasm.status === 0, "the .wasm files are built from the Rust as it is", stale.length ? [...new Set(stale)].join("\n      ") + "\n      (or all of them: node scripts/build-wasm.ts in packages/ssqch/), then commit them." : `${(wasm.stdout + wasm.stderr).trim().split("\n").slice(-5).join("\n      ")}`);
 
 // CHANGELOG.md: the release's section, which becomes the GitHub release's notes.
 const changelog = read("CHANGELOG.md");
