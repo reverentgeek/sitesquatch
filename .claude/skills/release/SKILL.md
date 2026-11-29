@@ -7,7 +7,7 @@ description: Release a new version of ssqch (the release commit, the pull reques
 
 A release is one commit, one tag, and a workflow that publishes to GitHub, npm and Homebrew. Most of it can't be taken back: a version on npm is there for good, and a GitHub release marked Latest is what installs fetch. So the order below is strict, and each step that publishes waits for a check you read yourself.
 
-AGENTS.md ("Releasing") says why each piece is as it is. If this page and the workflow disagree, the workflow is right: read `.github/workflows/release.yml`.
+`references/why.md` (moved from AGENTS.md, "Releasing") says why each piece is as it is. If this page and the workflow disagree, the workflow is right: read `.github/workflows/release.yml`.
 
 ## Before you start
 
@@ -73,7 +73,7 @@ git tag v<version> "$sha" && git push origin v<version>
 - **A failure before `release`:** nothing is published. Fix it on `main` through a pull request, delete the tag (`git push origin :refs/tags/v<version>`, `git tag -d v<version>`), and tag the fixed commit with the same version.
 - **`npm` succeeded but the version 404s:** that's normal. npm validates a new version for some minutes before it serves it. Wait; don't rerun, and don't tag again. Check with `npm view ssqch@<version> version`. Don't `curl` the tarball's own URL to check: npm's CDN keeps a 404 for five minutes, and that would keep `brew install` failing after the package is there.
 - **`homebrew` timed out:** npm hadn't served the package in 45 minutes, and no formula went out. Rerun that job (`gh run rerun <id> --failed`).
-- **`npm` failed on signing in:** the trusted publisher may have expired (AGENTS.md, "npm", has the command that adds it again). A version already on npm is skipped, so the run can be rerun.
+- **`npm` failed on signing in:** the trusted publisher may have expired (`references/why.md`, "npm", has the command that adds it again). A version already on npm is skipped, so the run can be rerun.
 - **A release was published and is wrong:** point Latest back first, so installs work again (`gh release edit v<previous> --latest`), then tell the owner what happened before deleting anything. The npm version can't be reused.
 
 ## 5. After it's out

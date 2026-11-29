@@ -1,6 +1,7 @@
 ---
 name: fresh-run
-description: Set up, start and follow up a fresh run: an agent that has never seen ssqch builds a new site with it, or moves a real site to it from another generator, and what it stumbles on becomes the evidence the roadmap is ordered by. Use it whenever the user asks for a fresh run, a trial, a rerun, a new-site study (Squatch Snacks, The North Fake, Pack Mule, The Stump Café), a run on Linux or Windows, a migration study or case study of a site, wants to "see how an agent gets on" with ssqch or a feature, wants to measure whether a change made ssqch easier to use, or asks to sort or slim a run that has finished.
+description: >-
+  Set up, start and follow up a fresh run: an agent that has never seen ssqch builds a new site with it, or moves a real site to it from another generator, and what it stumbles on becomes the evidence the roadmap is ordered by. Use it whenever the user asks for a fresh run, a trial, a rerun, a new-site study (Squatch Snacks, The North Fake, Pack Mule, The Stump Café), a run on Linux or Windows, a migration study or case study of a site, wants to "see how an agent gets on" with ssqch or a feature, wants to measure whether a change made ssqch easier to use, or asks to sort or slim a run that has finished.
 ---
 
 # Fresh runs

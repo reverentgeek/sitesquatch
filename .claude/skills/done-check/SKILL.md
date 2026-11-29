@@ -1,6 +1,7 @@
 ---
 name: done-check
-description: Check that a change to ssqch is really done before saying so: which tests to run for what changed (type-check, unit tests, the oracle on three Node versions, the benchmark, the blog), and what a feature owes besides its code (a docs entry `ssqch docs` finds, types, a changelog entry, the "Not released yet" note, a deliberate-change record, a roadmap task). Use it before calling any code change finished, before opening or updating a pull request, before a release commit, and whenever the user asks "is this done?", "what's left?", "is it ready to merge?" or "did you run everything?".
+description: >-
+  Check that a change to ssqch is really done before saying so: which tests to run for what changed (type-check, unit tests, the oracle on three Node versions, the benchmark, the blog), and what a feature owes besides its code (a docs entry `ssqch docs` finds, types, a changelog entry, the "Not released yet" note, a deliberate-change record, a roadmap task). Use it before calling any code change finished, before opening or updating a pull request, before a release commit, and whenever the user asks "is this done?", "what's left?", "is it ready to merge?" or "did you run everything?".
 ---
 
 # Is it done?
