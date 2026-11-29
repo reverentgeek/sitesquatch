@@ -308,11 +308,16 @@ function passages(all: Section[], name: string, ownRows = false): [number, strin
 	let best: [number, number, string] | undefined;
 	const defining: Array<[number, string]> = [];
 	all.forEach((s, i) => {
-		for (const block of blocks(s.body)) {
-			const n = mentions(block, name);
-			const leads = leadsWith(block, name);
+		const list = blocks(s.body);
+		for (const [k, written] of list.entries()) {
+			// A paragraph that ends with a colon introduces the example under it, which goes with
+			// it: `ssqch docs fence` said a hook writes its own `<pre><code>` and left out how (rdx2 #20).
+			const next = list[k + 1];
+			const block = /:\s*$/.test(written) && !written.startsWith("|") && next?.startsWith("```") ? `${written}\n\n${next}` : written;
+			const n = mentions(written, name);
+			const leads = leadsWith(written, name);
 			if (n === 0 && !leads) continue;
-			const at = firstMention(block, name);
+			const at = firstMention(written, name);
 			const defines = (at !== undefined && at < 60) || leads;
 			if (defines) defining.push([i, block]);
 			// For a plugin's option (`ownRows`: not one of ssqch's own names), its table row

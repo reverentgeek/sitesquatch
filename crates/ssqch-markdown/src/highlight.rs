@@ -90,6 +90,58 @@ pub fn cached() -> usize {
     FENCES.with(|fences| fences.borrow().html.len())
 }
 
+thread_local! {
+    /// The fence languages this build has said are plain text: once a build each, with the first
+    /// page that has one ([`begin`] starts a build).
+    static WARNED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+}
+
+/// A fence in `lang` came out plain text with highlighting on: say so, once a build for each
+/// language, unless it's plain on purpose (`text`, or a site's alias to it) or the site's own
+/// function said why already. A misspelling (`js/1`) or a name ssqch doesn't have was silent,
+/// and a whole site's code could be unhighlighted with no word (rdx2 #4).
+pub fn unknown_language(languages: &Languages, lang: &str) {
+    if lang.is_empty() || site_function(languages, lang) || crate::syntax::plain_on_purpose(languages, lang) {
+        return;
+    }
+    if !WARNED.with(|warned| warned.borrow_mut().insert(lang.to_ascii_lowercase())) {
+        return;
+    }
+    let page = crate::markdown::current_page();
+    // A misspelling of a common name (`javscript`), from a list rather than the grammars, which
+    // a build whose fences all came from the cache never loads.
+    let site_names = languages.entries.iter().map(|(n, _)| n.as_str());
+    // Short names are a letter apart at most: `js/1` is two from `json` too.
+    let wanted = lang.to_ascii_lowercase();
+    let near = crate::suggest::closest(&wanted, COMMON.iter().copied().chain(site_names)).filter(|n| wanted.len() >= 6 || crate::suggest::edit_distance(&wanted, n) <= 1).map(|n| n.to_string());
+    let message = format!(
+        "{}a `{}` fence is plain text: ssqch has no grammar called {}{}. Name one it has in markdown.highlight.languages (`{{ {}: \"{}\" }}`), give it a .sublime-syntax file, or write `{{ {}: \"text\" }}` to keep it plain",
+        page.as_deref().map(|p| format!("{}: ", p)).unwrap_or_default(),
+        lang,
+        lang,
+        near.as_deref().map(|n| format!(" (did you mean {}?)", n)).unwrap_or_default(),
+        js_key(lang),
+        near.as_deref().unwrap_or("js"),
+        js_key(lang)
+    );
+    let mut diagnostic = crate::diagnostics::Diagnostic::warning("config", message);
+    if let Some(page) = page {
+        diagnostic = diagnostic.file(page);
+    }
+    crate::diagnostics::warn(diagnostic);
+}
+
+/// Fence languages people write most, for a misspelling's "did you mean".
+const COMMON: &[&str] = &[
+    "bash", "c", "cpp", "cs", "css", "diff", "dockerfile", "go", "graphql", "html", "java", "javascript", "js", "json", "jsx", "kotlin", "markdown", "php", "python", "ruby", "rust", "scss", "sh", "shell", "sql", "swift", "text", "toml", "ts", "tsx", "typescript", "xml", "yaml",
+];
+
+/// `lang` as a key in a config's object: quoted unless it's a plain name.
+fn js_key(lang: &str) -> String {
+    let plain = lang.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$') && lang.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$');
+    if plain { lang.to_string() } else { format!("\"{}\"", lang.replace('\\', "\\\\").replace('"', "\\\"")) }
+}
+
 /// [`crate::syntax::highlight_in`], from the cache when it can be.
 pub fn highlight_in(languages: &Languages, lang: &str, code: &str, marked: &[usize]) -> Option<String> {
     let Some(id) = LANGUAGES.get().filter(|_| !site_function(languages, lang)) else {
@@ -124,6 +176,7 @@ pub fn highlight_in(languages: &Languages, lang: &str, code: &str, marked: &[usi
 /// otherwise it's to be written again. Without `file`, the disk is as this process last left it
 /// (the next build while serving). Returns how many fences the file gave.
 pub fn begin(version: &str, file: Option<&str>) -> usize {
+    WARNED.with(|warned| warned.borrow_mut().clear());
     let found = file.map(|text| (text.is_empty(), read(version, text)));
     FENCES.with(|fences| {
         let mut fences = fences.borrow_mut();

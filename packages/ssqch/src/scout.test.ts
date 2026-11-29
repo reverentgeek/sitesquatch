@@ -771,10 +771,14 @@ test("scout_lists_what_docusaurus_astro_vitepress_and_hexo_sites_use", () => {
 	const docusaurus = lines(other(site("docusaurus-list", {
 		"docusaurus.config.js": "", "sidebars.js": "", "package.json": "{\"dependencies\":{\"@docusaurus/plugin-client-redirects\":\"3\",\"docusaurus-plugin-pine\":\"1\"}}",
 		"docs/intro.mdx": "import Tabs from '@theme/Tabs';\n\n<Tabs>\n</Tabs>\n\n:::tip\nx\n:::\n",
+		// rdx2 #10: an import shown in a code block isn't a use of one.
+		"docs/usage.md": "# Usage\n\n```js\nimport { createStore } from 'redux';\nimport Logo from '@site/static/logo.svg';\n```\n",
 		"blog/2026-01-02-pine.md": "Hi\n\n<!-- truncate -->\n",
 	}), "docusaurus"));
 	has(docusaurus, "site: docs/intro.mdx: 1 MDX page");
 	has(docusaurus, "site: docs/intro.mdx:1: `import` of components in pages (1 use in 1 file");
+	// rdx2 #11: `@site/` is the alias the import row names, not something ssqch lacks.
+	has(docusaurus, "site: docs/intro.mdx:1: `@site/` and `@theme/` paths (1 use in 1 file; this is the first): `@site/` in a component's import is `reactPlugin({ esbuild: { alias:");
 	has(docusaurus, "ssqch: docs/intro.mdx:6: admonitions (`:::note`)");
 	has(docusaurus, "not-yet: blog/2026-01-02-pine.md:3: `<!-- truncate -->`");
 	has(docusaurus, "ssqch: sidebars.js: the sidebar");

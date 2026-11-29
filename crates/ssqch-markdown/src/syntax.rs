@@ -91,9 +91,22 @@ fn grammar_token(lang: &str) -> Option<String> {
     let lang = lang.to_ascii_lowercase();
     Some(match lang.as_str() {
         "" | "text" | "txt" | "plain" | "plaintext" => return None,
-        "sh" | "shell" | "zsh" | "console" | "shellsession" => "bash".into(),
+        "sh" | "shell" | "zsh" | "console" | "shellsession" | "sh-session" | "shellscript" | "terminal" => "bash".into(),
         "js" | "mjs" | "cjs" | "javascript" => "js".into(),
+        // JSX, by the grammar that reads it: the JavaScript one takes `</button>` for a regular
+        // expression (rdx2 #4, a Docusaurus site's fences were all plain text).
+        "jsx" | "javascriptreact" | "typescriptreact" => "tsx".into(),
         "ts" | "mts" | "cts" => "ts".into(),
+        // Names other highlighters (Shiki, Prism, GitHub) give languages these grammars have
+        // under another: they were plain text, and said nothing.
+        "jsonc" | "json5" | "jsonl" | "ndjson" => "json".into(),
+        "csharp" => "cs".into(),
+        "fsharp" => "fs".into(),
+        "objc" => "objective-c".into(),
+        "mysql" | "postgres" | "postgresql" | "pgsql" => "sql".into(),
+        "docker" => "dockerfile".into(),
+        "mdx" => "markdown".into(),
+        "htaccess" | "apacheconf" => "htaccess".into(),
         "py" => "python".into(),
         "rs" => "rust".into(),
         "yml" => "yaml".into(),
@@ -143,6 +156,21 @@ fn resolve<'a>(languages: &'a Languages, lang: &str) -> Resolved<'a> {
         },
         None => Resolved::Plain,
     }
+}
+
+/// Whether `lang` is plain text by name (`text`, `txt`), or through a site's alias to one
+/// (`{ mermaid: "text" }`): a fence nothing highlights, on purpose. Only the site's languages and
+/// the names are looked at, never the grammars, which a fence from the cache doesn't load.
+pub fn plain_on_purpose(languages: &Languages, lang: &str) -> bool {
+    let mut name = lang.to_ascii_lowercase();
+    for _ in 0..16 {
+        match languages.entries.iter().find(|(n, _)| *n == name) {
+            Some((_, Language::Alias(target))) => name = target.clone(),
+            Some(_) => return false,
+            None => break,
+        }
+    }
+    grammar_token(&name).is_none()
 }
 
 /// Whether there's a grammar for `lang` (`js`, `rust`, `bash`, ...).
@@ -1018,6 +1046,12 @@ mod tests {
             assert!(supports(lang), "{}", lang);
         }
         assert!(highlight("text", "x", &[]).is_none());
+        for lang in ["jsonc", "json5", "csharp", "fsharp", "objc", "postgres", "docker", "mdx", "apacheconf", "terminal", "shellscript"] {
+            assert!(supports(lang), "{}", lang);
+        }
+        for lang in ["jsx", "JSX", "javascriptreact", "typescriptreact"] {
+            assert!(highlight(lang, "<b />\n", &[]).unwrap().contains("hl-tag"), "{}", lang);
+        }
         for lang in ["rust", "python", "html", "css", "json", "yaml", "toml", "bash", "ts", "tsx", "go", "sql", "diff", "markdown", "jinja", "dockerfile", "java", "c", "cpp", "cs", "ruby", "php", "swift", "kotlin", "graphql"] {
             assert!(supports(lang), "{}", lang);
         }

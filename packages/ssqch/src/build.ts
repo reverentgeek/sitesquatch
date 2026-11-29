@@ -438,14 +438,15 @@ const pageKey = (page: Page) => `${page.tpl.input}\0${page.url}`;
  * checker), from a page that reads collections, which always renders (a feed), or from the one
  * page they're given (minify), or a replay of what each page told them (`config.replays`: the
  * image plugin, whose pictures a page not rendered asks for again, so `prune` and `leaveNoTrace`
- * keep them; llms, whose copies and llms-full.txt read each page's text; elements' summary). The
+ * keep them; llms, whose copies and llms-full.txt read each page's text; elements' summary; react,
+ * whose islands' script a page taken as it was may need). The
  * assets plugin fingerprints the files it's given before the build, whatever renders, and Sass
  * compiles its own files before any page. The feed is written after the pages from its posts'
  * `templateContent`, which renders on demand for a post this build didn't render. `fromHugo()`
  * only sets Markdown's options. `fromJekyll()` and `fromMkdocs()` aren't here: their templates
  * read other pages through `site` and `nav`, past the collections' view.
  */
-const REPLAYABLE = new Set(["ssqch/links", "ssqch/sitemap", "ssqch/rss", "ssqch/feed", "ssqch/redirects", "ssqch/robots", "ssqch/minify", "ssqch/image", "ssqch/assets", "ssqch/elements", "ssqch/llms", "ssqch/sass", "ssqch/from-hugo"]);
+const REPLAYABLE = new Set(["ssqch/links", "ssqch/sitemap", "ssqch/rss", "ssqch/feed", "ssqch/redirects", "ssqch/robots", "ssqch/minify", "ssqch/image", "ssqch/assets", "ssqch/elements", "ssqch/llms", "ssqch/sass", "ssqch/from-hugo", "ssqch/react"]);
 
 /**
  * While serving (`incremental`, the dev server's design, stage 3): the
