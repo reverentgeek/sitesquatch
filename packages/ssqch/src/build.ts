@@ -36,6 +36,7 @@ import { commandLine } from "./command-line.ts";
 export { commandLine, toolPath } from "./command-line.ts";
 import { mkdocsGlobals, tocOf } from "./mkdocs.ts";
 import { currentRendering, renderingAs, safe } from "./rendering.ts";
+import { startedBuild } from "./slug.ts";
 import { checkPages, paginated } from "./schema.ts";
 import type { CopyJob, Page, Tpl } from "./site.ts";
 import type { Diagnostic } from "./diagnostics.ts";
@@ -91,6 +92,7 @@ const MAX_WRITES = 64;
 export async function build(config: Config): Promise<BuildReport> {
 	// A SOURCE_DATE_EPOCH that isn't a number is one error now, not one for every page.
 	sourceDateEpoch();
+	startedBuild();
 	// Until this build finishes, the next one can't take a page as this one wrote it.
 	const afterAWorkingBuild = lastBuildWorked;
 	lastBuildWorked = false;

@@ -27,7 +27,7 @@ export default {
 	markdown: { highlight: true },
 	plugins: [
 		fromVitepress(),
-		vuePlugin({ components: { VueSchoolLink: ".vitepress/theme/components/VueSchoolLink.vue", ScrimbaLink: ".vitepress/theme/components/ScrimbaLink.vue" }, hydrate: "visible" }),
+		vuePlugin({ components: { TrailSchoolLink: ".vitepress/theme/components/TrailSchoolLink.vue", ScoutVideoLink: ".vitepress/theme/components/ScoutVideoLink.vue" }, hydrate: "visible" }),
 		sitemapPlugin({ url: "https://example.com" }),
 	],
 };
@@ -52,7 +52,7 @@ export default {
 | Code blocks, `[title]`, `vue-html`, `-vue` fences | `fromVitepress()`'s wrapper, copy button and label; `highlight: true` for colors, with ssqch's classes rather than Shiki's |
 | `[[toc]]` | The same, in any case |
 | `<script setup>`, `<style>`, `<ClientOnly>` in a page | Left out by `fromVitepress()`, as VitePress writes none of it |
-| A component in a page (`<VueSchoolLink href="..." />`) | A template in `_includes/components/VueSchoolLink.*`, with `component.props` and `component.content` ([components](../templates.md)) |
+| A component in a page (`<TrailSchoolLink href="..." />`) | A template in `_includes/components/TrailSchoolLink.*`, with `component.props` and `component.content` ([components](../templates.md)) |
 | A `.vue` component a page imports, or the theme registers | `vuePlugin()` from `ssqch/vue` renders it with your Vite and Vue at build time; with `fromVitepress()`, VitePress's loaders and `useData()` work in it too; `hydrate: "visible"` runs it in the browser as an island (a real-world site's demos work this way). Scout drafts it, with the theme's `app.component()`s. |
 | A component with state, without Vue | Its HTML from a template, and what it does from a custom element in `ssqch/elements` |
 | `themeConfig.nav` and `sidebar` | Data: move them to `_data/themeConfig.js` and import that file in `.vitepress/config.ts`, so both read one list. `navTree` marks the page you're on; a sidebar keyed by path is the longest key the page's URL starts with. In Jinja, read `link.get("items")`: `link.items` is the dict's method where there's no key. |

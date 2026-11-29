@@ -9,7 +9,7 @@ import { imageSize } from "./image/header.ts";
 import { markdownEngine } from "./engines/markdown.ts";
 import { safe } from "./rendering.ts";
 import { defaultMarkdownOptions } from "./markdown-options.ts";
-import { slugify as slug } from "./slug.ts";
+import { buildNumber, loadingModule, slugify as slug } from "./slug.ts";
 import { withBase as prefixBase } from "./base.ts";
 import { readFile, readValues } from "./plugin-files.ts";
 
@@ -181,14 +181,26 @@ export function slugify(text: unknown, options?: unknown): string {
 	return slug(text, options);
 }
 
-/** A `slugify` that remembers what it gave: a repeat gets `-1`, `-2`, and never a slug it has given. */
+/**
+ * A `slugify` that remembers what it gave: a repeat gets `-1`, `-2`, and never a slug it has given.
+ * Each build starts over from what it gave while a module loaded (those values are kept, and so is
+ * their claim on the slug), so one made outside a data file's function doesn't count on while
+ * `ssqch serve` rebuilds, and the URLs are the ones `ssqch build` writes.
+ */
 export function slugger(options: unknown = {}): (text: unknown) => string {
 	const separator = slugify("a b", options).slice(1, -1);
-	const seen = new Map<string, number>();
+	let seen = new Map<string, number>();
+	const loaded = new Map<string, number>();
+	let counting = 0;
+	const set = (key: string, n: number) => {
+		seen.set(key, n);
+		if (loadingModule()) loaded.set(key, n);
+	};
 	return (text) => {
+		if (counting !== buildNumber()) { seen = new Map(loaded); counting = buildNumber(); }
 		const base = slugify(text, options);
 		if (!seen.has(base)) {
-			seen.set(base, 0);
+			set(base, 0);
 			return base;
 		}
 		let n = seen.get(base)!;
@@ -197,8 +209,8 @@ export function slugger(options: unknown = {}): (text: unknown) => string {
 			n++;
 			made = `${base}${separator}${n}`;
 		} while (seen.has(made));
-		seen.set(base, n);
-		seen.set(made, 0);
+		set(base, n);
+		set(made, 0);
 		return made;
 	};
 }

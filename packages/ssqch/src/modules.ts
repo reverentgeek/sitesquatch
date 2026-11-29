@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { tracked } from "./activity.ts";
 import { BuildError } from "./diagnostics.ts";
 import { realPath } from "./paths.ts";
+import { whileLoading } from "./slug.ts";
 
 /** This package's folder: frames inside it are ssqch's own, not the site's. */
 const SELF = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -196,6 +197,35 @@ const versions = new Map<string, { mtimeMs: number; version: number }>();
  * serving) is imported fresh.
  */
 export async function importFile(file: string): Promise<Record<string, unknown>> {
+	try { return await whileLoading(() => importAsWritten(file)); }
+	catch (e) { sayTypeModule(e, file); throw e; }
+}
+
+/**
+ * `npm init` writes `"type": "commonjs"`, and in such a package Node reads a `.js` file the config
+ * imports as CommonJS: its error names a missing export or an `export` it didn't expect, and not
+ * why. Say why, on the end of it.
+ */
+function sayTypeModule(e: unknown, file: string): void {
+	if (!(e instanceof SyntaxError)) return;
+	const importedAsCommonJS = /The requested module '\.\.?\/[^']*\.js' is a CommonJS module/.test(e.message);
+	const named = /^(.+):\d+\r?\n/.exec(e.stack ?? "")?.[1];
+	const compiledAsCommonJS = /^(Unexpected token 'export'|Cannot use import statement outside a module)/.test(e.message)
+		&& named?.endsWith(".js") === true && isSiteUrl(named.startsWith("file:") ? named : pathToFileURL(named).href);
+	if (!importedAsCommonJS && !compiledAsCommonJS) return;
+	for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
+		const manifest = path.join(dir, "package.json");
+		if (fs.existsSync(manifest)) {
+			let type: unknown;
+			try { type = JSON.parse(fs.readFileSync(manifest, "utf8")).type; } catch { return; }
+			if (type === "commonjs") e.message = `${e.message.trimEnd()}\npackage.json has "type": "commonjs" (npm init writes it), so Node reads the site's .js files as CommonJS. Run: npm pkg set type=module`;
+			return;
+		}
+		if (path.dirname(dir) === dir) return;
+	}
+}
+
+async function importAsWritten(file: string): Promise<Record<string, unknown>> {
 	hookModules();
 	const mtimeMs = fs.statSync(file).mtimeMs;
 	let entry = versions.get(file);
@@ -211,7 +241,7 @@ export async function importFile(file: string): Promise<Record<string, unknown>>
 		// couldn't compile this file as CommonJS, so none of it ran: a `SyntaxError` the file threw
 		// while it ran (`JSON.parse`) is its error, and running it again would do what it did twice.
 		if (!(e instanceof SyntaxError) || !failedAsCommonJS(e, file) || !MODULE_SYNTAX.test(fs.readFileSync(file, "utf8"))) throw e;
-		return watchSettle(import(url + (url.includes("?") ? "&" : "?") + FORCE_ESM));
+		return await watchSettle(import(url + (url.includes("?") ? "&" : "?") + FORCE_ESM));
 	}
 }
 

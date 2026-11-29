@@ -177,3 +177,23 @@ test("absolute_url_is_on_every_site_and_knows_the_base", () => {
 	assert.ok(r.ok, r.log);
 	assert.equal(read(dir, "dist/index.html"), "https://example.com/repo/pines/ https://example.com/repo/about/ https://example.com/repo/about/ https://other.example/x");
 });
+
+// `npm init` writes `"type": "commonjs"`, where Node reads a `.js` file the config imports as
+// CommonJS: its error says which export it didn't find, and ssqch says why.
+test("a_commonjs_packages_import_error_says_to_set_the_type", () => {
+	const dir = tempDir("type-hint");
+	write(dir, {
+		"package.json": "{ \"type\": \"commonjs\" }\n",
+		"up.js": "export const up = (s) => s;\n",
+		"ssqch.config.js": "import { up } from \"./up.js\";\nexport default { dirs: { input: \"src\" }, filters: { up } };\n",
+		"src/index.md": "Pine cones.\n",
+	});
+	let r = ssqch(["build", "--root", dir]);
+	assert.ok(!r.ok && r.log.includes("Run: npm pkg set type=module"), r.log);
+	write(dir, { "ssqch.config.js": "import up from \"./up.js\";\nexport default { dirs: { input: \"src\" } };\n" });
+	r = ssqch(["build", "--root", dir]);
+	assert.ok(!r.ok && r.log.includes("Run: npm pkg set type=module"), r.log);
+	write(dir, { "package.json": "{ \"type\": \"module\" }\n", "up.js": "export const up = (\n" });
+	r = ssqch(["build", "--root", dir]);
+	assert.ok(!r.ok && !r.log.includes("npm pkg set"), r.log);
+});

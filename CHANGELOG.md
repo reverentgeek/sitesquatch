@@ -9,6 +9,18 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## Unreleased
+
+### Fixed
+
+- A `slugger()` made outside a data file's exported function counted on while `ssqch serve`
+  rebuilt, so the numbers in its URLs climbed with each save. Each build starts it over.
+- In a `"type": "commonjs"` package (what `npm init` writes), a config or data file that imports
+  another `.js` file stops with Node's error about a missing export; ssqch now says why on the end
+  of it, and to run `npm pkg set type=module`.
+- The docs still said `ssqch diff --ignore` takes a JavaScript regular expression in one sentence
+  of a paragraph that said Rust's (it's Rust's).
+
 ## 0.16.3 - 2026-11-28
 
 ### Fixed
