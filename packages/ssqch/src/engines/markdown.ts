@@ -851,10 +851,19 @@ function highlighterOf(module: WasmModule, bytes: Buffer): string {
 }
 
 /**
+ * The fence languages this build has said are plain text: the wasm says it for every fence, and
+ * it's said once a build for each language, with the first page. Kept here and not in the wasm,
+ * whose dry runs (a page with a site's functions renders twice) have their warnings dropped.
+ */
+const plainSaid = new Set<string>();
+const PLAIN_FENCE = /a `([^`]*)` fence is plain text: ssqch has no grammar called /;
+
+/**
  * A build of the site at `root` starts: the next highlighted fences are counted as its own, and
  * the wasm takes in the file when it hasn't (now, or when the first Markdown starts it).
  */
 export function beginFenceCache(root: string): void {
+	plainSaid.clear();
 	const file = path.join(root, FENCE_CACHE);
 	if (disk?.file !== file) {
 		let text = "";
@@ -1053,7 +1062,13 @@ class Wasm {
 					// A dry run's warnings are the real render's to give.
 					if (this.#frames[this.#frames.length - 1]?.asked) return;
 					const file = this.#text(filePtr, fileLen);
-					warn(warning(this.#text(codePtr, codeLen), this.#text(messagePtr, messageLen), file === "" ? {} : { file }));
+					const message = this.#text(messagePtr, messageLen);
+					const plain = PLAIN_FENCE.exec(message)?.[1].toLowerCase();
+					if (plain !== undefined) {
+						if (plainSaid.has(plain)) return;
+						plainSaid.add(plain);
+					}
+					warn(warning(this.#text(codePtr, codeLen), message, file === "" ? {} : { file }));
 				} catch {}
 			},
 		};

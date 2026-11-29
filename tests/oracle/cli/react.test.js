@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { ssqch, read, tempDir, write } from "../lib/ssqch.js";
+import { start, sleep, waitFor } from "../lib/serve.js";
 
 const MODULES = process.env.SSQCH_REACT_MODULES ? path.resolve(process.env.SSQCH_REACT_MODULES) : undefined;
 const hasReact = MODULES !== undefined && ["react", "react-dom", "esbuild"].every((p) => fs.existsSync(path.join(MODULES, p, "package.json")));
@@ -130,4 +131,73 @@ test("a_react_component_that_throws_points_at_its_tag", needsReact, () => {
 	write(dir, { "index.md": "import Tabs from \"@theme/Tabs\"\n\n<Tabs />\n" });
 	const theme = ssqch(["build", "--root", dir]);
 	assert.ok(!theme.ok && theme.log.includes("reactPlugin(): index.md:1 imports @theme/Tabs, and esbuild can't find it (a package to install, or an alias in reactPlugin()'s esbuild option)"), theme.log);
+});
+
+// rdx2 #22: a site with reactPlugin() rendered every page on every rebuild while serving (5.9 s an
+// edit on the Redux docs). An edit to a page without an island renders that page alone, and the
+// islands' script another page needs is still written: SSQCH_CHECK_REBUILDS compares the rebuild
+// with a clean build.
+test("serve_renders_only_the_edited_page_with_react_components", needsReact, async () => {
+	const renders = path.join(tempDir("react-serve-renders"), "renders.log");
+	const dir = reactSite("react-serve", {
+		"ssqch.config.js": `import fs from "node:fs";\nimport { reactPlugin } from "ssqch/react";\nexport default { dirs: { input: "src" }, leaveNoTrace: true, markdownEngine: false, filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } }, plugins: [reactPlugin({ components: { Counter: "src/components/Counter.jsx" }, hydrate: { Counter: "load" } })] };\n`,
+		"src/components/Counter.jsx": COUNTER,
+		"src/components/Counter.css": ".counter { color: #233B2B; }\n",
+		"src/_includes/base.njk": "<!doctype html>\n<html><head><title>{{ title | noted }}</title></head>\n<body>{{ content | safe }}</body></html>\n",
+		"src/index.md": "---\ntitle: island\nlayout: base.njk\n---\nimport Counter from \"./components/Counter.jsx\"\n\n<Counter start={3} />\n",
+		"src/plain.md": "---\ntitle: plain\nlayout: base.njk\n---\nNo island here.\n",
+	});
+	const log = path.join(tempDir("react-serve-log"), "serve.log");
+	const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
+	const said = () => { try { return fs.readFileSync(log, "utf8"); } catch { return ""; } };
+	try {
+		await waitFor(path.join(dir, "_site/plain/index.html"), "No island");
+		await waitFor(log, "Serving ");
+		await sleep(1000);
+		const from = said().length;
+		fs.writeFileSync(renders, "");
+		fs.writeFileSync(path.join(dir, "src/plain.md"), "---\ntitle: plain\nlayout: base.njk\n---\nStill no island.\n");
+		await waitFor(log, "check-rebuilds: ", 60_000);
+		for (let i = 0; i < 100 && !said().slice(from).includes("check-rebuilds: "); i++) await sleep(100);
+		const check = said().slice(from);
+		assert.match(check, /check-rebuilds: the rebuild after .+ wrote what a clean build writes/, check);
+		const lines = fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" "));
+		const rebuilt = [...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, name]) => name))];
+		assert.deepEqual(rebuilt, ["plain"], JSON.stringify(lines));
+		assert.ok(fs.existsSync(path.join(dir, "_site/assets/react/islands.js")));
+		// Then the island's own page: its body, its front matter, and its island taken out and put back.
+		for (const [edit, text] of [
+			["body", "---\ntitle: island\nlayout: base.njk\n---\nimport Counter from \"./components/Counter.jsx\"\n\n<Counter start={4} />\n"],
+			["front matter", "---\ntitle: island\nlayout: base.njk\ntrail: cedar\n---\nimport Counter from \"./components/Counter.jsx\"\n\n<Counter start={4} />\n"],
+			["no island", "---\ntitle: island\nlayout: base.njk\n---\nNo counter today.\n"],
+			["island back", "---\ntitle: island\nlayout: base.njk\n---\nimport Counter from \"./components/Counter.jsx\"\n\n<Counter start={5} />\n"],
+		]) {
+			await sleep(1000);
+			const at = said().length;
+			fs.writeFileSync(path.join(dir, "src/index.md"), text);
+			for (let i = 0; i < 600 && !said().slice(at).includes("check-rebuilds: "); i++) await sleep(100);
+			assert.match(said().slice(at), /check-rebuilds: the rebuild after .+ wrote what a clean build writes/, `${edit}: ${said().slice(at)}`);
+		}
+	} finally {
+		await server.stop();
+	}
+});
+
+// rdx2 #23: a component in a folder with its own `node_modules` (a stand-in kept beside the site,
+// a linked package) found that folder's React, and the browser's bundle had two copies: a page
+// that built cleanly and threw "reading 'useState'". Both bundles take the site's React.
+test("react_islands_bundle_one_react_whoever_imports_it", needsReact, () => {
+	const dir = reactSite("react-one-copy", {
+		"ssqch.config.js": "import { reactPlugin } from \"ssqch/react\";\nexport default { dirs: { input: \"src\" }, markdownEngine: false, plugins: [reactPlugin({ hydrate: { Pine: \"load\" } })] };\n",
+		"vendor/pine/Pine.jsx": "import { useState } from \"react\";\nexport default function Pine() { const [n] = useState(2); return <b>{n} pine cones</b>; }\n",
+		"vendor/pine/node_modules/react/package.json": "{\"name\":\"react\",\"version\":\"0.0.0\",\"main\":\"index.js\"}\n",
+		"vendor/pine/node_modules/react/index.js": "exports.useState = () => { throw new Error(\"SECOND_REACT_COPY\"); };\n",
+		"src/index.md": "import Pine from \"../vendor/pine/Pine.jsx\"\n\n<Pine />\n",
+	});
+	const r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok, r.log);
+	assert.ok(read(dir, "_site/index.html").includes("<b>2<!-- --> pine cones</b>"), read(dir, "_site/index.html"));
+	const assets = path.join(dir, "_site/assets/react");
+	const bundled = fs.readdirSync(assets).filter((f) => f.endsWith(".js")).map((f) => fs.readFileSync(path.join(assets, f), "utf8")).join("\n");
+	assert.ok(!bundled.includes("SECOND_REACT_COPY"), "the browser's bundle took the folder's own react");
 });

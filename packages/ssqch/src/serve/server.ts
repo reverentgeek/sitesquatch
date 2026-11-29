@@ -474,8 +474,14 @@ async function watch({ builder, live, args, quiet, startedTools, firstBuild, say
 			return path.isAbsolute(rel) ? file : rel;
 		};
 		// What a build writes for itself (`.cache`, in a site whose input folder is the project
-		// root) isn't a change to the site: rebuilding for it would never end.
-		const own = (file: string) => isInside(site.root, file) && path.relative(site.root, file).split(path.sep).some((part) => part === ".cache" || part === ".git" || part === "node_modules");
+		// root) isn't a change to the site: rebuilding for it would never end. It's judged from the
+		// watched folder a file is in, so an input folder the config puts under `.cache` (a copy a
+		// script prepares) is the site's (rdx2 #18: its edits never rebuilt).
+		const ownParts = (part: string) => part === ".cache" || part === ".git" || part === "node_modules";
+		const own = (file: string) => {
+			const from = watchPaths.filter((p) => isInside(p, file)).sort((a, b) => b.length - a.length)[0] ?? (isInside(site.root, file) ? site.root : undefined);
+			return from !== undefined && path.relative(from, file).split(path.sep).some(ownParts);
+		};
 		const isConfig = (file: string) => builder.files.has(file) || (path.dirname(file) === root && CONFIG_NAMES.has(path.basename(file)));
 		// `serve.ignore`: files only a `serve.run` tool reads (PostCSS's sources), which a rebuild
 		// would do nothing for (v8 #18). Never the config or its modules, and never a file the last

@@ -3524,8 +3524,10 @@ export function other(dir: string, id: string): Plan {
 			["`<Tabs>` and `<TabItem>`", /<Tabs\b/, "tabs from containers (the versioned-docs example has them)", "docusaurus-tabs", "ssqch"],
 			["admonitions (`:::note`)", /^:::(?:note|tip|info|warning|danger|caution)\b/m, "containers, built in: `_includes/containers/note.*` gives each its markup", "docusaurus-admonitions", "ssqch"],
 			["`<!-- truncate -->` and `{/* truncate */}`", /<!--\s*truncate\s*-->|\{\/\*\s*truncate\s*\*\/\}/, "an excerpt's end: ssqch's marker is `<!-- more -->`", "docusaurus-truncate", "not-yet"],
-			["`@site/` and `@theme/` paths", /@(?:site|theme)\//, "not in ssqch yet: paths from the site's root", "docusaurus-aliases", "not-yet"],
-		]);
+			["`@site/` and `@theme/` paths", /@(?:site|theme)\//, "`@site/` in a component's import is `reactPlugin({ esbuild: { alias: { \"@site\": \".\" } } })`, and in a page's link or image the path from the output's root (`@site/static/img/a.png` is `/img/a.png`); `@theme/` components become containers (`ssqch docs --from docusaurus`)", "docusaurus-aliases", "site"],
+			// What's in code (a page that shows an import, as most of a library's docs do) isn't a use
+			// of it: 2,188 imports counted where 95 were real (rdx2 #10).
+		], true);
 		for (const file of ["sidebars.js", "sidebars.ts"]) if (isFile(path.join(dir, file))) plan.byHand.push([file, "the sidebar: ssqch's is `_data/nav.yml` and `navTree`, or `pagesTree(collections.all)` from front matter", { code: "docusaurus-sidebar", status: "ssqch", docs: "navTree" }]);
 		if (isDir(path.join(dir, "versioned_docs"))) plan.byHand.push(["versioned_docs", "versions as folders, each with its own sidebar: directory data per version (the versioned-docs example)", { code: "docusaurus-versions", status: "ssqch" }]);
 		if (isDir(path.join(dir, "i18n"))) plan.byHand.push(["i18n", "translations: `ssqch docs multilingual`", { code: "docusaurus-i18n", status: "ssqch", docs: "multilingual" }]);
@@ -3537,7 +3539,7 @@ export function other(dir: string, id: string): Plan {
 		if (islands.length) plan.byHand.push([islands[0].rel, `${islands.length} framework ${islands.length === 1 ? "component" : "components"} (React, Vue, Svelte): React's render with \`reactPlugin()\` from "ssqch/react" (\`hydrate\` for islands), Vue's with \`vuePlugin()\`, and the others become custom elements whose scripts load where they're used (the islands example)`, { code: "astro-islands", status: "site", files: islands.length }]);
 		const collections = ["src/content/config.ts", "src/content.config.ts", "src/content/config.mjs"].find((f) => isFile(path.join(dir, f)));
 		if (collections) plan.byHand.push([collections, "content collections with schemas: ssqch's are collections and `schemas` (`ssqch docs schemas`)", { code: "astro-content-collections", status: "ssqch", docs: "schemas" }]);
-		listSyntax(plan, pages, [["`import` in MDX pages", /^import\s+.+\s+from\s+['"][^'"]+['"]/m, "React components: `reactPlugin()` from \"ssqch/react\" reads the imports in a `.md` page; other frameworks' become templates or custom elements", "astro-mdx-imports", "ssqch"]]);
+		listSyntax(plan, pages, [["`import` in MDX pages", /^import\s+.+\s+from\s+['"][^'"]+['"]/m, "React components: `reactPlugin()` from \"ssqch/react\" reads the imports in a `.md` page; other frameworks' become templates or custom elements", "astro-mdx-imports", "ssqch"]], true);
 		for (const pkg of packagesLike(dir, /^@astrojs\//)) plan.byHand.push(["package.json", `${pkg}: ${/sitemap/.test(pkg) ? "`sitemapPlugin()` from \"ssqch/sitemap\"" : /mdx/.test(pkg) ? "MDX pages: rename them to `.md` (`reactPlugin()` reads their imports): `ssqch docs --from astro`, \"MDX and components\"" : /rss/.test(pkg) ? "`rssPlugin()` from \"ssqch/rss\"" : /react/.test(pkg) ? "`reactPlugin()` from \"ssqch/react\"" : /vue/.test(pkg) ? "`vuePlugin()` from \"ssqch/vue\"" : /svelte|preact|solid/.test(pkg) ? "framework islands: custom elements" : "not in ssqch yet: port it as a plugin"}`, { code: "astro-integration", status: /sitemap|rss/.test(pkg) ? "ssqch" : "site" }]);
 	} else if (id === "hexo") {
 		// Hexo's pages are in `source/`: its scaffolds, the theme's own Markdown and a README aren't.
@@ -3598,7 +3600,7 @@ export function other(dir: string, id: string): Plan {
 		const node = ["gatsby-node.js", "gatsby-node.ts", "gatsby-node.mjs"].find((f) => isFile(path.join(dir, f)));
 		if (node && /createPages/.test(readUtf8(path.join(dir, node)) ?? "")) plan.byHand.push([node, "`createPages`: pages made from data become pagination (`pagination: { data: \"collections.posts\", size: 10 }`), and a page per tag pagination over `collections`", { code: "gatsby-create-pages", status: "ssqch", docs: "pagination" }]);
 		if (isDir(path.join(dir, "static"))) plan.byHand.push(["static", "`static/` is copied as it is: `passthrough: [{ static: \"/\" }]`", { code: "gatsby-static", status: "option", option: "passthrough: [{ static: \"/\" }]" }]);
-		listSyntax(plan, pages, [["`import` in MDX pages", /^import\s+.+\s+from\s+['"][^'"]+['"]/m, "`reactPlugin()` from \"ssqch/react\" reads them in a `.md` page; MDX's expressions need the site's `@mdx-js/mdx` as an engine (`ssqch docs --from gatsby`)", "gatsby-mdx-imports", "ssqch"]]);
+		listSyntax(plan, pages, [["`import` in MDX pages", /^import\s+.+\s+from\s+['"][^'"]+['"]/m, "`reactPlugin()` from \"ssqch/react\" reads them in a `.md` page; MDX's expressions need the site's `@mdx-js/mdx` as an engine (`ssqch docs --from gatsby`)", "gatsby-mdx-imports", "ssqch"]], true);
 		const plugin = (pkg: string): [string, NonNullable<Todo["status"]>, string[] | undefined] => {
 			if (/plugin-sitemap/.test(pkg)) return ["`sitemapPlugin()` from \"ssqch/sitemap\"", "ssqch", ["plugin:ssqch/sitemap"]];
 			if (/plugin-feed/.test(pkg)) return ["`feedPlugin()` from \"ssqch/rss\"", "ssqch", ["plugin:ssqch/feed", "plugin:ssqch/rss"]];

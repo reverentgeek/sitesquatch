@@ -1152,6 +1152,28 @@ test("serve_does_not_rebuild_for_its_own_files", async () => {
 	}
 });
 
+// rdx2 #18: a site whose input is a copy a script prepares under `.cache` builds from it, and
+// the server took every edit there for its own files and rebuilt nothing.
+test("serve_rebuilds_for_an_input_folder_under_cache", async () => {
+	const dir = tempDir("serve-cache-input");
+	write(dir, {
+		".cache/input/index.jinja": "one",
+		"ssqch.config.js": "export default { dirs: { input: \".cache/input\" } };\n",
+	});
+	const log = path.join(tempDir("serve-cache-input-log"), "serve.log");
+	const server = start(["serve", "--port", "0", "--root", dir], { logFile: log });
+	try {
+		const page = path.join(dir, "_site/index.html");
+		await waitFor(page, "one");
+		await changeAndWait(path.join(dir, ".cache/input/index.jinja"), "two", page, "two");
+		await sleep(1000);
+		// ssqch's own `.cache/ssqch` beside it still starts nothing.
+		assert.equal(count(readOr(log), "Built in"), 2, readOr(log));
+	} finally {
+		await server.stop();
+	}
+});
+
 // a11y #20 and the new-blog run: macOS `sed -i` writes `.!64277!hello.md` beside the post, and the
 // server said `Fresh tracks in .!64277!hello.md` and rebuilt for nothing. DELIBERATE (0.13.5): an
 // editor's own files (sed's, backups, Emacs' locks, Vim's swap files) start no build.

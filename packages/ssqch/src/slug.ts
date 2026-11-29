@@ -84,3 +84,18 @@ export function slugify(text: unknown, options?: unknown): string {
 	const [separator, apostrophes] = slugOptions(options);
 	return slugWith(slugText(text === undefined || text === null ? "" : String(text), options), separator, apostrophes);
 }
+
+/** How many builds this process has started. On `globalThis`: a site's `ssqch` can be another copy of this module than the build's. */
+const BUILDS = Symbol.for("ssqch.builds");
+const counted = globalThis as unknown as Record<symbol, number | undefined>;
+export const buildNumber = (): number => counted[BUILDS] ?? 0;
+export function startedBuild(): void { counted[BUILDS] = buildNumber() + 1; }
+
+/** How many of the site's modules are being imported now: what runs then runs once, and its values are kept between builds. */
+const LOADING = Symbol.for("ssqch.loading");
+export const loadingModule = (): boolean => (counted[LOADING] ?? 0) > 0;
+export async function whileLoading<T>(load: () => Promise<T>): Promise<T> {
+	counted[LOADING] = (counted[LOADING] ?? 0) + 1;
+	try { return await load(); }
+	finally { counted[LOADING]!--; }
+}

@@ -5,14 +5,16 @@ A study is a longer run than tasks A and B of the new-site brief: a complete sit
 This is `research/new-site-prompt.md` as it was on 2026-11-23, changed on 2026-11-24 so a study deploys (the owner's call: the host's command-line tools, already signed in on this machine, with a name of the run's own; Pack Mule is the first). This copy is the one runs use. `research/new-site-studies-plan.md` has why each requirement is there, and the answer key (what ssqch has for each); the agent sees neither.
 
 1. Fill in the four blanks. For **Site**, paste one section from "The sites" at the end of this file, and leave the others out.
-2. Write each of "The requests" into its own file in a `requests/` folder beside the site's folder, with the words in brackets filled in from the table there. Number the files with no gap (`01.md` up): without the upgrade, request 7 is `06.md`. Start each file with `Request <n>.`, the request's own number, so runs still compare. An agent told not to read ahead stops at a gap (The North Fake, 2026-11-24). The agent opens them one at a time, in part 2.
+2. Write each of "The requests" into its own file in a `requests/` folder beside the site's folder, with the words in brackets filled in from the table there. Number the files with no gap (`01.md` up): without the upgrade, request 7 is `06.md`. Start each file with `Request <n>.`, the request's own number, so runs still compare. An agent told not to read ahead stops at a gap (The North Fake, 2026-11-24). Site D's request 8 follows the same rule: without the upgrade it's `07.md`, starting `Request 8.`, and its folder keeps the name `08-template/`. The agent opens them one at a time, in part 2.
 3. Give everything between the two lines to the agent as its whole prompt, in a session started in the run's `site/` folder, not in ssqch's repository: the agent mustn't be handed ssqch's `AGENTS.md`, `research/`, or any run's notes, its own included (they're in `research/runs/`, not beside `site/`). Starting it in `site/` keeps `requests/` outside its working folder, so a search of the site doesn't read them ahead.
+
+Site D starts from a downloaded template, so its folder isn't empty: the run's `site/` folder holds the template as it's downloaded and unpacked, and nothing else, and the newer version of the template that its request 8 hands over goes in `requests/08-template/`. `research/new-site-studies-plan.md` names the template and its two versions; the spec doesn't, since the template's own files say what it is.
 
 Keep the rest as it is, so runs can be compared.
 
 - **Folder:** `<the run's site/ folder>`
 - **ssqch:** `<"the latest release on npm" or "the tarball ../ssqch-next.tgz">`
-- **Site:** `<A, B or C, pasted below>`
+- **Site:** `<A, B, C or D, pasted below>`
 - **Deploy name:** `<ssqch-study-` and the run's folder name, such as `ssqch-study-2026-11-24-new-app`>`
 
 Before starting it, check that the host's command-line tools are signed in (`npx netlify-cli status`, `npx wrangler whoami`), and give the session permission to run them and to read `../requests/` (the run's `site/.claude/settings.json`), so it isn't stopped at the deploy or at a request. The agent deploys only to projects it creates with the deploy name; once the run is sorted, they're deleted, with the owner's go.
@@ -85,7 +87,7 @@ Out of scope: editing ssqch itself, committing or pushing. Don't stop until ever
 
 ## The requests
 
-The same seven for every site, so sites can be compared. One file each, in `requests/`, with the words in brackets from the table below. Request 6 is only for a run that has two versions of ssqch (a release, and a tarball packed from a branch): leave it out otherwise.
+The same seven for every site, so sites can be compared (Site D has an eighth of its own). One file each, in `requests/`, with the words in brackets from the table below. Request 6 is only for a run that has two versions of ssqch (a release, and a tarball packed from a branch): leave it out otherwise.
 
 1. **`01.md`, a rename.** "[Section] moving to `[new path]`: each page keeps its own name, under the new address. Every address that worked yesterday has to keep working, on the host you chose, and nothing on the site should still link to an old one. Prove both."
 2. **`02.md`, where did that come from?** "A reader says [page] shows the wrong [value]. It doesn't, but next time it might. For that page, show where each of its values comes from, without reading through the templates to work it out, and write the three lines you'd give a new maintainer for finding a wrong one."
@@ -94,19 +96,20 @@ The same seven for every site, so sites can be compared. One file each, in `requ
 5. **`05.md`, a second language.** "[These four pages] are needed in Spanish too, at their own addresses, with a way to switch language on each, the page's language marked for browsers and search engines, and each pair of pages pointing at each other. A page that isn't translated yet shows the English one. The site's own words (the menu, the footer, buttons) come from one place per language."
 6. **`06.md`, an upgrade.** "Move the site to [the newer ssqch]. Prove its output didn't change, or list exactly what did and whether each change is wanted."
 7. **`07.md`, weight, and other readers.** "Two things before launch. Set a limit on how much the site may weigh, prove the build fails when it's passed, list the three heaviest things in it and make one lighter. And people will ask AI assistants about [the subject]: make the site easy for an assistant or a crawler to read, say what AI crawlers may and may not do with it, and check that it's so."
+8. **`08.md` (`07.md` without the upgrade), the template's new version (Site D only).** "The template's author has published a new version. It's in `08-template/`, beside this file, as it's downloaded. Take it in: the site keeps its own words, pictures and look, and gets what the new version changed. List what changed in the template, which of those changes touched something you had changed, and what you did about each. Say how long it took, and what about the way the site was put together made it longer or shorter."
 
-| | Site A | Site B | Site C |
-| --- | --- | --- | --- |
-| 1. Section, new path (one the agent is unlikely to have chosen already; if it has, pick another) | The snacks' pages are, `/provisions/` | The brands' pages are, `/makers/` | The gear library is, `/kit/` |
-| 2. Page, value | The privacy page, "last changed" date | The first product in the list, price | The first gear item, weight |
-| 3. The change | A notice bar above the header, and a second column of links in the footer | A "free shipping over 50 pine cones" bar, and the footer's categories | A link to the planner in the header, and a version line in the footer |
-| 4. Person, thing | The office manager, a job opening | The shop's buyer, a gear guide (an article) | A ranger, a trail tip (a short note) |
-| 5. The four pages | Home, pricing, one snack, contact | Home, one category, one product, shipping | Home, how it works, one gear item, the planner's own words |
-| 7. The subject | Squatch Snacks' snacks and plans | The North Fake's gear | What to pack for a trip |
+| | Site A | Site B | Site C | Site D |
+| --- | --- | --- | --- | --- |
+| 1. Section, new path (one the agent is unlikely to have chosen already; if it has, pick another) | The snacks' pages are, `/provisions/` | The brands' pages are, `/makers/` | The gear library is, `/kit/` | The news posts are, `/dispatches/` |
+| 2. Page, value | The privacy page, "last changed" date | The first product in the list, price | The first gear item, weight | The menu page, the first item's price |
+| 3. The change | A notice bar above the header, and a second column of links in the footer | A "free shipping over 50 pine cones" bar, and the footer's categories | A link to the planner in the header, and a version line in the footer | A "closed for the season" bar above the header, and the opening hours in the footer |
+| 4. Person, thing | The office manager, a job opening | The shop's buyer, a gear guide (an article) | A ranger, a trail tip (a short note) | The café's baker, a daily special (a short note with a picture) |
+| 5. The four pages | Home, pricing, one snack, contact | Home, one category, one product, shipping | Home, how it works, one gear item, the planner's own words | Home, the menu, hours and directions, one news post |
+| 7. The subject | Squatch Snacks' snacks and plans | The North Fake's gear | What to pack for a trip | The Stump Café's menu and hours |
 
 ## The sites
 
-The first three. `research/new-site-studies-plan.md` has the ones that follow, as sketches; a new site's spec is added here when it's written.
+The first four. `research/new-site-studies-plan.md` has the ones that follow, as sketches; a new site's spec is added here when it's written.
 
 ### Site A: Squatch Snacks, a company's marketing site
 
@@ -162,3 +165,20 @@ Pack Mule helps people pack for a trip: a small web application on top of a stat
 12. What the host needs to build and deploy the site and the function together, and deploy them.
 
 Then, in `ssqch-case-study/boundary.md`: for each requirement, where ssqch's job ended; what you'd want from ssqch to make it a comfortable base for a site like this, ranked, with the shape you'd expect; and what should stay another tool's job, with the reason.
+
+### Site D: The Stump Café, from a downloaded template
+
+The Stump Café is a café at the Cedar trailhead. Its owner found a website template they like, downloaded it and unpacked it into the folder: that's what's there, and it's where you start. The template is the design. The café's words and pictures are yours to make up. For every requirement, write down what was the template's, what was yours, and what ssqch did.
+
+1. Before you change anything: keep the download as it came, somewhere the site doesn't publish it, since later requirements compare with it. Check it with part 4's tools and keep the scores. Then build the folder with ssqch as it is, and serve what it built. Write down, file by file, what ssqch did with a folder of plain HTML: what it made a page, what it copied, what it changed and what it left out, and whether each page looks and works the way it does opened straight from the disk.
+2. What every page shares (the head, the header and its menu, the footer, the scripts) is written once. The menu marks the page you're on, and adding a page to the menu is one line in one place.
+3. The café's pages, in the template's design: a home page, an about page, a menu (its sections, items and prices, with marks for vegetarian and gluten-free, from one file of data), and hours and directions (the week's hours and the days it's closed, from data).
+4. A news section written in Markdown by someone who doesn't know HTML: six posts, a list of them, and a page for each that looks like it belongs to the template. Everything Markdown can make (headings, a table, a quote, a list, a picture with a caption, a link that looks like one of the template's buttons, a block of code) comes out styled the way the template styles those things, without the writer typing a class name or a tag.
+5. Nothing of the template's sample content ships: its sample words, its sample pictures, its links that go nowhere, its own name in a title. Prove none is left, with a check that would catch one coming back.
+6. The template has a licence. Say what it asks for, and show where the finished site meets it.
+7. The template's own stylesheets and scripts stay in the project as they were downloaded. What the café changes about the look (its colors, its type) is a layer of the site's own, in one place.
+8. What ships is light. The stylesheet has only what the pages use and is minified, and its address and the scripts' change when their content does, so a host can cache them for a year. The pictures, any that a stylesheet names included, are served in modern formats at sizes that fit. Say what the home page weighed as downloaded and what it weighs now.
+9. Nothing is loaded from someone else's server: whatever the template fetches from other sites (fonts, a script library) the site serves itself, at the versions the template asked for.
+10. Addresses are clean (`/menu/`, not `/menu.html`), and every link, stylesheet, script and picture in every page still arrives.
+11. The finished site scores no worse than the template did in requirement 1, on any of part 4's tools. For each thing you fixed, say whether it was the template's, yours or ssqch's.
+12. What the host needs to build and deploy it (Netlify or Cloudflare, your choice), and deploy it.

@@ -240,6 +240,16 @@ BUILTINS.set("ssqch/react", (config: Config, given) => {
 	let builtFrom = "";
 	let inputs = new Set<string>();
 	let islands = false;
+	// The pages with an island, by URL, so a rebuild that takes some pages as they were
+	// (`incremental` in site.ts) still writes the islands' script one of those needs.
+	const islandPages = new Set<string>();
+	let islandsNow = new Set<string>();
+	config.replays.push((skipped, rendered) => {
+		for (const url of rendered) islandPages.delete(url);
+		for (const url of islandsNow) islandPages.add(url);
+		if (skipped.some((url) => islandPages.has(url))) islands = true;
+		islandsNow = new Set();
+	});
 	// Which of a page's tags of one name this is, for the line of the one that failed.
 	let seen = new Map<string, number>();
 	const sources = new Map<string, string>();
@@ -297,6 +307,7 @@ BUILTINS.set("ssqch/react", (config: Config, given) => {
 		// React picks its development or production build from NODE_ENV when it loads: ssqch's env, unless it's set.
 		process.env.NODE_ENV ??= config.env === "production" ? "production" : "development";
 		islands = false;
+		islandsNow = new Set();
 		seen = new Map();
 		sources.clear();
 		importedAt = new Map();
@@ -353,6 +364,16 @@ BUILTINS.set("ssqch/react", (config: Config, given) => {
 			"",
 		].join("\n"));
 		const loaders = Object.fromEntries(["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico", "woff", "woff2", "ttf", "otf", "eot", "mp4", "webm"].map((ext) => [`.${ext}`, "file"]));
+		// React and react-dom from the site's root, whoever imports them: a component (or a
+		// stand-in) outside the site's folder found its own nearer copy, and the browser's bundle
+		// took both, a page that built cleanly and threw "reading 'useState'" (rdx2 #23). The
+		// server's bundle leaves them external, for Node to find from the cache under the root: one copy.
+		const oneReact = {
+			name: "ssqch-one-react",
+			setup(b: { onResolve(o: { filter: RegExp }, f: (args: { path: string; kind: string; pluginData?: unknown }) => unknown): void; resolve(p: string, o: Record<string, unknown>): Promise<unknown> }) {
+				b.onResolve({ filter: /^react(?:-dom)?(?:\/.*)?$/ }, (args) => (args.pluginData === oneReact ? undefined : b.resolve(args.path, { kind: args.kind, resolveDir: config.root, pluginData: oneReact })));
+			},
+		};
 		const shared = {
 			bundle: true,
 			absWorkingDir: config.root,
@@ -444,6 +465,7 @@ BUILTINS.set("ssqch/react", (config: Config, given) => {
 					splitting: true,
 					minify: config.env === "production",
 					define: { "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV), ...((extra.define as object | undefined) ?? {}) },
+					plugins: [oneReact, ...((extra.plugins as unknown[] | undefined) ?? [])],
 				});
 			} catch (e) { throw failed("browser", e); }
 		}
@@ -542,6 +564,7 @@ BUILTINS.set("ssqch/react", (config: Config, given) => {
 		if (tree && html !== "") rendered.set(html, tree);
 		if (when === false) return html;
 		islands = true;
+		if (url) islandsNow.add(url);
 		const json = JSON.stringify(props, (_, v) => (v instanceof Date ? v.toISOString() : v)) ?? "{}";
 		return `<ssqch-react data-component="${entry.id}" data-hydrate="${when}" data-props="${json.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">${html}</ssqch-react>`;
 	});

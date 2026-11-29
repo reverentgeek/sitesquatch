@@ -9,6 +9,47 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## 0.16.4 - 2026-11-29
+
+### Fixed
+
+- A fenced code block in a language nothing highlights was plain text with no word, so a
+  misspelling (`javscript`) or a name ssqch didn't know left code unhighlighted unseen. With
+  `highlight` on, the build now warns once a build for each such language, naming the page, with
+  a "did you mean" and how to give it a grammar or keep it plain (`{ mermaid: "text" }`). `text`,
+  a fence with no language and one with its own `fence-<lang>` hook don't warn. A site whose own
+  build script fails on any warning (in CI, say) stops at such a fence until it's named or kept
+  plain: a `mermaid` fence a script draws in the browser, for one.
+- `jsx` and `javascriptreact` fences weren't highlighted; they take the `tsx` grammar now, which
+  reads JSX. Other highlighters' names for languages ssqch has work too: `jsonc`, `json5`,
+  `jsonl`, `mdx`, `csharp`, `fsharp`, `objc`, `golang`, `postgres`, `mysql`, `docker`,
+  `terminal`, `shell-session` and `shellscript`.
+- `ssqch serve` never rebuilt for an edit in an input folder under `.cache` (a copy a script
+  prepares): it took the files for its own. A watched folder's files are the site's now, wherever
+  it is.
+- With `reactPlugin()`, every rebuild while serving rendered every page (5.9 s an edit on a
+  170-page docs site). It renders only the pages an edit reaches now, and still writes the
+  islands' script a page it didn't render needs.
+- A component in a folder with its own `node_modules` brought a second copy of React into the
+  browser's bundle: the build passed and the page threw `Cannot read properties of null (reading
+  'useState')`. The islands' bundle takes React and react-dom from the site's root now.
+- The Docusaurus trailhead's URL rule left out a page's front-matter `id`, and gave such pages
+  (55 of 170 in one move) the wrong address; it has the whole rule now, with relative and
+  absolute `slug`s, `README.md` and a file named as its folder.
+- `ssqch scout` counted a Docusaurus, Astro or Gatsby page's `import` lines inside code blocks
+  (3,093 where 92 were real) and said `@site/` paths weren't in ssqch yet, a line under the
+  alias that handles them.
+- `ssqch docs fence` answered with the table row only. An answer's paragraph that ends with a
+  colon brings the example under it now, as the one that says a fence hook writes its own
+  `<pre><code>`.
+- A `slugger()` made outside a data file's exported function counted on while `ssqch serve`
+  rebuilt, so the numbers in its URLs climbed with each save. Each build starts it over.
+- In a `"type": "commonjs"` package (what `npm init` writes), a config or data file that imports
+  another `.js` file stops with Node's error about a missing export; ssqch now says why on the end
+  of it, and to run `npm pkg set type=module`.
+- The docs still said `ssqch diff --ignore` takes a JavaScript regular expression in one sentence
+  of a paragraph that said Rust's (it's Rust's).
+
 ## 0.16.3 - 2026-11-28
 
 ### Fixed
