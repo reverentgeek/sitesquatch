@@ -8,6 +8,8 @@
 	<meta name="generator" content="{{ ssqch.generator }}">
 	{% if page.url and not noindex %}<link rel="canonical" href="{{ site.url }}{{ page.url }}">{% endif %}
 	{% if noindex %}<meta name="robots" content="noindex">{% endif %}
+	{#- Bing Webmaster Tools reads this on the home page to verify the site; keep it while the site is listed there. #}
+	{% if page.url == "/" %}<meta name="msvalidate.01" content="F4EE15AC936FA8C4B80718F36AF7DDBE">{% endif %}
 	<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 	<link rel="alternate" type="application/atom+xml" href="/changelog/feed.xml" title="SiteSquatch changelog">
 	{%- if docs %}
