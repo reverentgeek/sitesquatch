@@ -18,6 +18,15 @@ where that version matches.
   config that sets `bundles: true` stops with `"bundles" is gone: it's pageBundles now`; rename
   the key. `ssqch scout` drafts `pageBundles: true` for a Zola site.
 
+### Changed
+
+- A build with no config file checks its links, as `linksPlugin()` does. A downloaded template's
+  `about.html` is built as `/about/`, so its relative links (`css/styles.css`, `about.html`) all
+  break, and the first build said nothing about it. Broken links are warnings there, never a failed
+  build, with a line saying why it checked and how to keep checking once the site has a config.
+  A build whose links all work prints nothing more, and a folder with another generator's config
+  isn't checked.
+
 ## 0.16.5 - 2026-11-30
 
 ### Fixed

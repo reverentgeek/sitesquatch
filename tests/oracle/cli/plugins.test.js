@@ -929,6 +929,38 @@ test("a_link_broken_on_many_pages_is_one_line", () => {
 	assert.equal(JSON.parse(r.log).errors.filter((d) => d.code === "links").length, 6, r.log);
 });
 
+// DELIBERATE (0.17): a build with no config checks its links, as warnings. A downloaded template's
+// `about.html` is built as `/about/`, so its relative links break, and the Stump Cafe study's first
+// build said nothing (cafe E1). A build whose links all work prints nothing more, a site with a
+// config checks only with linksPlugin(), and another generator's site gets that message alone.
+test("a_build_with_no_config_checks_its_links", () => {
+	const dir = tempDir("links-no-config");
+	write(dir, {
+		"index.html": "<link rel=\"stylesheet\" href=\"css/styles.css\"><a href=\"about.html\">About</a>\n",
+		"about.html": "<p>Pine cones</p>\n",
+	});
+	let r = ssqch(["build", "--root", dir, "--env", "production"]);
+	assert.ok(r.ok, r.log);
+	assert.ok(r.log.includes("2 broken links:\n  / -> about.html (not found)\n  / -> css/styles.css (not found)"), r.log);
+	assert.ok(r.log.includes("(Checked because the site has no config. Once it has one, add linksPlugin() from \"ssqch/links\" to its plugins to keep checking: ssqch docs linksPlugin)"), r.log);
+	assert.ok(r.log.includes("Links   2 checked, 2 broken"), r.log);
+	r = ssqch(["build", "--root", dir, "--format", "json"]);
+	assert.equal(JSON.parse(r.log).warnings.filter((d) => d.code === "links").length, 2, r.log);
+
+	write(dir, { "index.html": "<a href=\"/about/\">About</a>\n" });
+	r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok && !r.log.includes("Links") && !r.log.includes("broken"), r.log);
+
+	write(dir, { "index.html": "<a href=\"about.html\">About</a>\n", "ssqch.config.js": "export default {};\n" });
+	r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok && !r.log.includes("broken"), r.log);
+
+	fs.rmSync(path.join(dir, "ssqch.config.js"));
+	write(dir, { "hugo.toml": "baseURL = \"https://example.com/\"\n" });
+	r = ssqch(["build", "--root", dir]);
+	assert.ok(r.log.includes("Hugo") && !r.log.includes("broken"), r.log);
+});
+
 // Added in 0.14.1: a link that works through a redirect is a note, not a warning: after a move,
 // it's the link to update (Squatch Snacks, E9). A redirect page's or a `_redirects` line's, and
 // never a page's link to its own old address, which shows the move off.

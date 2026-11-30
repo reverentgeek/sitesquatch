@@ -325,6 +325,9 @@ export async function loadConfig(options: ConfigOptions): Promise<Config> {
 		if (!hasToml) {
 			const message = equivalents.otherGenerator(config.root);
 			if (message) warn(warning("other-generator", message));
+			// A folder of HTML with no config checks its links (`checkLinksWithoutConfig` says why).
+			// Not another generator's site: its links are the move's, and that message comes first.
+			else (await import("./modules/links.ts")).checkLinksWithoutConfig(config);
 		} else {
 			config.file = toml;
 			applyToml(config, toml);
