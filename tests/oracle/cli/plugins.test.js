@@ -970,7 +970,7 @@ test("a_build_with_no_config_checks_its_links", () => {
 	let r = ssqch(["build", "--root", dir, "--env", "production"]);
 	assert.ok(r.ok, r.log);
 	assert.ok(r.log.includes("2 broken links:\n  / -> about.html (not found)\n  / -> css/styles.css (not found)"), r.log);
-	assert.ok(r.log.includes("(Checked because the site has no config. Once it has one, add linksPlugin() from \"ssqch/links\" to its plugins to keep checking: ssqch docs linksPlugin)"), r.log);
+	assert.ok(r.log.includes("(Checked because the site has no config. Once it has one, add linksPlugin() from \"ssqch/links\" to its plugins to keep checking: ssqch docs linksPlugin. A downloaded template's relative links: ssqch docs html-templates)"), r.log);
 	assert.ok(r.log.includes("Links   2 checked, 2 broken"), r.log);
 	r = ssqch(["build", "--root", dir, "--format", "json"]);
 	assert.equal(JSON.parse(r.log).warnings.filter((d) => d.code === "links").length, 2, r.log);

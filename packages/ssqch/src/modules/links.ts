@@ -726,7 +726,7 @@ function register(config: Config, given: unknown, implicit: boolean): void {
 			// Fake study looking for a hook of its own (E6). The JSON's code is `links` either way.
 			if (fail) throw new Diagnostics(`linksPlugin: ${message}`, each("error"));
 			if (isCapturing()) each("warning").forEach(warn);
-			else if (!config.quiet) warn(warning("links", implicit ? `${message}\n  (Checked because the site has no config. Once it has one, add linksPlugin() from "ssqch/links" to its plugins to keep checking: ssqch docs linksPlugin)` : message));
+			else if (!config.quiet) warn(warning("links", implicit ? `${message}\n  (Checked because the site has no config. Once it has one, add linksPlugin() from "ssqch/links" to its plugins to keep checking: ssqch docs linksPlugin. A downloaded template's relative links: ssqch docs html-templates)` : message));
 		},
 	});
 	config.summaries.push(["Links", () => (counts === undefined || (implicit && counts[1] === 0) ? undefined : `${count(counts[0])} checked, ${count(counts[1])} broken`)]);

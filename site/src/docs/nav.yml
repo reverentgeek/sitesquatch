@@ -41,6 +41,7 @@
 - title: Trailheads
   pages:
     - trailheads.md
+    - html-templates.md
     - trailheads/from-eleventy.md
     - trailheads/from-jekyll.md
     - trailheads/from-zola.md

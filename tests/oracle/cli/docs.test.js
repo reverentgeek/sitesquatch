@@ -181,6 +181,9 @@ test("docs_explain_what_migrations_asked_about", () => {
 		// A paragraph labeled with the words is the main docs' answer, before a trailhead's heading:
 		// it was the Hugo trailhead's table (the Stump Café study).
 		["render hooks", "templates in `_includes/hooks/` take over how parts of Markdown render"],
+		// The Stump Café study's agent asked these and got "no tracks" (cafe D1).
+		["downloaded template", "A template you downloaded"],
+		["html template", "A template you downloaded"],
 	]) {
 		const a = answer(query);
 		// DELIBERATE (0.13): a trailhead's own heading answers with its section (`From jekyll-seo-tag`, which moved there).

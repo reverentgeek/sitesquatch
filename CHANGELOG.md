@@ -25,7 +25,7 @@ where that version matches.
   break, and the first build said nothing about it. Broken links are warnings there, never a failed
   build, with a line saying why it checked and how to keep checking once the site has a config.
   A build whose links all work prints nothing more, and a folder with another generator's config
-  isn't checked.
+  isn't checked. The warning points at the new page on starting from a template.
 - `assetsPlugin()` fingerprints what a listed stylesheet names: each `url()` (a font, a background
   picture) points at a copy named by its contents, made beside the file, which stays for anything
   else that names it. The stylesheet is rewritten before its own hash is taken, so a new font gives
@@ -47,6 +47,8 @@ where that version matches.
   don't show it again as new. RSS's `<guid>` gets `isPermaLink="false"` when it isn't the address.
 - `ssqch docs <topic> --all` prints a topic with every section under it, and `ssqch docs --all`
   the whole documentation as one text.
+- A docs page on starting from a downloaded HTML template: its files, root links, the shared
+  markup in a layout, fonts served by the site, and what to check (`ssqch docs html-templates`).
 - The docs say to run the Nu Html Checker locally (the public one turns a site away after about
   60 pages), what Netlify's badge does under a strict Content-Security-Policy, and what to do when
   Netlify's CLI fetches an x86-64 Deno on arm64 Linux.
