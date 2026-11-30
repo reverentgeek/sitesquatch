@@ -105,6 +105,8 @@ declare module "ssqch" {
 		highlight?: boolean | { css?: string | false; languages?: Record<string, Highlighter>; classes?: "prism" | "pygments" | "chroma" | Partial<Record<TokenKind, string>> };
 		/** TeX math: `$x^2$` inline and `$$...$$` for display are kept as written (not read as Markdown), in `<span class="math math-inline">\(x^2\)</span>` and `<div class="math math-display">\[...\]</div>`, which KaTeX's auto-render and MathJax render in the browser. A `$` before a space or a closing `$` after one or before a digit isn't math (`$5 and $10`, `$20-$30`), and `\$` is a dollar sign. `{ render: "katex" }` renders each formula while the site builds, with the site's own `katex` package (`npm install -D katex`; the page still needs KaTeX's stylesheet), and `katex` passes KaTeX's options (`{ macros: { "\\RR": "\\mathbb{R}" } }`). A formula KaTeX refuses is an error with its page and line. Default `false`. */
 		math?: boolean | { render?: "katex" | false; katex?: Record<string, unknown> };
+		/** How a table column's alignment (`| ---: |`) is written: `"style"` (the default), `style="text-align:right"` on each cell, or the class names for each alignment, `{ left: "text-start", center: "text-center", right: "text-end" }`, for a site whose Content-Security-Policy blocks `style` attributes. A name left out writes nothing for that alignment. A `table.*` hook gets each column's alignment as `table.aligns`. */
+		tableAlign?: "style" | { left?: string; center?: string; right?: string };
 	}
 
 	/** What a collection function gets. */

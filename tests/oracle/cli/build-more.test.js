@@ -339,6 +339,30 @@ test("vitepress_habits_have_options", () => {
 	assert.ok(!old.ok && old.log.includes("markdown.containers: \"markdown-it\" is what `containers: true` does now"), old.log);
 });
 
+// Added in 0.17: a table's alignment as class names, for a site whose Content-Security-Policy
+// blocks `style` attributes, and each column's alignment in a table hook. The Stump Cafe study's
+// agent rewrote the `style` attributes with three `replace` filters in a hook (cafe B3).
+test("table_alignment_can_be_classes", () => {
+	const dir = tempDir("table-align");
+	const table = "| A | B | C | D |\n| :-- | :-: | --: | --- |\n| 1 | 2 | 3 | 4 |\n";
+	write(dir, { "t.md": table });
+	let r = ssqch(["build", "--root", dir, "-q"]);
+	assert.ok(r.ok && read(dir, "_site/t/index.html").includes("<th style=\"text-align:left\">A</th><th style=\"text-align:center\">B</th><th style=\"text-align:right\">C</th><th>D</th>"), read(dir, "_site/t/index.html"));
+	write(dir, { "ssqch.config.js": "export default { markdown: { tableAlign: { left: \"text-start\", right: \"text-end\" } } };\n" });
+	r = ssqch(["build", "--root", dir, "-q"]);
+	assert.ok(r.ok, r.log);
+	assert.ok(read(dir, "_site/t/index.html").includes("<td class=\"text-start\">1</td><td>2</td><td class=\"text-end\">3</td><td>4</td>"), read(dir, "_site/t/index.html"));
+	write(dir, { "_includes/hooks/table.jinja": "<table>{% for a in table.aligns %}[{{ a or \"none\" }}]{% endfor %}</table>" });
+	r = ssqch(["build", "--root", dir, "-q"]);
+	assert.ok(r.ok && read(dir, "_site/t/index.html").includes("<table>[left][center][right][none]</table>"), read(dir, "_site/t/index.html"));
+	write(dir, { "ssqch.config.js": "export default { markdown: { tableAlign: { rigth: \"text-end\" } } };\n" });
+	r = ssqch(["build", "--root", dir, "-q"]);
+	assert.ok(!r.ok && r.log.includes("markdown.tableAlign.rigth isn't an alignment (did you mean `right`?)"), r.log);
+	write(dir, { "ssqch.config.js": "export default { markdown: { tableAlign: \"class\" } };\n" });
+	r = ssqch(["build", "--root", dir, "-q"]);
+	assert.ok(!r.ok && r.log.includes("markdown.tableAlign must be \"style\" or the class names for each alignment"), r.log);
+});
+
 // Added in 0.12, from the fresh vuejs.org run: VitePress's Markdown, as one option.
 // DELIBERATE (0.13): VitePress's Markdown is fromVitepress() from "ssqch/from-vitepress" (the
 // audit's plan, step 6), which writes what `dialect: "vitepress"` did.

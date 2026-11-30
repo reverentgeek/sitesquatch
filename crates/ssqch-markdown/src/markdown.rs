@@ -270,6 +270,10 @@ pub struct MarkdownOptions {
     /// TeX between `$` and `$$` is math, kept as written for KaTeX or MathJax (`math: true`).
     /// Off, a `$` is text, as it always was.
     pub math: bool,
+    /// A table column's alignment as class names, left, center and right (`tableAlign`), instead
+    /// of `style="text-align:..."`, which a Content-Security-Policy without `'unsafe-inline'`
+    /// blocks. An empty name writes nothing for that alignment.
+    pub table_align: Option<[String; 3]>,
 }
 
 impl Default for MarkdownOptions {
@@ -296,6 +300,7 @@ impl Default for MarkdownOptions {
             highlight_classes: None,
             slugger_fn: None,
             math: false,
+            table_align: None,
         }
     }
 }
@@ -1326,7 +1331,15 @@ impl Writer<'_, '_> {
                     self.in_table_hook = false;
                     written?;
                     let rows = whole.trim().strip_prefix("<table>").and_then(|t| t.strip_suffix("</table>")).unwrap_or(whole.trim()).trim_start_matches('\n');
-                    let table = Value::from_pairs([("content", Value::from(rows.to_string())), ("columns", Value::Num(a.len() as f64))]);
+                    // Each column's alignment too (`"left"`, `"center"`, `"right"` or null), for a hook
+                    // that writes it its own way.
+                    let aligns = a.iter().map(|x| match x {
+                        Alignment::Left => Value::from("left"),
+                        Alignment::Center => Value::from("center"),
+                        Alignment::Right => Value::from("right"),
+                        Alignment::None => Value::Null,
+                    });
+                    let table = Value::from_pairs([("content", Value::from(rows.to_string())), ("columns", Value::Num(a.len() as f64)), ("aligns", Value::Arr(std::sync::Arc::new(aligns.collect())))]);
                     block(out, &self.hook("hooks/table", "table", table)?);
                     i = end + 1;
                     continue;
@@ -1348,11 +1361,17 @@ impl Writer<'_, '_> {
                     plain.push(events[i].clone());
                 }
                 Event::Start(Tag::TableCell) => {
-                    let style = match self.aligns.get(self.column) {
-                        Some(Alignment::Left) => " style=\"text-align:left\"",
-                        Some(Alignment::Center) => " style=\"text-align:center\"",
-                        Some(Alignment::Right) => " style=\"text-align:right\"",
-                        _ => "",
+                    let which = match self.aligns.get(self.column) {
+                        Some(Alignment::Left) => Some(0),
+                        Some(Alignment::Center) => Some(1),
+                        Some(Alignment::Right) => Some(2),
+                        _ => None,
+                    };
+                    let style = match (which, self.opts.and_then(|o| o.table_align.as_ref())) {
+                        (None, _) => String::new(),
+                        (Some(n), Some(names)) if names[n].is_empty() => String::new(),
+                        (Some(n), Some(names)) => format!(" class=\"{}\"", names[n]),
+                        (Some(n), None) => format!(" style=\"text-align:{}\"", ["left", "center", "right"][n]),
                     };
                     plain.push(Event::Html(format!("<{}{}>", if self.in_head { "th" } else { "td" }, style).into()));
                 }

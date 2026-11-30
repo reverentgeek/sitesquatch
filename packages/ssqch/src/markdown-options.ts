@@ -35,6 +35,8 @@ export interface MarkdownOptions {
 	indentedCode: boolean;
 	/** Highlight fenced code at build time. */
 	highlight: boolean;
+	/** A table column's alignment as class names (`{ right: "text-end" }`) instead of `style="text-align:..."`, which a Content-Security-Policy without `'unsafe-inline'` blocks. `null`: the `style` attribute. */
+	tableAlign: { left: string; center: string; right: string } | null;
 	/** Where the build writes the highlighting stylesheet (a URL path like `/highlight.css`), or `null` to leave it out. */
 	highlightCss: string | null;
 	/** Another highlighter's class names for the tokens (`highlight: { classes }`): `names` by kind, and `prism` for Prism's `<pre>` and marked lines too. */
@@ -116,6 +118,7 @@ export function defaultMarkdownOptions(): MarkdownOptions {
 		smartPunctuation: false,
 		indentedCode: true,
 		highlight: false,
+		tableAlign: null,
 		highlightCss: "/highlight.css",
 		highlightClasses: null,
 		languages: [],
@@ -134,7 +137,7 @@ export function defaultMarkdownOptions(): MarkdownOptions {
 }
 
 /** The option names in `ssqch.config.js` (`markdown: { headingIds: "blackfriday" }`). */
-export const MARKDOWN_KEYS = ["headingIds", "headingAttributes", "footnotes", "taskLists", "autolinks", "alerts", "containers", "definitionLists", "smartPunctuation", "indentedCode", "highlight", "breaks", "figures", "sourceLinks", "preprocess", "math"] as const;
+export const MARKDOWN_KEYS = ["headingIds", "headingAttributes", "footnotes", "taskLists", "autolinks", "alerts", "containers", "definitionLists", "smartPunctuation", "indentedCode", "highlight", "breaks", "figures", "sourceLinks", "preprocess", "math", "tableAlign"] as const;
 
 const FLAGS = ["headingAttributes", "footnotes", "taskLists", "alerts", "definitionLists", "smartPunctuation", "indentedCode", "breaks", "figures"] as const;
 
@@ -240,6 +243,8 @@ export function applyMarkdownOptions(options: MarkdownOptions, value: unknown, f
 			} else bail(`markdown.highlight must be true, false or { classes, css, languages }, not ${typeOf(v)}`);
 		} else if (key === "math") {
 			options.math = mathOptions(v);
+		} else if (key === "tableAlign") {
+			options.tableAlign = tableAlign(v);
 		} else if (key === "autolinks") {
 			if (typeof v !== "boolean" && v !== "fuzzy" && v !== "email") bail(`markdown.autolinks must be true, false, "email" or "fuzzy", not ${typeof v === "string" ? `"${v}"` : typeOf(v)}`);
 			options.autolinks = v;
@@ -261,6 +266,27 @@ export function applyMarkdownOptions(options: MarkdownOptions, value: unknown, f
 	}
 	// VitePress's markdown-it, for what the site doesn't set itself: its heading ids, linkify
 	// without bare domains, and markdown-it-container's closing `:::`.
+}
+
+/**
+ * `markdown.tableAlign`: `"style"` (the default) or the class names for each alignment. The Stump
+ * Cafe study's site had `style-src 'self'`, which drops `style="text-align:right"`, and its agent
+ * rewrote the attributes with three `replace` filters in a table hook (cafe B3).
+ */
+function tableAlign(v: unknown): MarkdownOptions["tableAlign"] {
+	if (v === "style" || v === null || v === false) return null;
+	const shape = `{ left: "text-start", center: "text-center", right: "text-end" }`;
+	if (!isPlainObject(v)) bail(`markdown.tableAlign must be "style" or the class names for each alignment, like ${shape}, not ${typeof v === "string" ? `"${v}"` : typeOf(v)}`);
+	const names = { left: "", center: "", right: "" };
+	for (const [k, name] of Object.entries(v)) {
+		if (k !== "left" && k !== "center" && k !== "right") {
+			const near = closest(k, ["left", "center", "right"]);
+			bail(`markdown.tableAlign.${k} isn't an alignment${near ? ` (did you mean \`${near}\`?)` : ""}: left, center or right, like ${shape}`);
+		}
+		if (typeof name !== "string" || !/^-?[A-Za-z_][\w-]*(?: -?[A-Za-z_][\w-]*)*$/.test(name)) bail(`markdown.tableAlign.${k} must be a class name (or names, with spaces), like "text-end", not ${typeof name === "string" ? `"${name}"` : typeOf(name)}`);
+		names[k] = name;
+	}
+	return names;
 }
 
 /** `markdown.math`: `true`, `false`, or `{ render: "katex", katex: { ... } }`. */
