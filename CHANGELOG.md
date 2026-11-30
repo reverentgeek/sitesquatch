@@ -30,6 +30,11 @@ where that version matches.
   November has 30 days. Write it as 2026-11-30`, a month above 12 (the day first), and a date
   written month or day first (`11/22/2026`). Anything else reads as it did.
 
+### Added
+
+- `ssqch docs <topic> --all` prints a topic with every section under it, and `ssqch docs --all`
+  the whole documentation as one text.
+
 ## 0.16.5 - 2026-11-30
 
 ### Fixed

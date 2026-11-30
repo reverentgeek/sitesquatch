@@ -233,3 +233,20 @@ test("docs_answer_a_pages_file_name_with_the_page", () => {
 	assert.ok(markdown.includes("{1,4-6}"), "the page's line marks are in the answer");
 	assert.equal(JSON.parse(ssqch(["docs", "--format", "json", "markdown"]).stdout).section.title, "Markdown");
 });
+
+// DELIBERATE (0.17): `--all` prints a topic with every section under it, or with no name, the
+// whole documentation. The Stump Cafe study's agent read the bundled pages by hand to see a topic
+// whole (cafe D2); a topic's answer lists the sections under it and says `--all` prints them.
+test("docs_all_prints_a_topic_whole", () => {
+	const text = (...args) => ssqch(["docs", ...args]).stdout;
+	const topic = text("Configuring a site");
+	assert.ok(topic.includes("\nIn this section (ssqch docs \"<title>\", or add --all for all of them): \"What a hook and a transform get\""), topic.slice(-400));
+	assert.ok(!topic.includes("\n### Configuring with TOML\n"), "without --all, the sections under it are only named");
+	const whole = text("Configuring a site", "--all");
+	assert.ok(whole.startsWith("## Configuring a site\n") && whole.includes("\n### What a hook and a transform get\n") && whole.includes("\n### Configuring with TOML\n"), whole.slice(0, 200));
+	assert.ok(!whole.includes("In this section"), "--all prints the sections, not their list");
+	const json = JSON.parse(ssqch(["docs", "--format", "json", "--all", "Configuring a site"]).stdout);
+	assert.equal(json.text, whole);
+	const everything = text("--all");
+	assert.ok(everything.includes("\n## Configuring a site\n") && everything.includes("\n### Configuring with TOML\n") && everything.length > whole.length * 5, everything.slice(0, 200));
+});

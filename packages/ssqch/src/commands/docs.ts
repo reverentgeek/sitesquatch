@@ -552,6 +552,12 @@ function what(name: Name): string {
 	return name.module !== null ? `\`${name.name}\` (from "${name.module}")` : `\`${name.name}\` (${name.kind})`;
 }
 
+/** A section's heading and its own text, without the list of what's under it. */
+function sectionOnly(all: Section[], i: number): string {
+	const s = all[i];
+	return `${"#".repeat(Math.max(s.level, 2))} ${s.title}\n${s.body !== "" ? `\n${s.body}\n` : ""}`;
+}
+
 function sectionText(all: Section[], i: number): string {
 	const s = all[i];
 	let out = `${"#".repeat(Math.max(s.level, 2))} ${s.title}\n`;
@@ -559,7 +565,7 @@ function sectionText(all: Section[], i: number): string {
 	const inside = children(all, i);
 	// A title another section has too is asked for with this one's (`"On a host > Netlify"`).
 	const shared = (j: number) => all.some((t, k) => k !== j && words(t.title).join(" ") === words(all[j].title).join(" "));
-	if (inside.length) out += `\nIn this section (ssqch docs "<title>"): ${inside.map((j) => `"${shared(j) ? `${plainTitle(s.title)} > ` : ""}${all[j].title}"`).join(", ")}\n`;
+	if (inside.length) out += `\nIn this section (ssqch docs "<title>", or add --all for all of them): ${inside.map((j) => `"${shared(j) ? `${plainTitle(s.title)} > ` : ""}${all[j].title}"`).join(", ")}\n`;
 	return out;
 }
 
@@ -782,6 +788,8 @@ export interface DocsCommand {
 	query: string[];
 	from?: string;
 	format: string;
+	/** `--all`: a topic with every section under it, or with no name, the whole documentation. */
+	all?: boolean;
 }
 
 /** `ssqch docs`. Answers the exit code. */
@@ -800,6 +808,12 @@ export function runDocs(grammar: Grammar, command: DocsCommand): number {
 	}
 	const all = sections();
 	const known = names(grammar);
+	// `--all`: the documentation as one text, for an agent that would otherwise read the bundled
+	// pages by hand (the Stump Cafe study's did, cafe D2).
+	if (command.query.length === 0 && command.all) {
+		const text = all.map((_, i) => sectionOnly(all, i)).join("\n");
+		return out(json ? JSON.stringify({ query: null, found: true, text }, null, 2) + "\n" : text);
+	}
 	if (command.query.length === 0) return out(json ? JSON.stringify(cardJson(all, known), null, 2) + "\n" : card(all, known));
 	const query = command.query.join(" ");
 	// The AGENTS.md a starter has, for a site that doesn't have one yet.
@@ -831,6 +845,11 @@ export function runDocs(grammar: Grammar, command: DocsCommand): number {
 	const labeled = (s: Section) => s.body.toLowerCase().split("\n").some((line) => line.replace(/^[-*] /, "").startsWith(`**${asked}:**`));
 	const exact = trail !== undefined && !known.some((n) => n.name === query) && !all.some((s) => s.title.toLowerCase() === asked || plainTitle(s.title).toLowerCase() === asked || labeled(s));
 	const a = page?.title !== undefined ? { query, names: [], passages: [], also: [], section: all.findIndex((s) => s.level <= 2 && s.title === page.title) } : exact ? undefined : answer(grammar, all, known, query);
+	if (a && a.section !== -1 && command.all && a.section !== undefined) {
+		// The topic and every section under it, whole (a name's answer is the section it's in).
+		const text = [a.section, ...children(all, a.section, true)].map((i) => sectionOnly(all, i)).join("\n");
+		return out(json ? JSON.stringify({ ...answerJson(all, a), text }, null, 2) + "\n" : text);
+	}
 	if (a && a.section !== -1) return out(json ? JSON.stringify(answerJson(all, a), null, 2) + "\n" : answerText(all, a));
 	if (trail) return out(json ? JSON.stringify({ query, found: true, trailhead: trail }, null, 2) + "\n" : `From "${trail.page}" (ssqch docs --from ${trail.generator}):\n\n${trail.text}`);
 	const mention = a === undefined || a.section === -1 ? trailheadMentions(query) : undefined;
