@@ -201,12 +201,17 @@ BUILTINS.set("ssqch/feed", (config: Config, given) => {
 		// Newest first, by date, whatever order the collection is in (the starter's `newestPosts` is
 		// newest first already); pages with the same date keep the collection's order.
 		const newest = pages.map((item, i) => ({ item, i, date: toDate(item.date)! })).sort((a, b) => b.date.getTime() - a.date.getTime() || a.i - b.i).map((e) => e.item).slice(0, limit === 0 ? undefined : limit);
-		const entries: Array<{ title: string; link: string; date: Date; summary?: string; content: string }> = [];
+		const entries: Array<{ title: string; link: string; id: string; date: Date; summary?: string; content: string }> = [];
 		for (const item of newest) {
 			const link = absoluteUrl(output(item.url), url, config.base);
 			const itemData = (item.data ?? {}) as Record<string, unknown>;
 			const content = await feedHtml(item.templateContent ?? "", link, undefined, config.base);
-			entries.push({ title: output(itemData.title) || link, link, date: toDate(item.date) ?? new Date(0), summary: typeof itemData.description === "string" ? itemData.description : undefined, content });
+			// `feedId` keeps an entry's id when its page moves: a feed reader that sees a new id shows the
+			// post again as new. The Stump Cafe study's agent replaced the plugin with 30 lines of template
+			// for it after `ssqch diff` said the readers would see every entry go (cafe Def2).
+			const feedId = itemData.feedId;
+			if (feedId !== undefined && (typeof feedId !== "string" || feedId.trim() === "")) bail(`${output(item.inputPath ?? item.url)}: feedId must be text: the id the entry had, usually its address before the page moved, not ${JSON.stringify(feedId)}`);
+			entries.push({ title: output(itemData.title) || link, link, id: feedId ?? link, date: toDate(item.date) ?? new Date(0), summary: typeof itemData.description === "string" ? itemData.description : undefined, content });
 		}
 		// The pictures the entries point at, made before the feed is out (the pages' own were made
 		// before the generators ran).
@@ -215,11 +220,11 @@ BUILTINS.set("ssqch/feed", (config: Config, given) => {
 		let feed: string;
 		if (format === "atom") {
 			feed = `<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom">\n  <title>${xml(title)}</title>\n${description ? `  <subtitle>${xml(description)}</subtitle>\n` : ""}  <link href="${xml(self)}" rel="self"/>\n  <link href="${xml(home)}"/>\n  <id>${xml(home)}</id>\n  <updated>${dateToRfc3339(updated)}</updated>\n  <author><name>${xml(name)}</name>${typeof uri === "string" ? `<uri>${xml(uri)}</uri>` : ""}${typeof email === "string" ? `<email>${xml(email)}</email>` : ""}</author>\n`;
-			for (const e of entries) feed += `  <entry>\n    <title>${xml(e.title)}</title>\n    <link href="${xml(e.link)}"/>\n    <id>${xml(e.link)}</id>\n    <updated>${dateToRfc3339(e.date)}</updated>\n${e.summary ? `    <summary>${xml(e.summary)}</summary>\n` : ""}    <content type="html">${xml(e.content)}</content>\n  </entry>\n`;
+			for (const e of entries) feed += `  <entry>\n    <title>${xml(e.title)}</title>\n    <link href="${xml(e.link)}"/>\n    <id>${xml(e.id)}</id>\n    <updated>${dateToRfc3339(e.date)}</updated>\n${e.summary ? `    <summary>${xml(e.summary)}</summary>\n` : ""}    <content type="html">${xml(e.content)}</content>\n  </entry>\n`;
 			feed += "</feed>\n";
 		} else {
 			feed = `<?xml version="1.0" encoding="utf-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n  <channel>\n    <title>${xml(title)}</title>\n    <link>${xml(home)}</link>\n    <atom:link href="${xml(self)}" rel="self" type="application/rss+xml"/>\n    <description>${xml(description ?? title)}</description>\n    <lastBuildDate>${dateToRfc822(updated)}</lastBuildDate>\n`;
-			for (const e of entries) feed += `    <item>\n      <title>${xml(e.title)}</title>\n      <link>${xml(e.link)}</link>\n      <guid>${xml(e.link)}</guid>\n      <pubDate>${dateToRfc822(e.date)}</pubDate>\n      <description>${xml(e.content)}</description>\n    </item>\n`;
+			for (const e of entries) feed += `    <item>\n      <title>${xml(e.title)}</title>\n      <link>${xml(e.link)}</link>\n      <guid${e.id === e.link ? "" : " isPermaLink=\"false\""}>${xml(e.id)}</guid>\n      <pubDate>${dateToRfc822(e.date)}</pubDate>\n      <description>${xml(e.content)}</description>\n    </item>\n`;
 			feed += "  </channel>\n</rss>\n";
 		}
 		return [{ path: out, contents: feed }];

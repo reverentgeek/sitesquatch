@@ -32,6 +32,8 @@ where that version matches.
 
 ### Added
 
+- `feedId` in a post's front matter keeps its feed entry's id when the post moves, so feed readers
+  don't show it again as new. RSS's `<guid>` gets `isPermaLink="false"` when it isn't the address.
 - `ssqch docs <topic> --all` prints a topic with every section under it, and `ssqch docs --all`
   the whole documentation as one text.
 

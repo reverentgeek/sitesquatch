@@ -1397,6 +1397,33 @@ test("feed_plugin_writes_the_feed", () => {
 	assert.ok(feed.includes("<content type=\"html\">&lt;p&gt;Cedar trail!&lt;/p&gt;") && !feed.includes("false"), feed);
 });
 
+// Added in 0.17: `feedId` in a post's front matter keeps its entry's id when the page moves, so a
+// feed reader doesn't show it again as new. The Stump Cafe study's agent replaced feedPlugin with
+// 30 lines of template for it (cafe Def2).
+test("feed_plugin_keeps_an_entrys_feed_id", () => {
+	const post = (n, extra = "") => `---\ntitle: Pine cone ${n}\ndate: 2026-01-0${n}\ntags: posts\n${extra}---\nCone ${n}.\n`;
+	const config = (format) => `import { feedPlugin } from "ssqch/rss";\nexport default { dirs: { input: "src", output: "dist" }, plugins: [feedPlugin({ url: "https://trail.example", title: "Field Notes", format: "${format}" })] };\n`;
+	const dir = project({
+		"ssqch.config.js": config("atom"),
+		"src/dispatches/a.md": post(1, "feedId: https://trail.example/news/a/\n"),
+		"src/dispatches/b.md": post(2),
+	}, "feed-id");
+	let r = ssqch(["build", "--root", dir, "-q"]);
+	assert.ok(r.ok, r.log);
+	let feed = read(dir, "dist/feed.xml");
+	assert.ok(feed.includes("<link href=\"https://trail.example/dispatches/a/\"/>\n    <id>https://trail.example/news/a/</id>"), feed);
+	assert.ok(feed.includes("<link href=\"https://trail.example/dispatches/b/\"/>\n    <id>https://trail.example/dispatches/b/</id>"), feed);
+	// RSS: an id that isn't the entry's address isn't its permalink.
+	write(dir, { "ssqch.config.js": config("rss") });
+	r = ssqch(["build", "--root", dir, "-q"]);
+	feed = read(dir, "dist/feed.xml");
+	assert.ok(feed.includes("<guid isPermaLink=\"false\">https://trail.example/news/a/</guid>") && feed.includes("<guid>https://trail.example/dispatches/b/</guid>"), feed);
+	// Anything but text is an error that names the page.
+	write(dir, { "src/dispatches/a.md": post(1, "feedId: 7\n") });
+	r = ssqch(["build", "--root", dir, "-q"]);
+	assert.ok(!r.ok && r.log.includes("dispatches/a.md: feedId must be text: the id the entry had, usually its address before the page moved, not 7"), r.log);
+});
+
 // Added in 0.13, from the ReverentGeek blog's move to llmsPlugin() and llms.txt's v2 (August
 // 2026): a part of the site gets an llms.txt of its own, which covers the pages under it and which
 // the site's lists in their place; "Optional" (links an agent can skip) comes last; and past the
