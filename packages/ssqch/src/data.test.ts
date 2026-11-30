@@ -56,11 +56,11 @@ test("a folder's tag joins a page's tags", () => {
 
 test("front matter errors say where", () => {
 	assert.throws(() => parseFrontMatter("---\ntitle: [Home\n---\nx\n"), /invalid YAML front matter: .* at line \d+ column \d+/s);
-	assert.throws(() => parseFrontMatter("---json\n{ \"a\": 1, }\n---\n"), /invalid JSON front matter: .* at line 1 column \d+/s);
-	assert.throws(() => parseFrontMatter("+++\ntitle = \n+++\n"), /invalid TOML front matter: .* at line 1 column \d+/s);
+	assert.throws(() => parseFrontMatter("---json\n{ \"a\": 1, }\n---\n"), /invalid JSON front matter: .* at line 2 column \d+/s);
+	assert.throws(() => parseFrontMatter("+++\ntitle = \n+++\n"), /invalid TOML front matter: .* at line 2 column \d+/s);
 	assert.throws(() => parseFrontMatter("---\n- a\n---\n"), /invalid YAML front matter: expected a mapping at the top level/);
 	// A plain value with ": " in it says to quote it, before js-yaml's reason and its place.
-	assert.throws(() => parseFrontMatter("---\ntitle: Hours\nsummary: Hours: early mornings\n---\nx\n"), /invalid YAML front matter: summary's value has a ": " in it, so YAML reads it as another key; put the value in quotes: summary: "Hours: early mornings" \(bad indentation of a mapping entry at line 2 column 15\)/);
+	assert.throws(() => parseFrontMatter("---\ntitle: Hours\nsummary: Hours: early mornings\n---\nx\n"), /invalid YAML front matter: summary's value has a ": " in it, so YAML reads it as another key; put the value in quotes: summary: "Hours: early mornings" \(bad indentation of a mapping entry at line 3 column 15\)/);
 });
 
 // YAML timestamps are dates in every key, as js-yaml makes them (0.7 kept them as text).
@@ -105,8 +105,8 @@ test("dates with slashes are read as the same dates with dashes", () => {
 });
 
 test("a JSON error says where, whatever V8 says", () => {
-	assert.throws(() => parseFrontMatter("---json\n{\"a\": }\n---\n"), /invalid JSON front matter: .* at line 1 column 7$/);
-	assert.throws(() => parseFrontMatter("---json\n{\n  \"a\": 1,\n}\n---\n"), /invalid JSON front matter: .* at line 3 column 1$/);
+	assert.throws(() => parseFrontMatter("---json\n{\"a\": }\n---\n"), /invalid JSON front matter: .* at line 2 column 7$/);
+	assert.throws(() => parseFrontMatter("---json\n{\n  \"a\": 1,\n}\n---\n"), /invalid JSON front matter: .* at line 4 column 1$/);
 });
 
 // js-yaml reads the years 0 to 99 as 1900 to 1999 (Date.UTC's rule); ssqch keeps them.

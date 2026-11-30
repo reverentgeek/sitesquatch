@@ -117,7 +117,7 @@ Pine Cone Crunch
 | `heading.*` | `heading.level`, `id`, `text`, `content` (the inner HTML) and `attrs` | Anchor links next to headings |
 | `table.*` | `table.content` (the table's rows as ssqch writes them, `<thead>` to `</tbody>`, alignment included) and `columns` (how many); the template writes the `<table>` | VitePress's `<table tabindex="0">{{ table.content \| safe }}</table>`, or a wrapper that scrolls |
 | `link.*` | `link.href` (the URL as the page wrote it, not percent-encoded as ssqch writes a link without a hook; browsers go to the same place either way), `title`, `text` and `content` | `target="_blank"` and an icon on external links |
-| `image.*` | `image.src`, `alt` and `title` | `<figure>` with a caption |
+| `image.*` | `image.src`, `alt` and `title` | A class on every picture (Bootstrap's `img-fluid`). A picture alone in a paragraph is still inside that `<p>`, so a hook's `<figure>` would be too: for figures, turn on `figures: true`, which writes the `<figure>` and its caption around the hook's `<img>` |
 | `footnote-ref.*` | `footnote.number`, `label`, `id` (the note's), `refId` (this reference's) and `index` (1 for a note's first reference) | Footnote links in another generator's markup |
 | `footnotes.*` | `footnotes`: a list of `number`, `label`, `id`, `content` (the note's HTML) and `refs` (the ids of its references) | The notes as a `<div>` each, or as sidenotes |
 | `code.*` | `code.code` (the code span's text, which the template escapes) | Rouge's `highlighter-rouge` classes on code spans, as GitHub Pages writes them |

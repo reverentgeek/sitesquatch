@@ -29,7 +29,7 @@ test("errors_name_their_file_and_line", () => {
 			// The innermost file.
 			["rendering page.edge with `edge`: page.edge:1: @include('bad.edge'): parse error in bad.edge: line 3: invalid @if arguments", "build", "template", "src/_includes/bad.edge", 3],
 			["rendering layout _includes/bad.edge for page.edge: _includes/bad.edge:2: nope", "build", "template", "src/_includes/bad.edge", 2],
-			["in page.edge: invalid YAML front matter: did not find expected ',' or ']' at line 2 column 1, while parsing a flow sequence at line 1 column 8", "build", "front-matter", "src/page.edge", 3],
+			["in page.edge: invalid YAML front matter: did not find expected ',' or ']' at line 3 column 1", "build", "front-matter", "src/page.edge", 3],
 			["in page.edge: computed.x: parse error in page.edge (computed): line 1: invalid expression", "build", "template", "src/page.edge", undefined],
 			["in page.edge: layout `nope.edge` not found: no sightings in /site/src/_includes", "build", "template", "src/page.edge", undefined],
 			["in page.edge: we've passed this tree before. Layout loop: a.edge -> b.edge -> a.edge", "build", "template", "src/page.edge", undefined],

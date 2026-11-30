@@ -39,16 +39,21 @@ test("minifyPlugin() minifies HTML pages only, and checks its options", async ()
 // html-minifier's minifyCSS, and feeds and manifests (lit.dev inlines 30-60 KB of CSS a page; v8 C4).
 test("minifyPlugin() compresses inline CSS, XML and JSON when asked", async () => {
 	const register = BUILTINS.get("ssqch/minify")!;
-	const config = { transforms: [], root: "/site" } as unknown as Config;
+	const config = { transforms: [], generatedFilters: [], root: "/site" } as unknown as Config;
 	await register(config, { css: true, xml: true, json: true });
 	const [[, transform]] = config.transforms;
 	const at = (outputPath: string) => ({ url: "/", inputPath: "./x", outputPath });
+	// The same for the files plugins write, which transforms don't see (a feed, a sitemap).
+	const [generated] = config.generatedFilters;
+	assert.equal(generated("<urlset>\n  <url><loc>/</loc></url>\n</urlset>\n", "/site/_site/sitemap.xml"), "<urlset><url><loc>/</loc></url></urlset>\n");
+	assert.equal(generated("<p>\n x\n</p>", "/site/_site/page.html"), "<p>\n x\n</p>");
 	assert.equal(await transform("<style>\n  .a { color: #ffffff; }\n</style><style type=\"text/x-template\"> a { } </style><p>x</p>", at("/site/_site/index.html")), "<style>.a{color:#fff}</style><style type=\"text/x-template\">a { }</style><p>x</p>");
 	assert.equal(await transform("<feed>\n  <title> a </title>\n  <content><![CDATA[ <p>x</p>\n y ]]></content>\n</feed>\n", at("/site/_site/feed.xml")), "<feed><title> a </title><content><![CDATA[ <p>x</p>\n y ]]></content></feed>\n");
 	assert.equal(await transform("{\n  \"name\": \"Trail\",\n  \"icons\": [ 1, 2 ]\n}\n", at("/site/_site/site.webmanifest")), "{\"name\":\"Trail\",\"icons\":[1,2]}\n");
 	// Off by default.
-	const plain = { transforms: [], root: "/site" } as unknown as Config;
+	const plain = { transforms: [], generatedFilters: [], root: "/site" } as unknown as Config;
 	await register(plain, {});
+	assert.equal(plain.generatedFilters.length, 0);
 	assert.equal(await plain.transforms[0][1]("<style> .a { b: c } </style>", at("/site/_site/index.html")), "<style>.a { b: c }</style>");
 	assert.equal(minifyCss(".a {\n  margin: 0 auto;\n}\n"), ".a{margin:0 auto}");
 	assert.throws(() => minifyCss(".a { $x: 1; }"), /minifyCss\(\): /);

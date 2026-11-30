@@ -946,6 +946,17 @@ export default { dirs: { input: "src", output: "dist" }, templateFormats: ["md"]
 	assert.ok(r.ok && r.log.includes(note), r.log);
 	r = ssqch(["build", "--root", lines, "-q"]);
 	assert.ok(r.ok && !r.log.includes("note:"), r.log);
+	// A line with a pattern says where each link lands, with `:splat` and `:name` filled in, as
+	// the host does: it said `/news/ -> /dispatches/:splat` (the Stump Café study).
+	const moved = project({
+		"ssqch.config.js": "import { redirectsPlugin } from \"ssqch/redirects\";\nimport { linksPlugin } from \"ssqch/links\";\nexport default { dirs: { input: \"src\", output: \"dist\" }, templateFormats: [\"md\"], plugins: [redirectsPlugin({ hostFile: true, redirects: { \"/news/*\": \"/dispatches/:splat\", \"/trails/:name/map/\": \"/maps/:name/\" } }), linksPlugin()] };",
+		"src/index.md": "[News](/news/), [Pine](/news/pine/) and [the Cedar map](/trails/cedar/map/)",
+		"src/dispatches/index.md": "Dispatches",
+		"src/dispatches/pine.md": "Pine",
+		"src/maps/cedar.md": "Cedar",
+	});
+	r = ssqch(["build", "--root", moved]);
+	assert.ok(r.ok && r.log.includes("  /news/ -> /dispatches/ (from /)\n  /news/pine/ -> /dispatches/pine/ (from /)\n  /trails/cedar/map/ -> /maps/cedar/ (from /)\n"), r.log);
 });
 
 // Not from a Rust test (the Squatch Snacks rerun, 2026-11-23): a 4xx line in `_redirects` (a
@@ -1379,6 +1390,39 @@ test("llms_copies_match_a_picture_by_its_source_not_its_alt", () => {
 	const encoded = read(dir, "dist/t/index.md");
 	const src = /!\[Pine\]\(https:\/\/trail\.example(\/img\/[^)]+)\)/.exec(encoded)?.[1];
 	assert.ok(src && !src.includes("tree") && fs.existsSync(path.join(dir, "dist", src)), encoded);
+});
+
+test("llms_copies_link_a_figures_picture", () => {
+	// `figures: true` moves the words into the <figcaption> and leaves the page's alt empty: the
+	// copy linked the picture's source, which the image plugin doesn't publish (the Stump Café study).
+	const dir = project({
+		"ssqch.config.js": "import { imagePlugin } from \"ssqch/image\";\nimport { llmsPlugin } from \"ssqch/llms\";\nexport default { dirs: { input: \"src\", output: \"dist\" }, markdown: { figures: true }, plugins: [imagePlugin({ widths: [32], formats: [\"auto\"] }), llmsPlugin({ url: \"https://trail.example\" })] };\n",
+		"src/_includes/base.jinja": "<html><body><main>{{ content }}</main></body></html>",
+		"src/img/tree.png": PNG,
+		"src/t.md": "---\nlayout: base.jinja\ntitle: T\n---\n# T\n\n![A pine on the Cedar Trail](/img/tree.png)\n",
+	}, "llms-figure");
+	const r = ssqch(["build", "--root", dir, "-q"]);
+	assert.ok(r.ok, r.log);
+	assert.ok(read(dir, "dist/t/index.html").includes("<figcaption>A pine on the Cedar Trail</figcaption>"));
+	const copy = read(dir, "dist/t/index.md");
+	const src = /!\[A pine on the Cedar Trail\]\(https:\/\/trail\.example(\/img\/[^)]+)\)/.exec(copy)?.[1];
+	assert.ok(src && !src.includes("tree") && fs.existsSync(path.join(dir, "dist", src)), copy);
+});
+
+test("minify_xml_reaches_the_feed_and_the_sitemap_plugins_write", () => {
+	// `xml: true` says "such as feeds and sitemaps", and it minified only a template's own XML:
+	// the plugins' files are written outside the transforms (the Stump Café study).
+	const dir = project({
+		"ssqch.config.js": "import { minifyPlugin } from \"ssqch/minify\";\nimport { feedPlugin } from \"ssqch/rss\";\nimport { sitemapPlugin } from \"ssqch/sitemap\";\nexport default { dirs: { input: \"src\", output: \"dist\" }, plugins: [minifyPlugin({ xml: true }), sitemapPlugin({ url: \"https://trail.example\" }), feedPlugin({ url: \"https://trail.example\", title: \"Trail notes\", collection: \"posts\" })] };\n",
+		"src/posts/cedar.md": "---\ntitle: Cedar Trail\ndate: 2026-11-01\ntags: posts\n---\nPine cones.\n",
+		"src/index.md": "# Home\n",
+	}, "minify-generated-xml");
+	const r = ssqch(["build", "--root", dir, "-q"]);
+	assert.ok(r.ok, r.log);
+	for (const file of ["dist/sitemap.xml", "dist/feed.xml"]) {
+		const xml = read(dir, file);
+		assert.ok(!/>\s+</.test(xml), `${file}:\n${xml}`);
+	}
 });
 
 test("llms_txt_for_a_part_of_the_site_and_an_optional_section", () => {

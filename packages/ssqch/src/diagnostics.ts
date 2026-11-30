@@ -235,18 +235,17 @@ function linesBeforeBody(file: string): number | undefined {
 	}
 }
 
-type Kind = "file" | "fileLine" | "bodyLine" | "frontMatterLine";
+type Kind = "file" | "fileLine" | "bodyLine";
 
 // `fileLine`: the line is a line of the file. `bodyLine`: it counts from the template's body.
-// `frontMatterLine`: it counts from the start of the front matter.
 const PATTERNS: Array<[RegExp, Kind]> = [
 	// A JavaScript stack frame: `at shout (ssqch.config.js:3:67)`.
 	[/\(([^()\s:]+):(\d+):\d+\)/g, "fileLine"],
 	// A data file: `invalid JSON in /site/src/_data/site.json: trailing comma at line 1 column 17`.
 	[/invalid (?:JSON|YAML|TOML) in (.+?): [^\n]*?\bline (\d+)/g, "fileLine"],
 	[/invalid (?:JSON|YAML|TOML) in (.+?): /g, "file"],
-	// Front matter: its lines start after the opening fence.
-	[/\bin (\S+): invalid (?:JSON|YAML|TOML) front matter: [^\n]*?\bline (\d+)/g, "frontMatterLine"],
+	// Front matter: its error counts the file's lines, as the excerpt does.
+	[/\bin (\S+): invalid (?:JSON|YAML|TOML) front matter: [^\n]*?\bline (\d+)/g, "fileLine"],
 	// A permalink or `computed` string: its line isn't a line of the file.
 	[/parse error in (\S+) \(/g, "file"],
 	// A template, innermost first: `parse error in bad.edge: line 3`, then `page.njk:2:`.
@@ -275,7 +274,7 @@ function locate(message: string, at: Locator): { file?: string; line?: number } 
 			else if (kind === "bodyLine") {
 				const before = linesBeforeBody(where.path);
 				line = before === undefined ? undefined : before + number;
-			} else if (kind === "frontMatterLine") line = number + 1;
+			}
 		}
 		return { file: where.shown, line };
 	}

@@ -50,6 +50,18 @@ test("front_matter_errors_name_the_page", () => {
 	write(dir, { "src/open.edge": "---\na: [unclosed\n---\n" });
 	r = ssqch(["build", "--root", dir, "-q"]);
 	assert.ok(!r.ok && r.log.includes("in open.edge: invalid YAML front matter: "), r.log);
+	// DELIBERATE (unreleased): the error's line is the file's, as the arrow's and the JSON's are. It
+	// said "line 3 column 62", counted inside the front matter, with the arrow on line 4 (the Stump
+	// Café study).
+	write(dir, { "src/open.edge": "---\ntitle: Pine\ndescription: Snacks for the trail: pine cones and more\n---\n" });
+	r = ssqch(["build", "--root", dir]);
+	assert.ok(!r.ok && r.log.includes("(bad indentation of a mapping entry at line 3 column 34)") && r.log.includes("--> src/open.edge:3"), r.log);
+	r = ssqch(["build", "--root", dir, "--format", "json"]);
+	const problem = JSON.parse(r.log).errors[0];
+	assert.ok(problem.line === 3 && problem.message.includes("at line 3 column 34"), r.log);
+	write(dir, { "src/open.edge": "+++\ntitle = \n+++\n" });
+	r = ssqch(["build", "--root", dir, "--format", "json"]);
+	assert.ok(JSON.parse(r.log).errors[0].message.includes("at line 2 column"), r.log);
 });
 
 // Not from a Rust test (the owner, 2026-11-24, after the Squatch Snacks rerun): a date written

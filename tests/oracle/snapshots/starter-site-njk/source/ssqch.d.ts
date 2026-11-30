@@ -103,6 +103,8 @@ declare module "ssqch" {
 		/** Links to `.md` files (`[Setup](setup/install.md#first)`) go to the page built from that file, with the `#` part: `true` writes its URL from the site's root (`/setup/install/#first`), `"relative"` from the page, as MkDocs does (`setup/install/#first`). A link to a file that isn't a page stays as written, for the link checker. Default `false`. */
 		sourceLinks?: boolean | "relative";
 		highlight?: boolean | { css?: string | false; languages?: Record<string, Highlighter>; classes?: "prism" | "pygments" | "chroma" | Partial<Record<TokenKind, string>> };
+		/** TeX math: `$x^2$` inline and `$$...$$` for display are kept as written (not read as Markdown), in `<span class="math math-inline">\(x^2\)</span>` and `<div class="math math-display">\[...\]</div>`, which KaTeX's auto-render and MathJax render in the browser. A `$` before a space or a closing `$` after one or before a digit isn't math (`$5 and $10`, `$20-$30`), and `\$` is a dollar sign. `{ render: "katex" }` renders each formula while the site builds, with the site's own `katex` package (`npm install -D katex`; the page still needs KaTeX's stylesheet), and `katex` passes KaTeX's options (`{ macros: { "\\RR": "\\mathbb{R}" } }`). A formula KaTeX refuses is an error with its page and line. Default `false`. */
+		math?: boolean | { render?: "katex" | false; katex?: Record<string, unknown> };
 	}
 
 	/** What a collection function gets. */
@@ -378,7 +380,7 @@ declare module "ssqch" {
 	}
 	/** The `slugify` template filter, for data files: `slugify("Taco Bake", { separator: "_" })` is `"taco_bake"`. Lowercase letters and digits, with `separator` (a dash by default) for each run of anything else. A string is the separator. */
 	export function slugify(text: string, options?: SlugifyOptions | string): string;
-	/** A `slugify` that counts, so every slug it makes is different: the first "Misc Pictures" is `misc-pictures`, the next `misc-pictures-1`, then `misc-pictures-2`. Make one per list, in a data file, and store the slug with each item, so a paginated page's permalink and the links to it agree. */
+	/** A `slugify` that counts, so every slug it makes is different: the first "Misc Pictures" is `misc-pictures`, the next `misc-pictures-1`, then `misc-pictures-2`. Make one per list, in a data file, where the list is made (inside the exported function, if it's a function, or it keeps counting from one rebuild to the next), and store the slug with each item, so a paginated page's permalink and the links to it agree. */
 	export function slugger(options?: SlugifyOptions): (text: string) => string;
 	/** The `withBase` template function, for a site's own code (a data file, a filter, `computed`): a URL from the site's root with the site's `base` in front, `withBase("/provisions/moss-mix/")` is `"/repo/provisions/moss-mix/"` under `base: "/repo/"`, and the URL as it is without one. Anything that isn't from the root (relative, `#top`, `https:`) is returned as it is. The base is the build's, so in the config's own top-level code, which runs before the build, it's `""`: call it from a function. */
 	export function withBase(url: string): string;
@@ -396,10 +398,10 @@ declare module "ssqch/image" {
 	type FormatName = ImageFormat | (string & {});
 
 	export interface ImagePluginOptions {
-		/** Output formats; the last is the `<img>` fallback. `"auto"` keeps the source's format. */
+		/** Output formats; the last is the `<img>` fallback. `"auto"` keeps the source's format. Default `["webp", "auto"]`. */
 		formats?: FormatName[];
-		/** Widths to generate (never wider than the original). */
-		widths?: number[];
+		/** Widths to generate (never wider than the original); `"auto"` is the original's. Default `[300, 600, 900, 1200, 1500]`. */
+		widths?: (number | "auto")[];
 		/** Attributes added to every `<img>`, like `{ loading: "lazy" }`. */
 		defaultAttributes?: Record<string, string>;
 		/** Folder in the output for generated images. Default `img`. */
@@ -652,9 +654,27 @@ declare module "ssqch/vue" {
 	export function vuePlugin(options?: VuePluginOptions): BuiltinPlugin;
 }
 
+declare module "ssqch/react" {
+	import type { BuiltinPlugin } from "ssqch";
+	/** When an island runs in the browser: `"load"` (at once), `"idle"` (when the browser is idle) or `"visible"` (when it scrolls into view), or `false` for HTML only. */
+	export type ReactHydrate = false | "load" | "idle" | "visible";
+	export interface ReactPluginOptions {
+		/** Components every page and layout can use without importing them, by name: `{ Counter: "src/components/Counter.jsx" }`, paths from the project's root (or a package's name). Its default export, or else the export of its name. A Markdown page's own come from its imports (`import Counter from "./Counter.jsx"`). */
+		components?: Record<string, string>;
+		/** Run components in the browser too, as islands: one of `"load"`, `"idle"` or `"visible"` for all of them, or an object by component's name (`{ Counter: "visible" }`) for some. Its server HTML is wrapped in `<ssqch-react>`, and a page that has one gets one script, `/assets/react/islands.js`, which loads only its components. Default `false`: HTML only. */
+		hydrate?: ReactHydrate | Record<string, ReactHydrate>;
+		/** Where the styles the components import go: a path like `"/assets/react.css"` (the default), for the layout to link, or `false`. */
+		css?: string | false;
+		/** esbuild's options to add (`alias`, `define`, `loader`, `external`, `plugins`), as `esbuild.build()` takes them. */
+		esbuild?: Record<string, unknown>;
+	}
+	/** Renders the React components a page uses (`<Counter start={3} />`, imported in the page as MDX does or named in `components`) with the site's own React, react-dom and esbuild, at build time; with `hydrate`, as islands in the browser too. */
+	export function reactPlugin(options?: ReactPluginOptions): BuiltinPlugin;
+}
+
 declare module "ssqch/llms" {
 	import type { BuiltinPlugin } from "ssqch";
-	/** A page as `section` and `sort` get it. */
+	/** A page as `section` and `sort` get it: `inputPath` and `outputPath` are absolute, and `data` is the page's data after the cascade, its front matter included. */
 	export interface LlmsPage { url: string; inputPath: string; outputPath: string; date: Date; data: Record<string, any> }
 	export interface LlmsPluginOptions {
 		/** The `# heading` of `llms.txt`. Default: `site.title` in the site's data, or the home page's title. */

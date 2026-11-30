@@ -274,6 +274,20 @@ export class Live {
 	 * written.
 	 */
 	async changed(output: string, listing?: Listed[], touched?: Iterable<string>): Promise<string[]> {
+		return this.look(output, listing, touched, true);
+	}
+
+	/**
+	 * Another tool wrote to the output (PostCSS, esbuild, or a site's `beforeBuild` hook): what
+	 * differs is told as `changed` tells it, but a failed build's error stays until a build works.
+	 * The hook's write lands while its build is failing, and browsers kept the overlay only for
+	 * the moment before it (the Stump Café study).
+	 */
+	async toolWrote(output: string): Promise<string[]> {
+		return this.look(output, undefined, undefined, false);
+	}
+
+	private async look(output: string, listing: Listed[] | undefined, touched: Iterable<string> | undefined, built: boolean): Promise<string[]> {
 		const now = listing ? fromListing(output, listing, touched) : walked(output);
 		const differs = () => {
 			const out: string[] = [];
@@ -291,9 +305,11 @@ export class Live {
 			else now.delete(file);
 		});
 		const changed = differs();
-		if (!changed.length && this.error === null) return changed;
+		// A build that worked clears the error even when it wrote the same files; a tool's write
+		// that changed nothing is nothing to tell.
+		if (!changed.length && (this.error === null || !built)) return changed;
 		this.id += 1;
-		this.error = null;
+		if (built) this.error = null;
 		for (const file of changed) this.changedAt.set(file, this.id);
 		this.seen = now;
 		this.tell();

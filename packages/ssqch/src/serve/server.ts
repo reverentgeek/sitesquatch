@@ -73,13 +73,15 @@ const CONFIG_NAMES = new Set([...CONFIG_FILES, "sitesquatch.toml"]);
 /**
  * An editor's or a tool's file of its own beside the one being edited, which says nothing about
  * the site: BSD and macOS `sed -i` (`.!64277!hello.md`, which an agent's edits make all the time),
+ * GNU `sed -i` (`sedDPaDRs`: `sed` and six random letters or digits, a capital or a digit among
+ * them, so `seduction` is a file; on Linux, the Stump Café study),
  * backups (`hello.md~`), Emacs' locks (`.#hello.md`), Vim's swap files (`.hello.md.swp`) and the
  * file it writes to see whether it can (`4913`), and JetBrains' safe writes (`hello.md___jb_tmp___`).
  * A rebuild for one changed no pages and named the wrong file (a11y #20, the new-blog run).
  */
 export function editorsOwn(file: string): boolean {
 	const name = path.basename(file);
-	return /^\.![0-9]+!/.test(name) || /^\.subl\w*\.tmp$/.test(name) || name.endsWith("~") || name.startsWith(".#") || /^\..+\.sw[a-p]$/.test(name) || name === "4913" || /___jb_(?:tmp|old|bak)___$/.test(name);
+	return /^\.![0-9]+!/.test(name) || /^sed(?=[a-z]*[A-Z0-9])[A-Za-z0-9]{6}$/.test(name) || /^\.subl\w*\.tmp$/.test(name) || name.endsWith("~") || name.startsWith(".#") || /^\..+\.sw[a-p]$/.test(name) || name === "4913" || /___jb_(?:tmp|old|bak)___$/.test(name);
 }
 
 function sourceState(file: string): string | undefined {
@@ -567,7 +569,8 @@ async function watch({ builder, live, args, quiet, startedTools, firstBuild, say
 				}
 			}
 			const config = sources.find(isConfig);
-			const source = config === undefined ? sources.find(inSources) : undefined;
+			// The file to name: one still there, before one gone already (another tool's temporary file).
+			const source = config === undefined ? sources.find((file) => inSources(file) && exists(file)) ?? sources.find(inSources) : undefined;
 			if (config !== undefined) {
 				if (!quiet) say(`${voice.FRESH_TRACKS} ${show(config)} (reading the configuration again)`);
 				const next = await Builder.start(args, { reload: true, fallback: builder.alive, said: builder.said });
@@ -599,7 +602,7 @@ async function watch({ builder, live, args, quiet, startedTools, firstBuild, say
 				// Another tool (PostCSS, esbuild) wrote a stylesheet or a script, or ssqch's own
 				// write is late to arrive: the contents say which, so a tool's write that landed
 				// during a build isn't missed.
-				const differs = await live.changed(site.output);
+				const differs = await live.toolWrote(site.output);
 				// A tool's write that came after a rebuild's update had gone: waited for from now on.
 				if (tools && differs.some(isAsset) && performance.now() - rebuiltAt < 2000) toolsWriteAfter = true;
 				let gone = differs.filter((file) => isAsset(file) && !exists(path.join(site.output, file)));
@@ -607,7 +610,7 @@ async function watch({ builder, live, args, quiet, startedTools, firstBuild, say
 				// writes the new one (which is then seen like any of its writes).
 				if (gone.length && await quietNow(rx)) {
 					gone = gone.filter((file) => !exists(path.join(site.output, file)));
-					if (!gone.length) await live.changed(site.output);
+					if (!gone.length) await live.toolWrote(site.output);
 				}
 				if (gone.length) {
 					// ssqch serve deletes no stylesheets or scripts, and the tools that write them

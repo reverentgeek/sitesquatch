@@ -9,6 +9,37 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## Unreleased
+
+### Fixed
+
+- `ssqch serve` showed a failed build's error in the browser for a moment, then reloaded the
+  last good build, when a `beforeBuild` hook wrote into the output (a stylesheet a CSS tool
+  builds, as the docs' PostCSS step does): the hook's write was taken for good news. The error
+  stays now until a build works.
+- A `beforeBuild` hook that writes into the output folder failed with `ENOENT` on a site's first
+  build, before the folder existed. The folder is there for the hooks now.
+- With `markdown: { figures: true }`, `llmsPlugin()`'s Markdown copies linked a picture by its
+  source path instead of the file `imagePlugin()` published, and `ssqch patrol` said
+  `copy-broken` on every such page.
+- `minifyPlugin({ xml: true, json: true })` didn't reach the files plugins write: the feed and
+  the sitemap kept their whitespace. It minifies them now, as its docs say.
+- `ssqch serve` named GNU `sed -i`'s temporary file (`sedDPaDRs`) as the change, and rebuilt for
+  it; on Linux, an agent's edits do that all the time. It's ignored now, and a rebuild names a
+  file that's still there.
+- `linksPlugin()`'s note about links through a redirect printed a pattern's target as written
+  (`/news/ -> /dispatches/:splat`); it says where each link lands now (`/news/ ->
+  /dispatches/`), with `:splat` and `:name` filled in.
+- A front-matter error said "line 3 column 62", counted from inside the front matter, while its
+  excerpt and `--format json` pointed at line 4. It counts the file's lines now, in YAML, TOML
+  and JSON front matter.
+- `ssqch docs "render hooks"` answered with the Hugo trailhead's table, which said table hooks
+  weren't in ssqch yet: it answers with the Markdown page's hooks now, and the trailhead lists
+  `table.*`. The Markdown page's image hook no longer suggests a `<figure>`, which landed inside
+  a `<p>`; it points at `figures: true`.
+- The `AGENTS.md` that `ssqch init` writes said every problem in `--format json` has a `file`
+  and a `line`; a problem has them when it's about one place.
+
 ## 0.16.4 - 2026-11-29
 
 ### Fixed

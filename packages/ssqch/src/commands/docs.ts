@@ -824,9 +824,12 @@ export function runDocs(grammar: Grammar, command: DocsCommand): number {
 	// A heading in a trailhead (`"moving with identical output first"`): the main docs don't have
 	// the trailheads (`--from` prints them), but scout's lines and the trailheads point at their
 	// sections. A heading's own words beat a page that only mentions them, unless the main docs
-	// have that heading or name too.
+	// have that heading or name too, or a paragraph labeled with it (`**Render hooks:**`, which the
+	// Hugo trailhead's heading beat: the Stump Café study).
 	const trail = page === undefined ? trailheadSection(query) : undefined;
-	const exact = trail !== undefined && !known.some((n) => n.name === query) && !all.some((s) => s.title.toLowerCase() === query.trim().toLowerCase() || plainTitle(s.title).toLowerCase() === query.trim().toLowerCase());
+	const asked = query.trim().toLowerCase();
+	const labeled = (s: Section) => s.body.toLowerCase().split("\n").some((line) => line.replace(/^[-*] /, "").startsWith(`**${asked}:**`));
+	const exact = trail !== undefined && !known.some((n) => n.name === query) && !all.some((s) => s.title.toLowerCase() === asked || plainTitle(s.title).toLowerCase() === asked || labeled(s));
 	const a = page?.title !== undefined ? { query, names: [], passages: [], also: [], section: all.findIndex((s) => s.level <= 2 && s.title === page.title) } : exact ? undefined : answer(grammar, all, known, query);
 	if (a && a.section !== -1) return out(json ? JSON.stringify(answerJson(all, a), null, 2) + "\n" : answerText(all, a));
 	if (trail) return out(json ? JSON.stringify({ query, found: true, trailhead: trail }, null, 2) + "\n" : `From "${trail.page}" (ssqch docs --from ${trail.generator}):\n\n${trail.text}`);
