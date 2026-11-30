@@ -19,7 +19,7 @@ import { buildNav, loadMkdocs, mkdocsFilters, relativeUrl, sitePath } from "./mk
 import type { MkDocs, NavPage } from "./mkdocs.ts";
 import { withPage } from "./rendering.ts";
 import type { Data } from "./data.ts";
-import { NOT_DATA, decodeText, getPath, isPlainObject, loadDataFile, merge, normalizeTags, parseFrontMatter, readText, sameValue, setOwn, sourceDateEpoch, STATIC_DATA_EXTENSIONS, toDate } from "./data.ts";
+import { NOT_DATA, decodeText, getPath, isPlainObject, loadDataFile, merge, normalizeTags, parseFrontMatter, readText, sameValue, setOwn, sourceDateEpoch, STATIC_DATA_EXTENSIONS, toDate, dateAdvice } from "./data.ts";
 import type { Diagnostic } from "./diagnostics.ts";
 import { BuildError, Diagnostics, aliasUsed, bail, context, error as errorOf, messageOf, progress, warn, warning, warnedCount } from "./diagnostics.ts";
 import { edgeEngine } from "./engines/edge.ts";
@@ -1109,7 +1109,7 @@ export class Site {
 		// had without one, which the build never writes: it fails.
 		if (given !== undefined && given !== null && parsed === undefined) {
 			const file = inputPath.replace(/^(\.\/)+/, "");
-			if (!this.badDates.some((d) => d.file === inputPath)) this.badDates.push(errorOf("front-matter", `${file}: \`date\` isn't a date: ${show(tpl.data.date)}. Write it as 2026-11-22, or with a time, 2026-11-22T09:30:00Z`, { file: inputPath, field: "date" }));
+			if (!this.badDates.some((d) => d.file === inputPath)) this.badDates.push(errorOf("front-matter", `${file}: \`date\` isn't a date: ${show(tpl.data.date)}${dateAdvice(given)}`, { file: inputPath, field: "date" }));
 		}
 		if (parsed !== undefined) date = parsed;
 		// Then the date in the file name, then the last commit that changed the file

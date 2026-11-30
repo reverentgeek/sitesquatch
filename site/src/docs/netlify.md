@@ -23,11 +23,11 @@ A site that `ssqch init` started builds with `npx ssqch build` (or `npm run buil
     paths = [".cache/ssqch"]
 ```
 
-- **The `ssqch` dev dependency** pins the version, so a new SiteSquatch release can't surprise a deploy. Pin it exactly (`pnpm add -D ssqch@0.16.5`) and bump it when you're ready.
+- **The `ssqch` dev dependency** pins the version, so a new SiteSquatch release can't surprise a deploy. Pin it exactly (`pnpm add -D ssqch@0.17.0`) and bump it when you're ready.
 - **`NODE_VERSION`** is the Node that runs the build: anything from 22.18 on. ssqch builds the same bytes on every supported Node, so pick the one your other build tools like.
 - **[`netlify-plugin-cache`](https://github.com/jakejarvis/netlify-plugin-cache)** carries `.cache/ssqch` (the encoded images and their hashes, highlighted code, and any `fetch` copies) over to the next build. Add it to your `devDependencies`.
 
-A site without a `package.json` can run a pinned release straight from npm in the build command, with `SSQCH_VERSION = "0.16.5"` under `[build.environment]` to pin it (and `NODE_VERSION` there as well):
+A site without a `package.json` can run a pinned release straight from npm in the build command, with `SSQCH_VERSION = "0.17.0"` under `[build.environment]` to pin it (and `NODE_VERSION` there as well):
 
 ```toml
 [build]
@@ -89,6 +89,8 @@ permalink: /_headers
 
 Only cache a folder forever when everything in it is named by its contents: a stylesheet at `/assets/site.css` that isn't fingerprinted would stay stale in browsers for a year. The `*.md` rule is for the Markdown copies `llmsPlugin()` writes ([The copies' own headers](serving-markdown.md#the-copies-own-headers)).
 
+**A Content-Security-Policy and Netlify's badge:** Netlify adds a comment at the top of each page's `<head>` and its badge script after `</html>`, even with the badge turned off in the site's settings. The badge needs inline script and style, so a strict policy (`script-src 'self'`) blocks it: the console shows the error, Lighthouse takes points off best practices, and a validator reads the deployed page's stray `<script>`. Check the CSP on the deploy, not only on `ssqch serve --built`, and allow the badge's script by its hash if the console error matters to you.
+
 `netlify.toml`'s `[[headers]]` work too, but `netlify.toml` is Netlify's and not the build's, so its paths are written as the site is served: under `--base /repo`, a `[[headers]]` block needs `for = "/repo/*"`, where a `_headers` template gets the base from `withBase`.
 
 ## Forms
@@ -112,8 +114,8 @@ A command for one context goes in `netlify.toml` under `[context.deploy-preview]
 
 ## Updating ssqch
 
-The version in the lockfile is the one Netlify builds with, so a new release never reaches the site until you choose it. To move up: `pnpm add -D ssqch@0.16.5` (or `npm install -D ssqch@0.16.5`), build and test locally, and open a pull request: its deploy preview is the site on the new version, and `ssqch diff` between the old build and the new one shows every page that changed. The [changelog](https://sitesquatch.dev/changelog/) says what each release changes, with what a site has to change under "Breaking". When it says a release renames encoded images, the first build after the move encodes every picture again, as if the cache were empty, so expect that one build to take as long as a site's first (the blog's took 5 minutes instead of 37 seconds); the cache keeps the new copies, and the next build is fast.
+The version in the lockfile is the one Netlify builds with, so a new release never reaches the site until you choose it. To move up: `pnpm add -D ssqch@0.17.0` (or `npm install -D ssqch@0.17.0`), build and test locally, and open a pull request: its deploy preview is the site on the new version, and `ssqch diff` between the old build and the new one shows every page that changed. The [changelog](https://sitesquatch.dev/changelog/) says what each release changes, with what a site has to change under "Breaking". When it says a release renames encoded images, the first build after the move encodes every picture again, as if the cache were empty, so expect that one build to take as long as a site's first (the blog's took 5 minutes instead of 37 seconds); the cache keeps the new copies, and the next build is fast.
 
 ## Markdown for agents
 
-Netlify answers a coding agent's `Accept: text/markdown` with the HTML page, the build's Markdown copies notwithstanding, until the site has an edge function for it: [Serving Markdown to agents](serving-markdown.md#netlify) has it, ready to paste (`netlify/edge-functions/markdown.js`). `ssqch patrol --url https://your-site.netlify.app/` checks a deploy (`live-no-markdown` names each page that answers with HTML), and `--url http://localhost:8888` checks `netlify dev`.
+Netlify answers a coding agent's `Accept: text/markdown` with the HTML page, the build's Markdown copies notwithstanding, until the site has an edge function for it: [Serving Markdown to agents](serving-markdown.md#netlify) has it, ready to paste (`netlify/edge-functions/markdown.js`). On an arm64 Linux machine, Netlify's CLI downloads an x86-64 Deno to bundle edge functions and fails with `ELF: not found`: install an arm64 Deno (`npm install -g deno`) and put it on the `PATH` before `netlify deploy`. `ssqch patrol --url https://your-site.netlify.app/` checks a deploy (`live-no-markdown` names each page that answers with HTML), and `--url http://localhost:8888` checks `netlify dev`.

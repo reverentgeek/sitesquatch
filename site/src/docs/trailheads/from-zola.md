@@ -36,7 +36,7 @@ A whole move with the loop, scout's report before, halfway and at the end, with 
 | Zola | SiteSquatch |
 | --- | --- |
 | `content/blog/_index.md` (a section) | A folder with directory data, `blog/blog.json` (layout, tags, permalink), and an `index` page that lists its posts |
-| `content/blog/post/index.md` with images (a page bundle) | The same, with `bundles: true` in the config |
+| `content/blog/post/index.md` with images (a page bundle) | The same, with `pageBundles: true` in the config (`bundles: true` before 0.17) |
 | `+++` TOML front matter | Works as is |
 | `title`, `date`, `description` | The same names |
 | `draft = true` | The same: built by `ssqch serve`, left out of `ssqch build` |

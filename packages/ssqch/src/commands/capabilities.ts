@@ -2,6 +2,7 @@
 // guessing from documentation for another version. Ported from `crates/ssqch/src/capabilities.rs`.
 import { CONFIG_FILES, DEFAULTS, configOptions } from "../config.ts";
 import { red } from "../diagnostics.ts";
+import { jinjaFilters } from "../engines/jinja.ts";
 import { BUILTIN_FILTERS, PLUGIN_FUNCTIONS } from "../filters.ts";
 import { VERSION } from "../version.ts";
 import { starterEngines } from "./init.ts";
@@ -61,7 +62,7 @@ export interface Capabilities {
 	dataFiles: string[];
 	modules: Array<{ name: string; exports: string[] }>;
 	/** Every template function: the built-in ones, and each plugin's (when the config adds it). */
-	templateFunctions: { builtIn: string[]; plugins: Record<string, string[]> };
+	templateFunctions: { builtIn: string[]; plugins: Record<string, string[]>; jinja: string[] };
 	nodeModules: { available: string[]; stubs: string[] };
 	globals: string[];
 	imageFormats: string[];
@@ -99,7 +100,7 @@ export async function capabilities(commands: string[]): Promise<Capabilities> {
 		frontMatter: ["yaml", "json", "toml"],
 		dataFiles: ["json", "yaml", "yml", "toml", "js", "mjs", "cjs"],
 		modules: modules(),
-		templateFunctions: { builtIn: BUILTIN_FILTERS.map(([name]) => name), plugins: Object.fromEntries(PLUGIN_FUNCTIONS.map(([plugin, names]) => [plugin, [...names]])) },
+		templateFunctions: { builtIn: BUILTIN_FILTERS.map(([name]) => name), plugins: Object.fromEntries(PLUGIN_FUNCTIONS.map(([plugin, names]) => [plugin, [...names]])), jinja: Object.keys(jinjaFilters((t) => t)).sort() },
 		nodeModules: { available: NODE_MODULES.map((m) => `node:${m}`), stubs: [] },
 		globals,
 		imageFormats: avif ? ["avif", "webp", "jpeg", "png", "gif", "svg"] : ["webp", "jpeg", "png", "gif", "svg"],
@@ -122,6 +123,9 @@ function text(caps: Capabilities): string {
 	row("Config options", caps.configOptions.join(", "));
 	row("Modules", caps.modules.map((m) => m.name).join(", "));
 	row("Template functions", `${caps.templateFunctions.builtIn.join(", ")}; from plugins: ${Object.entries(caps.templateFunctions.plugins).map(([plugin, names]) => `${names.join(", ")} (${plugin})`).join("; ")}`);
+	// The Stump Cafe study's tour found `dateformat` only in the docs: the filters .jinja and .njk
+	// templates have are named here too.
+	row("Jinja filters", `${caps.templateFunctions.jinja.join(", ")} (in .jinja and .njk templates; \`ssqch docs "Jinja and Nunjucks"\`)`);
 	row("Node modules", caps.nodeModules.available.join(", "));
 	row("Globals", caps.globals.join(", "));
 	row("Image formats", caps.imageFormats.join(", "));

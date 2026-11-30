@@ -9,6 +9,50 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## 0.17.0 - 2026-11-30
+
+### Breaking
+
+- The `bundles` option is `pageBundles` now (`page_bundles` in `sitesquatch.toml`): an agent new to
+  ssqch read `bundles` as CSS and JavaScript bundles and never tried it for a page's photos. A
+  config that sets `bundles: true` stops with `"bundles" is gone: it's pageBundles now`; rename
+  the key. `ssqch scout` drafts `pageBundles: true` for a Zola site.
+
+### Changed
+
+- A build with no config file checks its links, as `linksPlugin()` does. A downloaded template's
+  `about.html` is built as `/about/`, so its relative links (`css/styles.css`, `about.html`) all
+  break, and the first build said nothing about it. Broken links are warnings there, never a failed
+  build, with a line saying why it checked and how to keep checking once the site has a config.
+  A build whose links all work prints nothing more, and a folder with another generator's config
+  isn't checked. The warning points at the new page on starting from a template.
+- `assetsPlugin()` fingerprints what a listed stylesheet names: each `url()` (a font, a background
+  picture) points at a copy named by its contents, made beside the file, which stays for anything
+  else that names it. The stylesheet is rewritten before its own hash is taken, so a new font gives
+  it a new name too, and a page's `<link rel="preload">` of the font goes to the copy. The
+  summary counts them: `Assets  1 fingerprinted (site.1a2b3c4d.css), and 2 files the stylesheets
+  name`.
+- A `date` that's nearly one says why, with the page's own date as the example: `"2026-11-31":
+  November has 30 days. Write it as 2026-11-30`, a month above 12 (the day first), and a date
+  written month or day first (`11/22/2026`). Anything else reads as it did.
+- `ssqch capabilities` lists the filters Jinja and Nunjucks templates have (`dateformat` and the
+  rest), and `--format json` has them as `templateFunctions.jinja`.
+
+### Added
+
+- `markdown: { tableAlign: { left, center, right } }` writes a table column's alignment as those
+  class names instead of `style="text-align:..."`, which a Content-Security-Policy without
+  `'unsafe-inline'` blocks. A `table.*` hook gets each column's alignment as `table.aligns`.
+- `feedId` in a post's front matter keeps its feed entry's id when the post moves, so feed readers
+  don't show it again as new. RSS's `<guid>` gets `isPermaLink="false"` when it isn't the address.
+- `ssqch docs <topic> --all` prints a topic with every section under it, and `ssqch docs --all`
+  the whole documentation as one text.
+- A docs page on starting from a downloaded HTML template: its files, root links, the shared
+  markup in a layout, fonts served by the site, and what to check (`ssqch docs html-templates`).
+- The docs say to run the Nu Html Checker locally (the public one turns a site away after about
+  60 pages), what Netlify's badge does under a strict Content-Security-Policy, and what to do when
+  Netlify's CLI fetches an x86-64 Deno on arm64 Linux.
+
 ## 0.16.5 - 2026-11-30
 
 ### Fixed

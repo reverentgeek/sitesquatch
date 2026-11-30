@@ -2882,7 +2882,7 @@ export function zola(dir: string): Plan {
 	out += `  dirs: { input: "content", output: ${JSON.stringify(text("output_dir") ?? "public")}, includes: "../templates" },\n`;
 	out += "  // Tera templates are close to Jinja: Markdown and the .html templates run through it.\n  templateFormats: [\"md\"],\n  markdownEngine: \"jinja\",\n  htmlEngine: \"jinja\",\n";
 	if (sections.length) out += "  // Section files: their settings go in directory data (see the list `ssqch scout` printed).\n  ignore: [\"**/_index.md\"],\n";
-	if (bundles) out += "  // Pages that are a folder (`post/index.md`) keep the files next to them.\n  bundles: true,\n";
+	if (bundles) out += "  // Pages that are a folder (`post/index.md`) keep the files next to them.\n  pageBundles: true,\n";
 	out += `  markdown: { ${markdown.join(", ")} },\n`;
 	if (isDir(path.join(dir, "static"))) out += "  passthrough: [{ static: \".\" }],\n";
 	out += `  // \`config.title\` and \`config.extra.*\` in templates read this.\n  data: {\n    config: ${JSON.stringify(site, null, 2).replaceAll("\n", "\n    ")},\n  },\n`;

@@ -65,7 +65,7 @@ markdown: {
 | `<!-- more -->` | The same: `page.excerpt` is the HTML before it |
 | `source/_drafts/`, `published: false` | `draft: true` (built in development only) |
 | `source/_data/*.yml` (`site.data.menu`) | `_data/menu.yml` is `{{ menu }}` |
-| Post asset folders (`post_asset_folder: true`, `_posts/x.md` with `_posts/x/` beside it) | `passthrough` each post's folder to its URL (`{ "source/_posts/x": "2026/05/08/x" }`, or a glob per year); `bundles: true` covers only a post written as `x/index.md`, which gets the folder's other files next to it |
+| Post asset folders (`post_asset_folder: true`, `_posts/x.md` with `_posts/x/` beside it) | `passthrough` each post's folder to its URL (`{ "source/_posts/x": "2026/05/08/x" }`, or a glob per year); `pageBundles: true` (`bundles` before 0.17) covers only a post written as `x/index.md`, which gets the folder's other files next to it |
 | `lang` and `i18n_dir` | Not yet: folders per language work with directory data, but there's no translation lookup |
 
 ## Themes and helpers
@@ -141,7 +141,7 @@ Count the tags that really run from the built HTML, not the source: a docs site'
 | `{% note info %}...{% endnote %}` | `filters: { note: (content, kind) => ... }` with `{% note "info" %}...{% endnote %}`, or a `::: note` container in Markdown |
 | `{% codeblock lang:js %}...{% endcodeblock %}` | A fenced code block |
 | `{% blockquote Author %}...{% endblockquote %}`, `{% pullquote %}` | A filter with a closing tag, or a container |
-| `{% post_link slug %}`, `{% asset_path %}`, `{% asset_img %}` | A link to the post's URL; with `bundles: true`, assets are relative paths |
+| `{% post_link slug %}`, `{% asset_path %}`, `{% asset_img %}` | A link to the post's URL; with `pageBundles: true` (`bundles` before 0.17), assets are relative paths |
 | `{% raw %}...{% endraw %}` | The same |
 
 Posts that show `{{ }}` or `{% %}` in code samples need `{% raw %}` around them once Markdown runs through Nunjucks, or `render: md` in their front matter to skip it.

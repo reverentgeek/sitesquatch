@@ -95,6 +95,11 @@ pub fn setup(json: &str, root: &Path, function: &dyn Fn(u32) -> Value) -> Result
         let names = c.get("names").and_then(J::as_object).map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect()).unwrap_or_default();
         o.highlight_classes = Some(crate::markdown::HighlightClasses { names, prism: c.get("prism").and_then(J::as_bool).unwrap_or(false) });
     }
+    // `{ "left": "text-start", "center": "text-center", "right": "text-end" }`, checked by Node.
+    if let Some(t) = j.get("tableAlign").filter(|t| t.is_object()) {
+        let name = |k: &str| t.get(k).and_then(J::as_str).unwrap_or_default().to_string();
+        o.table_align = Some([name("left"), name("center"), name("right")]);
+    }
     if let Some(n) = j.get("headingIdsFunction").and_then(J::as_u64) {
         o.slugger_fn = Some(function(n as u32));
     }

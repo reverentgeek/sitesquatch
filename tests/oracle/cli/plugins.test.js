@@ -193,6 +193,34 @@ test("assets_are_fingerprinted_in_production_builds", () => {
 	assert.equal(read(root, "dist/index.html"), html);
 });
 
+// Added in 0.17: a stylesheet's `url()`s (its fonts and background pictures) point at fingerprinted
+// copies, made beside the files, which stay for anything else that names them, and a page's
+// preload of a font goes to the copy too. The Stump Cafe study's agent hashed its fonts by hand
+// (cafe F6).
+test("assets_fingerprint_what_a_stylesheet_names", () => {
+	const root = project({
+		"ssqch.config.js": "import { assetsPlugin } from \"ssqch/assets\";\nexport default { dirs: { input: \"src\", output: \"dist\" }, passthrough: [{ \"src/fonts\": \"assets/fonts\" }], plugins: [assetsPlugin({ files: [\"/assets/index.css\"] })] };\n",
+		"src/index.html": "<link rel=\"preload\" href=\"/assets/fonts/lora.woff2\" as=\"font\"><link rel=\"stylesheet\" href=\"/assets/index.css\">",
+		"src/fonts/lora.woff2": "pine cone font",
+		"dist/img/bg.jpg": "a blurry photo",
+		"dist/assets/index.css": "@font-face{src:url(fonts/lora.woff2?v=2) format(\"woff2\")}\nbody{background:url(\"../img/bg.jpg\")}\na{background:url(data:image/png;base64,AA==)}\nb{background:url(https://cdn.example/x.png)}\nc{background:url(gone.png)}\n",
+	});
+	const { ok, log } = build(root);
+	assert.ok(ok, log);
+	const fonts = fs.readdirSync(path.join(root, "dist/assets/fonts")).sort();
+	assert.equal(fonts.length, 2, fonts.join(", "));
+	const [font] = fonts.filter((n) => n !== "lora.woff2");
+	assert.ok(/^lora\.[0-9a-f]{8}\.woff2$/.test(font) && fonts.includes("lora.woff2"), fonts.join(", "));
+	const bg = fs.readdirSync(path.join(root, "dist/img")).find((n) => n !== "bg.jpg");
+	assert.ok(/^bg\.[0-9a-f]{8}\.jpg$/.test(bg), bg);
+	const name = fs.readdirSync(path.join(root, "dist/assets")).find((n) => n.endsWith(".css"));
+	const css = read(root, `dist/assets/${name}`);
+	assert.ok(css.includes(`url(fonts/${font}?v=2)`) && css.includes(`url("../img/${bg}")`), css);
+	assert.ok(css.includes("url(data:image/png;base64,AA==)") && css.includes("url(https://cdn.example/x.png)") && css.includes("url(gone.png)"), css);
+	assert.ok(read(root, "dist/index.html").includes(`href="/assets/fonts/${font}"`), read(root, "dist/index.html"));
+	assert.ok(log.includes(`  Assets  1 fingerprinted (${name}), and 2 files the stylesheets name\n`), log);
+});
+
 test("development_builds_use_the_plain_paths", () => {
 	const root = project({
 		"ssqch.config.js": ASSETS_CONFIG,
@@ -929,6 +957,38 @@ test("a_link_broken_on_many_pages_is_one_line", () => {
 	assert.equal(JSON.parse(r.log).errors.filter((d) => d.code === "links").length, 6, r.log);
 });
 
+// DELIBERATE (0.17): a build with no config checks its links, as warnings. A downloaded template's
+// `about.html` is built as `/about/`, so its relative links break, and the Stump Cafe study's first
+// build said nothing (cafe E1). A build whose links all work prints nothing more, a site with a
+// config checks only with linksPlugin(), and another generator's site gets that message alone.
+test("a_build_with_no_config_checks_its_links", () => {
+	const dir = tempDir("links-no-config");
+	write(dir, {
+		"index.html": "<link rel=\"stylesheet\" href=\"css/styles.css\"><a href=\"about.html\">About</a>\n",
+		"about.html": "<p>Pine cones</p>\n",
+	});
+	let r = ssqch(["build", "--root", dir, "--env", "production"]);
+	assert.ok(r.ok, r.log);
+	assert.ok(r.log.includes("2 broken links:\n  / -> about.html (not found)\n  / -> css/styles.css (not found)"), r.log);
+	assert.ok(r.log.includes("(Checked because the site has no config. Once it has one, add linksPlugin() from \"ssqch/links\" to its plugins to keep checking: ssqch docs linksPlugin. A downloaded template's relative links: ssqch docs html-templates)"), r.log);
+	assert.ok(r.log.includes("Links   2 checked, 2 broken"), r.log);
+	r = ssqch(["build", "--root", dir, "--format", "json"]);
+	assert.equal(JSON.parse(r.log).warnings.filter((d) => d.code === "links").length, 2, r.log);
+
+	write(dir, { "index.html": "<a href=\"/about/\">About</a>\n" });
+	r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok && !r.log.includes("Links") && !r.log.includes("broken"), r.log);
+
+	write(dir, { "index.html": "<a href=\"about.html\">About</a>\n", "ssqch.config.js": "export default {};\n" });
+	r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok && !r.log.includes("broken"), r.log);
+
+	fs.rmSync(path.join(dir, "ssqch.config.js"));
+	write(dir, { "hugo.toml": "baseURL = \"https://example.com/\"\n" });
+	r = ssqch(["build", "--root", dir]);
+	assert.ok(r.log.includes("Hugo") && !r.log.includes("broken"), r.log);
+});
+
 // Added in 0.14.1: a link that works through a redirect is a note, not a warning: after a move,
 // it's the link to update (Squatch Snacks, E9). A redirect page's or a `_redirects` line's, and
 // never a page's link to its own old address, which shows the move off.
@@ -1363,6 +1423,33 @@ test("feed_plugin_writes_the_feed", () => {
 	feed = read(dir, "dist/feed.xml");
 	assert.deepEqual([...feed.matchAll(/<entry>\n    <title>([^<]*)<\/title>/g)].map((m) => m[1]), ["Cedar", "Pine cone 2 &amp; co", "Pine cone 1 &amp; co"]);
 	assert.ok(feed.includes("<content type=\"html\">&lt;p&gt;Cedar trail!&lt;/p&gt;") && !feed.includes("false"), feed);
+});
+
+// Added in 0.17: `feedId` in a post's front matter keeps its entry's id when the page moves, so a
+// feed reader doesn't show it again as new. The Stump Cafe study's agent replaced feedPlugin with
+// 30 lines of template for it (cafe Def2).
+test("feed_plugin_keeps_an_entrys_feed_id", () => {
+	const post = (n, extra = "") => `---\ntitle: Pine cone ${n}\ndate: 2026-01-0${n}\ntags: posts\n${extra}---\nCone ${n}.\n`;
+	const config = (format) => `import { feedPlugin } from "ssqch/rss";\nexport default { dirs: { input: "src", output: "dist" }, plugins: [feedPlugin({ url: "https://trail.example", title: "Field Notes", format: "${format}" })] };\n`;
+	const dir = project({
+		"ssqch.config.js": config("atom"),
+		"src/dispatches/a.md": post(1, "feedId: https://trail.example/news/a/\n"),
+		"src/dispatches/b.md": post(2),
+	}, "feed-id");
+	let r = ssqch(["build", "--root", dir, "-q"]);
+	assert.ok(r.ok, r.log);
+	let feed = read(dir, "dist/feed.xml");
+	assert.ok(feed.includes("<link href=\"https://trail.example/dispatches/a/\"/>\n    <id>https://trail.example/news/a/</id>"), feed);
+	assert.ok(feed.includes("<link href=\"https://trail.example/dispatches/b/\"/>\n    <id>https://trail.example/dispatches/b/</id>"), feed);
+	// RSS: an id that isn't the entry's address isn't its permalink.
+	write(dir, { "ssqch.config.js": config("rss") });
+	r = ssqch(["build", "--root", dir, "-q"]);
+	feed = read(dir, "dist/feed.xml");
+	assert.ok(feed.includes("<guid isPermaLink=\"false\">https://trail.example/news/a/</guid>") && feed.includes("<guid>https://trail.example/dispatches/b/</guid>"), feed);
+	// Anything but text is an error that names the page.
+	write(dir, { "src/dispatches/a.md": post(1, "feedId: 7\n") });
+	r = ssqch(["build", "--root", dir, "-q"]);
+	assert.ok(!r.ok && r.log.includes("dispatches/a.md: feedId must be text: the id the entry had, usually its address before the page moved, not 7"), r.log);
 });
 
 // Added in 0.13, from the ReverentGeek blog's move to llmsPlugin() and llms.txt's v2 (August

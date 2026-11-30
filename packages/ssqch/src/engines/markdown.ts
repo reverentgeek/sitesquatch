@@ -527,6 +527,7 @@ class WasmMarkdown implements Markdown {
 			smartPunctuation: o.smartPunctuation,
 			indentedCode: o.indentedCode,
 			highlight: o.highlight,
+			tableAlign: o.tableAlign,
 			highlightCss: o.highlightCss,
 			highlightClasses: o.highlightClasses,
 			math: o.math !== null,

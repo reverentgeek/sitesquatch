@@ -115,7 +115,7 @@ export interface Config {
 	deepMerge: boolean;
 	leaveNoTrace: boolean;
 	ignore: string[];
-	bundles: boolean;
+	pageBundles: boolean;
 	strict: boolean;
 	/** `jekyllTemplates`: templates see Jekyll's `page` (front matter too) and `site` (`posts`, collections, `data`, `categories`). */
 	jekyllTemplates: boolean;
@@ -245,7 +245,7 @@ function emptyConfig(options: ConfigOptions): Config {
 		deepMerge: true,
 		leaveNoTrace: false,
 		ignore: [],
-		bundles: false,
+		pageBundles: false,
 		strict: false,
 		jekyllTemplates: false,
 		mkdocsTemplates: null,
@@ -325,6 +325,9 @@ export async function loadConfig(options: ConfigOptions): Promise<Config> {
 		if (!hasToml) {
 			const message = equivalents.otherGenerator(config.root);
 			if (message) warn(warning("other-generator", message));
+			// A folder of HTML with no config checks its links (`checkLinksWithoutConfig` says why).
+			// Not another generator's site: its links are the move's, and that message comes first.
+			else (await import("./modules/links.ts")).checkLinksWithoutConfig(config);
 		} else {
 			config.file = toml;
 			applyToml(config, toml);
@@ -412,7 +415,7 @@ export class EngineCache {
 
 // ---- ssqch.config.js -------------------------------------------------------------------------
 
-const SETTINGS = ["dirs", "templateFormats", "markdownEngine", "htmlEngine", "markdown", "deepMerge", "leaveNoTrace", "ignore", "bundles", "strict", "jinja", "lastModified", "dateFallback", "timeZone", "urls", "layoutAliases", "base", "schemas", "theme", "serve", "budgets"];
+const SETTINGS = ["dirs", "templateFormats", "markdownEngine", "htmlEngine", "markdown", "deepMerge", "leaveNoTrace", "ignore", "pageBundles", "strict", "jinja", "lastModified", "dateFallback", "timeZone", "urls", "layoutAliases", "base", "schemas", "theme", "serve", "budgets"];
 const PARTS = ["data", "filters", "collections", "transforms", "engines", "passthrough", "watch", "beforeBuild", "afterBuild", "plugins"];
 /**
  * Engine names a config can't replace. `md` can be: a site that keeps its markdown-it replaces
@@ -461,6 +464,7 @@ const RETIRED: Record<string, string> = {
 	jekyllTemplates: "it's fromJekyll() from \"ssqch/from-jekyll\" now, which also turns on kramdown's Markdown (`fromJekyll({ kramdown: false })` leaves that out): add it to plugins (`ssqch docs fromJekyll`)",
 	mkdocsTemplates: "it's fromMkdocs({ templates: true }) from \"ssqch/from-mkdocs\" now (`config: \"docs/mkdocs.yml\"` names another mkdocs.yml), which also turns on MkDocs' Markdown: add it to plugins (`ssqch docs fromMkdocs`)",
 	trimAfterFrontMatter: "the blank lines after a template's front matter are whitespace between tags in HTML, which browsers and `ssqch diff` read as the same. Where one matters (a feed that has to start with `<?xml`, a text file), take it out of that template: `ssqch scout --patch` does it for a Jekyll site",
+	bundles: "it's pageBundles now (renamed in 0.17, so it doesn't read as CSS and JavaScript bundles): pageBundles: true (`ssqch docs pageBundles`)",
 };
 
 /** A check that failed: the message is the whole error (`ssqch.config.js: ...`). */
@@ -831,7 +835,7 @@ function applySettings(config: Config, settings: Data): void {
 	const trace = settings.leaveNoTrace;
 	if (trace !== undefined && typeof trace !== "boolean") bail(`leaveNoTrace must be true or false, not ${typeof trace}`);
 	if (trace !== undefined) config.leaveNoTrace = trace;
-	for (const key of ["bundles", "strict"] as const) {
+	for (const key of ["pageBundles", "strict"] as const) {
 		const value = settings[key];
 		if (value === undefined) continue;
 		if (typeof value !== "boolean") bail(`${key} must be true or false, not ${typeof value}`);
@@ -934,7 +938,7 @@ function addTheme(config: Config, theme: unknown): void {
 
 // ---- sitesquatch.toml ------------------------------------------------------------------------
 
-const TOML_KEYS = ["input", "output", "includes", "layouts", "data", "template_formats", "markdown_engine", "html_engine", "data_deep_merge", "clean", "leave_no_trace", "ignore", "bundles", "strict", "base", "last_modified", "before_build", "after_build", "budgets", "serve", "theme", "schemas", "markdown", "passthrough"];
+const TOML_KEYS = ["input", "output", "includes", "layouts", "data", "template_formats", "markdown_engine", "html_engine", "data_deep_merge", "clean", "leave_no_trace", "ignore", "page_bundles", "strict", "base", "last_modified", "before_build", "after_build", "budgets", "serve", "theme", "schemas", "markdown", "passthrough"];
 
 /** A TOML table with its keys (and its tables' keys) in the order of their names, as 0.7's TOML library kept them. */
 function byName(table: Data): Data {
@@ -1010,6 +1014,7 @@ function applyToml(config: Config, file: string): void {
 	try {
 		const unknown = Object.keys(site).find((k) => !TOML_KEYS.includes(k));
 		at = unknown === undefined ? [] : [unknown];
+		if (unknown === "bundles") bail("`bundles` is `page_bundles` now: page_bundles = true (renamed in 0.17, so it doesn't read as CSS and JavaScript bundles)");
 		if (unknown !== undefined) bail(`unknown field \`${unknown}\`, expected one of ${TOML_KEYS.map((k) => `\`${k}\``).join(", ")}`);
 		const text = (key: string): string | undefined => (at = [key], site[key] === undefined ? undefined : typeof site[key] === "string" ? site[key] : bail(`${key} must be a string`));
 		const flag = (key: string): boolean | undefined => (at = [key], site[key] === undefined ? undefined : typeof site[key] === "boolean" ? site[key] : bail(`${key} must be true or false`));
@@ -1029,7 +1034,7 @@ function applyToml(config: Config, file: string): void {
 		if (site.leave_no_trace !== undefined && site.clean !== undefined) bail("duplicate field `leave_no_trace`");
 		config.leaveNoTrace = flag("leave_no_trace") ?? flag("clean") ?? config.leaveNoTrace;
 		config.ignore = texts("ignore") ?? config.ignore;
-		config.bundles = flag("bundles") ?? config.bundles;
+		config.pageBundles = flag("page_bundles") ?? config.pageBundles;
 		config.strict = flag("strict") ?? config.strict;
 		const base = text("base");
 		if (base !== undefined) config.base = normalizeBase(base);

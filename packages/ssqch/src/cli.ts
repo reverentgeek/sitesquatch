@@ -173,10 +173,11 @@ const COMMANDS: Array<Command & { stage?: number; own?: boolean }> = [
 		about: "Read the documentation for this version: a command, config option, function or topic",
 		options: [
 			{ long: "from", value: "GENERATOR", help: "Another generator's words and ssqch's names for them: eleventy, hugo, jekyll, zola, ..." },
+			{ long: "all", help: "With a topic, print every section under it too; with no name, the whole documentation" },
 			FORMAT,
 		],
 		positionals: [{ name: "NAME OR WORDS", help: "A name (base, imagePlugin, toc, serve), another generator's word (pathPrefix), or words from a heading (\"content schemas\")", required: false, many: true }],
-		afterHelp: "Without a name, it lists everything, one line each.\n\n  ssqch docs\n  ssqch docs base\n  ssqch docs \"content schemas\"\n  ssqch docs pathPrefix          (another generator's word: says ssqch's)\n  ssqch docs --from eleventy\n  ssqch docs -- --starter        (a flag: after --)\n  ssqch docs agents > AGENTS.md  (instructions for coding agents)\n\nThe text is this version's README, built into the binary.",
+		afterHelp: "Without a name, it lists everything, one line each.\n\n  ssqch docs\n  ssqch docs base\n  ssqch docs \"content schemas\"\n  ssqch docs \"content schemas\" --all  (and every section under it)\n  ssqch docs pathPrefix          (another generator's word: says ssqch's)\n  ssqch docs --from eleventy\n  ssqch docs -- --starter        (a flag: after --)\n  ssqch docs agents > AGENTS.md  (instructions for coding agents)\n\nThe text is this version's README, built into the binary.",
 		own: true,
 	},
 	{ name: "sighting", about: "Photographic evidence", options: [], positionals: [], hidden: true, own: true },
@@ -354,7 +355,7 @@ export async function main(argv: string[]): Promise<number> {
 	switch (command) {
 		case "init": return (await import("./commands/init.ts")).runInit({ dir: cli.positionals[0] ?? ".", starter: value("starter") ?? "site", engine: value("engine") ?? DEFAULT_ENGINE, quiet: flag("quiet") });
 		case "capabilities": return (await import("./commands/capabilities.ts")).runCapabilities(format, CAPABILITY_ORDER);
-		case "docs": return (await import("./commands/docs.ts")).runDocs(GRAMMAR, { query: cli.positionals, from: value("from"), format });
+		case "docs": return (await import("./commands/docs.ts")).runDocs(GRAMMAR, { query: cli.positionals, from: value("from"), format, all: flag("all") });
 		case "sighting": return (await import("./commands/sighting.ts")).runSighting(path.resolve(value("root") ?? "."));
 		case "completions": {
 			// 0.7's scripts, which clap made from the same grammar (bundled/completions/; a test

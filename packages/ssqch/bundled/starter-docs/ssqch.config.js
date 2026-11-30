@@ -63,7 +63,8 @@ export default defineConfig(({ env }) => ({
   filters: {
     // A date as people write it: January 1, 2026. In the site's timeZone, where a date written
     // without a time is that day, and spelled out here rather than with toLocaleDateString,
-    // whose answers can change between Node releases.
+    // whose answers can change between Node releases. Jinja's dateformat("%B %-d, %Y") writes
+    // the same, in UTC and in Jinja only; this works in every template language.
     readableDate: (/** @type {Date | string | number} */ value) => {
       const date = value instanceof Date ? value : new Date(value);
       return `${MONTHS[date.getMonth()]} ${date.getDate()}, ${date.getFullYear()}`;

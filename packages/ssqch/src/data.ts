@@ -699,6 +699,48 @@ export function isWrittenDay(d: Date): boolean {
  * `YYYY-MM-DD`, or `YYYY-MM-DD HH:MM:SS` (with a space or a `T`), read as UTC when they name no
  * zone. Nothing here depends on the machine's time zone. `undefined` for anything else.
  */
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * What to say after a `date` that isn't one: why, when it can tell (`: November has 30 days`),
+ * and how to write it (`. Write it as ...`), with the page's own date as the example where there
+ * is one. The Stump Cafe study's agent got "isn't a date: 2026-11-31" and an example from another
+ * month, and had to work out that November has 30 days (cafe E2).
+ */
+export function dateAdvice(value: unknown): string {
+	const write = (day: string) => `. Write it as ${day}, or with a time, ${day}T09:30:00Z`;
+	const text = typeof value === "string" ? value.trim() : "";
+	const ymd = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?=$|[Tt ])/.exec(text);
+	if (ymd) {
+		const [year, month, day] = [Number(ymd[1]), Number(ymd[2]), Number(ymd[3])];
+		if (month < 1 || month > 12) {
+			// Year, day, month (`2026-22-11`): the same date, the other way round.
+			if (day >= 1 && day <= 12 && month <= daysIn(year, day)) return `: there's no month ${month}: the month comes before the day${write(`${year}-${pad2(day)}-${pad2(month)}`)}`;
+			return `: there's no month ${month}${write(`${year}-12-01`)}`;
+		}
+		const days = daysIn(year, month);
+		if (day < 1) return `: days start at 01${write(`${year}-${pad2(month)}-01`)}`;
+		if (day > days) return `: ${MONTHS[month - 1]}${month === 2 ? ` ${year}` : ""} has ${days} days${write(`${year}-${pad2(month)}-${pad2(days)}`)}`;
+	}
+	// Month or day first (`11/22/2026`, `22.11.2026`): ssqch reads the year first.
+	const dmy = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(text);
+	if (dmy) {
+		const [a, b, year] = [Number(dmy[1]), Number(dmy[2]), Number(dmy[3])];
+		const [month, day] = a > 12 ? [b, a] : [a, b];
+		if (month >= 1 && month <= 12 && day >= 1 && day <= daysIn(year, month)) {
+			const which = a > 12 || b > 12 ? "" : ` (if that's ${MONTHS[month - 1]} ${day})`;
+			return `: dates are written year first${which}${write(`${year}-${pad2(month)}-${pad2(day)}`)}`;
+		}
+	}
+	return write("2026-11-22");
+}
+
+function daysIn(year: number, month: number): number {
+	const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+	return month === 2 ? (leap ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31;
+}
+
 export function toDate(value: unknown): Date | undefined {
 	if (value instanceof Date) return Number.isNaN(value.getTime()) ? undefined : value;
 	if (typeof value === "number") {

@@ -684,7 +684,21 @@ function describe(broken: Broken[], shown: number): string {
 	return out;
 }
 
-BUILTINS.set("ssqch/links", (config: Config, given) => {
+BUILTINS.set("ssqch/links", (config: Config, given) => register(config, given, false));
+
+/**
+ * A build with no config checks its links too: a folder of HTML, a downloaded template, is where
+ * they're likeliest broken, since each `about.html` is built as `/about/` and every relative link
+ * moves one folder down. The Stump Cafe study's first build took 31 ms, exited 0 and broke every
+ * link, and nothing said a word until the agent turned linksPlugin on (cafe E1). Here broken links
+ * are warnings, never a failed build, and a build whose links all work says nothing about them.
+ */
+export function checkLinksWithoutConfig(config: Config): void {
+	config.plugins.push("ssqch/links");
+	register(config, { fail: false }, true);
+}
+
+function register(config: Config, given: unknown, implicit: boolean): void {
 	const o = new Options(given, ["anchors", "ignore", "fail", "url"]);
 	const options: LinksOptions = { anchors: o.bool("anchors"), ignore: o.list("ignore") ?? [], fail: o.bool("fail"), url: o.string("url") };
 	const bad = options.ignore.find((p) => !p.startsWith("/"));
@@ -712,8 +726,8 @@ BUILTINS.set("ssqch/links", (config: Config, given) => {
 			// Fake study looking for a hook of its own (E6). The JSON's code is `links` either way.
 			if (fail) throw new Diagnostics(`linksPlugin: ${message}`, each("error"));
 			if (isCapturing()) each("warning").forEach(warn);
-			else if (!config.quiet) warn(warning("links", message));
+			else if (!config.quiet) warn(warning("links", implicit ? `${message}\n  (Checked because the site has no config. Once it has one, add linksPlugin() from "ssqch/links" to its plugins to keep checking: ssqch docs linksPlugin. A downloaded template's relative links: ssqch docs html-templates)` : message));
 		},
 	});
-	config.summaries.push(["Links", () => (counts === undefined ? undefined : `${count(counts[0])} checked, ${count(counts[1])} broken`)]);
-});
+	config.summaries.push(["Links", () => (counts === undefined || (implicit && counts[1] === 0) ? undefined : `${count(counts[0])} checked, ${count(counts[1])} broken`)]);
+}
