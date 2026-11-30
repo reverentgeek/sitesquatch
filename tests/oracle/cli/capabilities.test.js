@@ -103,3 +103,17 @@ test("capabilities_match_what_a_config_can_use", () => {
 	r = ssqch(["capabilities", "--format", "xml"]);
 	assert.ok(!r.ok && r.log.includes("--format xml: use text or json"), r.log);
 });
+
+// Added in 0.17: the filters Jinja and Nunjucks templates have, `dateformat` among them, which the
+// Stump Cafe study's agent found only in the docs, and each one works in a template.
+test("capabilities_name_the_jinja_filters", () => {
+	const caps = JSON.parse(ssqch(["capabilities", "--format", "json"]).stdout);
+	const jinja = caps.templateFunctions.jinja;
+	for (const name of ["dateformat", "datetimeformat", "filesizeformat", "pluralize", "tojson"]) assert.ok(jinja.includes(name), jinja.join(", "));
+	const text = ssqch(["capabilities"]).stdout;
+	assert.ok(text.includes("\n  Jinja filters      abs, ") && text.includes(", dateformat, ") && text.includes("(in .jinja and .njk templates; `ssqch docs \"Jinja and Nunjucks\"`)\n"), text);
+	const dir = tempDir("capabilities-jinja");
+	write(dir, { "index.jinja": "{{ \"2026-11-30\" | dateformat(\"%B %-d, %Y\") }}|{{ 1500 | filesizeformat }}" });
+	const r = ssqch(["build", "--root", dir, "-q"]);
+	assert.ok(r.ok && read(dir, "_site/index.html") === "November 30, 2026|1.5 kB", r.log + read(dir, "_site/index.html"));
+});

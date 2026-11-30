@@ -12,7 +12,8 @@ import { sitemapPlugin } from "ssqch/sitemap";
 
 // A date as people write it: January 1, 2026. In the site's timeZone (below), where a date
 // written without a time is that day, and spelled out here rather than with toLocaleDateString,
-// whose answers can change between Node releases.
+// whose answers can change between Node releases. Jinja's dateformat("%B %-d, %Y") writes the
+// same, in UTC and in Jinja only; this works in every template language.
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 /** @param {Date | string | number} value */
 const readableDate = (value) => {

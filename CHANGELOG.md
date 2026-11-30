@@ -35,6 +35,8 @@ where that version matches.
 - A `date` that's nearly one says why, with the page's own date as the example: `"2026-11-31":
   November has 30 days. Write it as 2026-11-30`, a month above 12 (the day first), and a date
   written month or day first (`11/22/2026`). Anything else reads as it did.
+- `ssqch capabilities` lists the filters Jinja and Nunjucks templates have (`dateformat` and the
+  rest), and `--format json` has them as `templateFunctions.jinja`.
 
 ### Added
 
@@ -45,6 +47,9 @@ where that version matches.
   don't show it again as new. RSS's `<guid>` gets `isPermaLink="false"` when it isn't the address.
 - `ssqch docs <topic> --all` prints a topic with every section under it, and `ssqch docs --all`
   the whole documentation as one text.
+- The docs say to run the Nu Html Checker locally (the public one turns a site away after about
+  60 pages), what Netlify's badge does under a strict Content-Security-Policy, and what to do when
+  Netlify's CLI fetches an x86-64 Deno on arm64 Linux.
 
 ## 0.16.5 - 2026-11-30
 

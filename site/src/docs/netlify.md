@@ -89,6 +89,8 @@ permalink: /_headers
 
 Only cache a folder forever when everything in it is named by its contents: a stylesheet at `/assets/site.css` that isn't fingerprinted would stay stale in browsers for a year. The `*.md` rule is for the Markdown copies `llmsPlugin()` writes ([The copies' own headers](serving-markdown.md#the-copies-own-headers)).
 
+**A Content-Security-Policy and Netlify's badge:** Netlify adds a comment at the top of each page's `<head>` and its badge script after `</html>`, even with the badge turned off in the site's settings. The badge needs inline script and style, so a strict policy (`script-src 'self'`) blocks it: the console shows the error, Lighthouse takes points off best practices, and a validator reads the deployed page's stray `<script>`. Check the CSP on the deploy, not only on `ssqch serve --built`, and allow the badge's script by its hash if the console error matters to you.
+
 `netlify.toml`'s `[[headers]]` work too, but `netlify.toml` is Netlify's and not the build's, so its paths are written as the site is served: under `--base /repo`, a `[[headers]]` block needs `for = "/repo/*"`, where a `_headers` template gets the base from `withBase`.
 
 ## Forms
@@ -116,4 +118,4 @@ The version in the lockfile is the one Netlify builds with, so a new release nev
 
 ## Markdown for agents
 
-Netlify answers a coding agent's `Accept: text/markdown` with the HTML page, the build's Markdown copies notwithstanding, until the site has an edge function for it: [Serving Markdown to agents](serving-markdown.md#netlify) has it, ready to paste (`netlify/edge-functions/markdown.js`). `ssqch patrol --url https://your-site.netlify.app/` checks a deploy (`live-no-markdown` names each page that answers with HTML), and `--url http://localhost:8888` checks `netlify dev`.
+Netlify answers a coding agent's `Accept: text/markdown` with the HTML page, the build's Markdown copies notwithstanding, until the site has an edge function for it: [Serving Markdown to agents](serving-markdown.md#netlify) has it, ready to paste (`netlify/edge-functions/markdown.js`). On an arm64 Linux machine, Netlify's CLI downloads an x86-64 Deno to bundle edge functions and fails with `ELF: not found`: install an arm64 Deno (`npm install -g deno`) and put it on the `PATH` before `netlify deploy`. `ssqch patrol --url https://your-site.netlify.app/` checks a deploy (`live-no-markdown` names each page that answers with HTML), and `--url http://localhost:8888` checks `netlify dev`.
