@@ -26,6 +26,12 @@ where that version matches.
   build, with a line saying why it checked and how to keep checking once the site has a config.
   A build whose links all work prints nothing more, and a folder with another generator's config
   isn't checked.
+- `assetsPlugin()` fingerprints what a listed stylesheet names: each `url()` (a font, a background
+  picture) points at a copy named by its contents, made beside the file, which stays for anything
+  else that names it. The stylesheet is rewritten before its own hash is taken, so a new font gives
+  it a new name too, and a page's `<link rel="preload">` of the font goes to the copy. The
+  summary counts them: `Assets  1 fingerprinted (site.1a2b3c4d.css), and 2 files the stylesheets
+  name`.
 - A `date` that's nearly one says why, with the page's own date as the example: `"2026-11-31":
   November has 30 days. Write it as 2026-11-30`, a month above 12 (the day first), and a date
   written month or day first (`11/22/2026`). Anything else reads as it did.

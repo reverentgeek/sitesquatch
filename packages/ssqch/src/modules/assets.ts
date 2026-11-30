@@ -21,8 +21,13 @@
 // copied after pages, and the copy step then leaves it out (`config.renamedCopies`), so only the
 // fingerprinted file is in the output. Static imports in inline module scripts (`import { setup } from
 // "/assets/pco.js"`) are rewritten too, and so are `import("...")` calls with a plain string.
-// Other references (`url()` in CSS, imports inside JavaScript files) aren't; for a hashed URL
-// outside an HTML attribute, templates call `assetUrl("/assets/index.css")`.
+//
+// A listed stylesheet's `url()`s (its fonts, its background pictures) point at fingerprinted
+// copies of those files, made beside them: the stylesheet is rewritten before its own hash is
+// taken, so a new font gives it a new name too. The files themselves stay where they were, for
+// anything else that names them. The Stump Cafe study's agent hashed its fonts by hand (cafe F6).
+// Imports inside JavaScript files aren't rewritten; for a hashed URL outside an HTML attribute,
+// templates call `assetUrl("/assets/index.css")`.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -87,6 +92,61 @@ export function fingerprint(output: string, file: string): string {
 		bail(`${plain} doesn't exist, and there are ${copies.length} fingerprinted copies of it; rebuild it`);
 	}
 	return file.slice(0, file.length - name.length) + hashed;
+}
+
+/**
+ * A fingerprinted copy of the file at URL path `file` beside it (or of `source`, a passthrough
+ * file not in the output yet), with older copies deleted: the URL path of the copy. The file
+ * itself stays, since something besides the stylesheet may name it.
+ */
+function fingerprintCopy(output: string, file: string, source: string): string {
+	const plain = path.join(output, file.replace(/^\/+/, ""));
+	const dir = path.dirname(plain);
+	const name = path.basename(plain);
+	const [stem, ext] = splitName(name);
+	let bytes: Buffer;
+	try { bytes = fs.readFileSync(source); } catch (e) { bail(`reading ${source}: ${(e as Error).message}`); }
+	const hashed = `${stem}.${blake3Hex(bytes).slice(0, 8)}${ext}`;
+	const at = path.join(dir, hashed);
+	fs.mkdirSync(dir, { recursive: true });
+	if (!(fs.statSync(at, { throwIfNoEntry: false })?.isFile() ?? false)) {
+		try { fs.writeFileSync(at, bytes); } catch (e) { bail(`writing ${at}: ${(e as Error).message}`); }
+	}
+	for (const old of fingerprintedCopies(dir, stem, ext).filter((c) => path.basename(c) !== hashed)) {
+		try { fs.rmSync(old); } catch (e) { bail(`removing ${old}: ${(e as Error).message}`); }
+	}
+	return file.slice(0, file.length - name.length) + hashed;
+}
+
+const CSS_URL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]*))\s*\)/g;
+
+/**
+ * A stylesheet at URL path `sheet` with each `url()` that names a file of the site pointed at a
+ * fingerprinted copy of it (`fonts/lora.woff2` becomes `fonts/lora.1a2b3c4d.woff2`, relative as it
+ * was, its query and fragment kept). `find` answers a URL's file, as its path in the site (without
+ * `base`) and where to read it, if it's anywhere; `copies` holds the copies made this build, by
+ * that path. A `data:` URL, another site's, and one that names no file are left as they are.
+ */
+export function rewriteCssUrls(css: string, sheet: string, find: (url: string) => { path: string; source: string } | undefined, copy: (url: string, source: string) => string, copies: Map<string, string>): string {
+	if (!css.includes("url(")) return css;
+	return css.replace(CSS_URL, (whole, double: string | undefined, single: string | undefined, bare: string | undefined) => {
+		const written = double ?? single ?? bare ?? "";
+		if (written === "" || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(written)) return whole;
+		const at = written.search(/[?#]/);
+		const [p, rest] = at === -1 ? [written, ""] : [written.slice(0, at), written.slice(at)];
+		let target: string;
+		try { target = decodeURIComponent(new URL(p, `https://site.invalid${sheet}`).pathname); } catch { return whole; }
+		const found = find(target);
+		if (found === undefined) return whole;
+		let hashed = copies.get(found.path);
+		if (hashed === undefined) {
+			hashed = copy(found.path, found.source);
+			copies.set(found.path, hashed);
+		}
+		const url = p.slice(0, p.lastIndexOf("/") + 1) + hashed.slice(hashed.lastIndexOf("/") + 1) + rest;
+		const quote = double !== undefined ? "\"" : single !== undefined ? "'" : "";
+		return `url(${quote}${url}${quote})`;
+	});
 }
 
 /** The URL path of the one fingerprinted copy of `file` in `output`, if there's exactly one (what a production build leaves behind). */
@@ -183,6 +243,8 @@ BUILTINS.set("ssqch/assets", (config, given) => {
 	let urls = new Map<string, string>();
 	let sri = new Map<string, string>();
 	let names: string[] = [];
+	// How many files the stylesheets name got a copy this build: counted, not listed (the blog's has 23).
+	let named = 0;
 	// The plain paths a page has to mention for this build to change it: one that's fingerprinted or gets an `integrity`.
 	let changing: string[] = [];
 	// The passthrough destinations this plugin renamed in the last build (config.renamedCopies).
@@ -197,6 +259,16 @@ BUILTINS.set("ssqch/assets", (config, given) => {
 		const done: string[] = [];
 		for (const plain of renamed) config.renamedCopies.delete(plain);
 		renamed = [];
+		// The files the stylesheets name, fingerprinted this build: URL path to the copy's.
+		const copies = new Map<string, string>();
+		// A URL with the site's `base` (`/repo/img/bg.jpg`, as ssqch's Sass writes it) is a file at its path without it.
+		const find = (url: string): { path: string; source: string } | undefined => {
+			const site = config.base && url.startsWith(`${config.base}/`) ? url.slice(config.base.length) : url;
+			const inOutput = path.join(output, site.replace(/^\/+/, ""));
+			if (inOutput.startsWith(output + path.sep) && (fs.statSync(inOutput, { throwIfNoEntry: false })?.isFile() ?? false)) return { path: site, source: inOutput };
+			const source = passthroughSource(config, site);
+			return source === undefined ? undefined : { path: site, source };
+		};
 		for (const file of files) {
 			if (enabled) {
 				// A passthrough file isn't in the output until after the pages are written.
@@ -205,6 +277,14 @@ BUILTINS.set("ssqch/assets", (config, given) => {
 					const plain = path.join(output, file.replace(/^\/+/, ""));
 					fs.mkdirSync(path.dirname(plain), { recursive: true });
 					try { fs.copyFileSync(src, plain); } catch (e) { bail(`copying ${src} to ${plain}: ${(e as Error).message}`); }
+				}
+				if (file.endsWith(".css")) {
+					const plain = path.join(output, file.replace(/^\/+/, ""));
+					if (fs.statSync(plain, { throwIfNoEntry: false })?.isFile() ?? false) {
+						const css = fs.readFileSync(plain, "utf8");
+						const rewritten = rewriteCssUrls(css, file, find, (url, source) => fingerprintCopy(output, url, source), copies);
+						if (rewritten !== css) fs.writeFileSync(plain, rewritten);
+					}
 				}
 				const hashed = fingerprint(output, file);
 				if (src !== undefined) {
@@ -233,9 +313,12 @@ BUILTINS.set("ssqch/assets", (config, given) => {
 				}
 			}
 		}
+		// A page's `<link rel="preload">` of a font goes to the copy the stylesheet loads.
+		for (const [plain, copy] of copies) if (!map.has(plain)) map.set(plain, copy);
 		urls = map;
 		sri = hashes;
 		names = done;
+		named = copies.size;
 		changing = [...new Set([...[...map].filter(([plain, url]) => plain !== url).map(([plain]) => plain), ...hashes.keys()])];
 	} });
 
@@ -256,5 +339,5 @@ BUILTINS.set("ssqch/assets", (config, given) => {
 		return url;
 	});
 
-	config.summaries.push(["Assets", () => (names.length ? `${names.length} fingerprinted (${names.join(", ")})` : undefined)]);
+	config.summaries.push(["Assets", () => (names.length ? `${names.length} fingerprinted (${names.join(", ")})${named ? `, and ${named} ${named === 1 ? "file" : "files"} the stylesheets name` : ""}` : undefined)]);
 });

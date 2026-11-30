@@ -193,6 +193,34 @@ test("assets_are_fingerprinted_in_production_builds", () => {
 	assert.equal(read(root, "dist/index.html"), html);
 });
 
+// Added in 0.17: a stylesheet's `url()`s (its fonts and background pictures) point at fingerprinted
+// copies, made beside the files, which stay for anything else that names them, and a page's
+// preload of a font goes to the copy too. The Stump Cafe study's agent hashed its fonts by hand
+// (cafe F6).
+test("assets_fingerprint_what_a_stylesheet_names", () => {
+	const root = project({
+		"ssqch.config.js": "import { assetsPlugin } from \"ssqch/assets\";\nexport default { dirs: { input: \"src\", output: \"dist\" }, passthrough: [{ \"src/fonts\": \"assets/fonts\" }], plugins: [assetsPlugin({ files: [\"/assets/index.css\"] })] };\n",
+		"src/index.html": "<link rel=\"preload\" href=\"/assets/fonts/lora.woff2\" as=\"font\"><link rel=\"stylesheet\" href=\"/assets/index.css\">",
+		"src/fonts/lora.woff2": "pine cone font",
+		"dist/img/bg.jpg": "a blurry photo",
+		"dist/assets/index.css": "@font-face{src:url(fonts/lora.woff2?v=2) format(\"woff2\")}\nbody{background:url(\"../img/bg.jpg\")}\na{background:url(data:image/png;base64,AA==)}\nb{background:url(https://cdn.example/x.png)}\nc{background:url(gone.png)}\n",
+	});
+	const { ok, log } = build(root);
+	assert.ok(ok, log);
+	const fonts = fs.readdirSync(path.join(root, "dist/assets/fonts")).sort();
+	assert.equal(fonts.length, 2, fonts.join(", "));
+	const [font] = fonts.filter((n) => n !== "lora.woff2");
+	assert.ok(/^lora\.[0-9a-f]{8}\.woff2$/.test(font) && fonts.includes("lora.woff2"), fonts.join(", "));
+	const bg = fs.readdirSync(path.join(root, "dist/img")).find((n) => n !== "bg.jpg");
+	assert.ok(/^bg\.[0-9a-f]{8}\.jpg$/.test(bg), bg);
+	const name = fs.readdirSync(path.join(root, "dist/assets")).find((n) => n.endsWith(".css"));
+	const css = read(root, `dist/assets/${name}`);
+	assert.ok(css.includes(`url(fonts/${font}?v=2)`) && css.includes(`url("../img/${bg}")`), css);
+	assert.ok(css.includes("url(data:image/png;base64,AA==)") && css.includes("url(https://cdn.example/x.png)") && css.includes("url(gone.png)"), css);
+	assert.ok(read(root, "dist/index.html").includes(`href="/assets/fonts/${font}"`), read(root, "dist/index.html"));
+	assert.ok(log.includes(`  Assets  1 fingerprinted (${name}), and 2 files the stylesheets name\n`), log);
+});
+
 test("development_builds_use_the_plain_paths", () => {
 	const root = project({
 		"ssqch.config.js": ASSETS_CONFIG,
