@@ -26,6 +26,9 @@ where that version matches.
   build, with a line saying why it checked and how to keep checking once the site has a config.
   A build whose links all work prints nothing more, and a folder with another generator's config
   isn't checked.
+- A `date` that's nearly one says why, with the page's own date as the example: `"2026-11-31":
+  November has 30 days. Write it as 2026-11-30`, a month above 12 (the day first), and a date
+  written month or day first (`11/22/2026`). Anything else reads as it did.
 
 ## 0.16.5 - 2026-11-30
 

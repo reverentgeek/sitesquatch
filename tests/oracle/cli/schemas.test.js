@@ -90,6 +90,24 @@ test("a_date_that_isnt_one_points_at_its_line", () => {
 	assert.ok(!r.ok && r.log.includes("1 content error:\n  - src/t.md: `date` isn't a date"), r.log);
 });
 
+// DELIBERATE (0.17): a date that's nearly one says why, with the page's own date as the example.
+// The Stump Cafe study's agent got "isn't a date" for 2026-11-31 and had to work out that November
+// has 30 days (cafe E2).
+test("a_date_that_isnt_one_says_why", () => {
+	const dir = tempDir("schema-date-why");
+	const dates = { a: "2026-11-31", b: "2027-02-29", c: "2026-22-11", d: "11/22/2026", e: "2026-11-00" };
+	write(dir, Object.fromEntries(Object.entries(dates).map(([name, date]) => [`${name}.md`, `---\ndate: ${date}\n---\nHi\n`])));
+	const r = ssqch(["build", "--root", dir]);
+	assert.ok(!r.ok, r.log);
+	for (const says of [
+		"a.md: `date` isn't a date: \"2026-11-31\": November has 30 days. Write it as 2026-11-30, or with a time, 2026-11-30T09:30:00Z",
+		"b.md: `date` isn't a date: \"2027-02-29\": February 2027 has 28 days. Write it as 2027-02-28",
+		"c.md: `date` isn't a date: \"2026-22-11\": there's no month 22: the month comes before the day. Write it as 2026-11-22",
+		"d.md: `date` isn't a date: \"11/22/2026\": dates are written year first. Write it as 2026-11-22",
+		"e.md: `date` isn't a date: \"2026-11-00\": days start at 01. Write it as 2026-11-01",
+	]) assert.ok(r.log.includes(says), `${says}\n${r.log}`);
+});
+
 // Added in 0.14 (Squatch Snacks, E1 and E6). A paginated template's problems say which item each
 // is on (six errors that all said `src/snack.jinja` sent the site to rule functions on made-up
 // fields), and a misspelled required field is one problem, not a "required" and then, second, the
