@@ -416,6 +416,24 @@ export function redirected(sources: string[], p: string): boolean {
 }
 
 /**
+ * Where a line takes the path `p`: its target with `:splat` (what the last `*` matched) and each
+ * `:name` filled in, as a host does. The note said `/news/ -> /dispatches/:splat` (the Stump Café study).
+ */
+export function landsAt(from: string, to: string, p: string): string {
+	if (!to.includes(":")) return to;
+	const found = new Map<string, string>();
+	if (from.includes("/:")) {
+		const want = from.replace(/\/+$/, "").split("/");
+		const got = p.replace(/\/+$/, "").split("/");
+		want.forEach((w, i) => {
+			if (w === "*" && i === want.length - 1) found.set("splat", got.slice(i).join("/") + (got.length > i && p.endsWith("/") ? "/" : ""));
+			else if (w.startsWith(":")) found.set(w.slice(1), got[i] ?? "");
+		});
+	} else if (from.endsWith("*")) found.set("splat", p.slice(from.length - 1));
+	return to.replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, (whole, name: string) => found.get(name) ?? whole);
+}
+
+/**
  * A source with placeholders (`/news/:year/:slug/`), as a host matches it: each `:name` is one
  * whole segment of the path, the rest are equal, and a last `*` is whatever follows. A trailing
  * slash doesn't matter, as it doesn't for an exact path.
@@ -577,7 +595,7 @@ async function check(config: Config, output: string, written: string[], options:
 			if (!found.has(targetPath)) found.set(targetPath, find(output, targetPath, writtenFiles));
 			const target = found.get(targetPath);
 			const rule = options.ignore.some((p) => targetPath.startsWith(p)) ? undefined : ruleFor(rules, targetPath, target !== undefined);
-			if (rule !== undefined) to = rule.notFound ? undefined : rule.to;
+			if (rule !== undefined) to = rule.notFound ? undefined : landsAt(rule.from, rule.to, targetPath);
 			else to = target === undefined ? undefined : refreshes.get(target);
 			detourOf.set(targetPath, to);
 		}

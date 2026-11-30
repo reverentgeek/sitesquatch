@@ -119,8 +119,14 @@ BUILTINS.set("ssqch/minify", (config: Config, given) => {
 			const html = plugin.transform(content, page) ?? content;
 			return css ? minifyStyles(html, shown(page.outputPath)) : html;
 		}
-		if (xml && /\.(?:xml|rss|atom)$/.test(page.outputPath)) return minifyXml(content);
-		if (json && /\.(?:json|webmanifest)$/.test(page.outputPath)) return minifyJson(content);
-		return content;
+		return minifyData(content, page.outputPath);
 	}]);
+	// The files plugins write (`feedPlugin()`'s feed, `sitemapPlugin()`'s sitemap) don't go through
+	// the transforms: `xml` didn't reach the feeds and sitemaps its doc names (the Stump Café study).
+	if (xml || json) config.generatedFilters.push(minifyData);
+	function minifyData(content: string, outputPath: string): string {
+		if (xml && /\.(?:xml|rss|atom)$/.test(outputPath)) return minifyXml(content);
+		if (json && /\.(?:json|webmanifest)$/.test(outputPath)) return minifyJson(content);
+		return content;
+	}
 });

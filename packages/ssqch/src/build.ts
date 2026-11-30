@@ -105,6 +105,9 @@ export async function build(config: Config): Promise<BuildReport> {
 	if (!isDir(dirs.input)) bail(`input directory ${shownDir(config, config.input)} does not exist`);
 
 	const built = await runFileBuilders(config, dirs);
+	// The output folder is there for `beforeBuild`, which may write into it (the docs' PostCSS
+	// step, `-o $SSQCH_OUTPUT/app.css`): a folder never built failed with ENOENT (the Stump Café study).
+	fs.mkdirSync(dirs.output, { recursive: true });
 	await runHooks(config, dirs, "beforeBuild", config.beforeBuild, undefined, site.profile);
 	await site.prepare(timer);
 	await checkPages(site);
@@ -1537,6 +1540,8 @@ async function runGenerators(config: Config, dirs: Dirs, pages: Page[], pageOutp
 				try { rendered = site.markdown.hookFile(file.hook.name, file.hook.value, site.global); } catch (e) { throw context(e, `${name}: writing ${file.path}`); }
 				if (rendered !== undefined) contents = rendered;
 			}
+			// What a plugin does to the text of generated files (the minify plugin's `xml` and `json`).
+			if (!file.append && typeof contents === "string") for (const filter of config.generatedFilters) contents = filter(contents, target);
 			if (file.append && typeof contents === "string" && (isPage || owners.has(target))) {
 				let existing = "";
 				try { existing = fs.readFileSync(target, "utf8"); } catch { /* nothing there yet */ }

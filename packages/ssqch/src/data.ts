@@ -75,12 +75,12 @@ export function parseFrontMatter(src: string): { data: Data; body: string; dupli
 			const body = rest.slice(next);
 			if (format === "json") {
 				let value: unknown;
-				try { value = JSON.parse(text.trim() === "" ? "{}" : text); } catch (e) { throw new BuildError(`invalid JSON front matter: ${jsonReason(e, text)}`); }
+				try { value = JSON.parse(text.trim() === "" ? "{}" : text); } catch (e) { throw new BuildError(`invalid JSON front matter: ${jsonReason(e, text, FENCE_LINES)}`); }
 				return { data: frontMatterObject(value, "JSON"), body };
 			}
 			if (format === "toml") {
 				let value: unknown;
-				try { value = readToml(text); } catch (e) { throw new BuildError(`invalid TOML front matter: ${tomlReason(e)}`); }
+				try { value = readToml(text); } catch (e) { throw new BuildError(`invalid TOML front matter: ${tomlReason(e, FENCE_LINES)}`); }
 				return { data: frontMatterObject(value, "TOML"), body };
 			}
 			try { return { data: parseYaml(text), body }; } catch (e) {
@@ -95,7 +95,7 @@ export function parseFrontMatter(src: string): { data: Data; body: string; dupli
 					} catch { /* the error below says what's wrong */ }
 				}
 				const hint = colonHint(e, text);
-				throw new BuildError(`invalid YAML front matter: ${hint ? `${hint} (${yamlReason(e)})` : yamlReason(e)}`);
+				throw new BuildError(`invalid YAML front matter: ${hint ? `${hint} (${yamlReason(e, FENCE_LINES)})` : yamlReason(e, FENCE_LINES)}`);
 			}
 		}
 		offset = next;
@@ -170,26 +170,34 @@ function colonHint(e: unknown, text: string): string {
 	return `${key}'s value has a ": " in it, so YAML reads it as another key; put the value in quotes: ${key}: ${JSON.stringify(value)}`;
 }
 
-function yamlReason(e: unknown): string {
+/**
+ * The lines of a file before its front matter's text: the opening fence. A front matter error's
+ * line is the file's, as its excerpt is: "line 3" was counted inside the front matter while the
+ * arrow pointed at line 4 (the Stump Café study).
+ */
+const FENCE_LINES = 1;
+
+/** A YAML error's reason and place; `lines` are the file's lines before the YAML (its fence). */
+function yamlReason(e: unknown, lines = 0): string {
 	if (e instanceof yaml.YAMLException) {
-		const where = e.mark ? ` at line ${e.mark.line + 1} column ${e.mark.column + 1}` : "";
+		const where = e.mark ? ` at line ${e.mark.line + 1 + lines} column ${e.mark.column + 1}` : "";
 		return `${e.reason}${where}`;
 	}
 	return e instanceof Error ? e.message : String(e);
 }
 
-function jsonReason(e: unknown, text: string): string {
+function jsonReason(e: unknown, text: string, lines = 0): string {
 	const message = e instanceof Error ? e.message : String(e);
 	// V8 says `... in JSON at position 17 (line 1 column 18)`: keep what happened and where.
 	const found = /^(.*?)(?: in JSON)? at position \d+ \(line (\d+) column (\d+)\)$/s.exec(message);
-	if (found) return `${found[1]} at line ${found[2]} column ${found[3]}`;
+	if (found) return `${found[1]} at line ${Number(found[2]) + lines} column ${found[3]}`;
 	// For some mistakes it quotes the text and gives no place (`Unexpected token '}', "{"a": }" is
 	// not valid JSON`): the place is found by reading the text again.
 	const at = jsonErrorOffset(text);
 	if (at === undefined) return message;
 	const before = text.slice(0, at);
 	const what = /^(Unexpected [^,]+|Unterminated [^,]+|Bad [^,]+)/.exec(message)?.[1] ?? message;
-	return `${what} at line ${before.split("\n").length} column ${at - before.lastIndexOf("\n")}`;
+	return `${what} at line ${before.split("\n").length + lines} column ${at - before.lastIndexOf("\n")}`;
 }
 
 /** Where JSON text first goes wrong (an offset into it), or nothing for text that's valid. */
@@ -253,11 +261,11 @@ export function jsonErrorOffset(text: string): number | undefined {
 	return i < text.length ? i : undefined;
 }
 
-export function tomlReason(e: unknown): string {
+export function tomlReason(e: unknown, lines = 0): string {
 	if (e instanceof TomlError) {
 		// The message is what's wrong, then a blank line and the lines around it.
 		const what = e.message.split("\n")[0].replace(/^Invalid TOML document: /, "");
-		return `${what} at line ${e.line} column ${e.column}`;
+		return `${what} at line ${e.line + lines} column ${e.column}`;
 	}
 	return e instanceof Error ? e.message : String(e);
 }

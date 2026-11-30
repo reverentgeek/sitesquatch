@@ -158,14 +158,17 @@ function publishedImagesIn(markdown: string, outputPath: string, inputPath: stri
 	// or encoded from it. Another picture with the same alt (a layout's logo before the body's tree)
 	// isn't, so the copy keeps its own address then.
 	const next = (alt: string, dest: string) => {
-		const list = byAlt.get(alt);
-		if (!list?.length) return undefined;
 		const written = dest.replace(/^<|>$/g, "");
 		let file: string | undefined;
 		// From the site's root, or beside the page, as the image plugin reads it.
 		try { file = images?.resolveSrc(written, inputPath); } catch { file = undefined; }
-		const i = list.findIndex((src) => src === written || (file !== undefined && images !== undefined && (images.madeFrom(src, file) || images.madeFrom(base + src, file))));
-		return i === -1 ? undefined : list.splice(i, 1)[0];
+		const take = (list: string[] | undefined) => {
+			const i = list?.findIndex((src) => src === written || (file !== undefined && images !== undefined && (images.madeFrom(src, file) || images.madeFrom(base + src, file)))) ?? -1;
+			return i === -1 ? undefined : list!.splice(i, 1)[0];
+		};
+		// With `markdown: { figures: true }` the words are the `<figcaption>` and the page's `alt` is
+		// empty: the same picture, found by what it was made from (the Stump Café study).
+		return take(byAlt.get(alt)) ?? (alt ? take(byAlt.get("")) : undefined);
 	};
 	// One pass, so Markdown's pictures and raw `<img>` tags take their addresses in the page's order.
 	// What each source path became, for a link to it (a picture that links to its full size).

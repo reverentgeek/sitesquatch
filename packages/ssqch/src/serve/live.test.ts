@@ -81,6 +81,35 @@ test("browsers_hear_what_changed", async () => {
 	}
 });
 
+test("a_tools_write_keeps_a_failed_builds_error", async () => {
+	// A `beforeBuild` hook that writes the stylesheet into the output, while its build fails: the
+	// browser kept showing the last good build and never the error (the Stump Café study).
+	const dir = tempDir("serve-tool-error");
+	try {
+		fs.writeFileSync(path.join(dir, "index.html"), "home");
+		fs.writeFileSync(path.join(dir, "app.css"), "body{}");
+		const live = new Live(0);
+		await live.changed(dir);
+		live.failed("in index.md: `date` isn't a date");
+		const failed = live.answer(undefined, "index.html", "").id;
+		// The same bytes again, and then new ones: the error stays either way.
+		fs.writeFileSync(path.join(dir, "app.css"), "body{}");
+		assert.deepEqual(await live.toolWrote(dir), []);
+		assert.equal(live.answer(failed, "index.html", "").error, "in index.md: `date` isn't a date");
+		assert.equal(live.answer(failed, "index.html", "").id, failed);
+		fs.writeFileSync(path.join(dir, "app.css"), "body{color:#123}");
+		assert.deepEqual(await live.toolWrote(dir), ["app.css"]);
+		const answer = live.answer(failed, "index.html", "");
+		assert.equal(answer.error, "in index.md: `date` isn't a date");
+		assert.deepEqual(answer.css, ["/app.css"]);
+		// A build that works clears it, though it wrote nothing new.
+		await live.changed(dir);
+		assert.equal(live.answer(failed, "index.html", "").error, null);
+	} finally {
+		remove(dir);
+	}
+});
+
 test("a_browser_from_an_earlier_server_reloads_once_this_one_builds", async () => {
 	const dir = tempDir("serve-restart");
 	try {

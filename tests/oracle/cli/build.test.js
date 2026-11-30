@@ -521,6 +521,13 @@ test("hooks_run_commands", unixOnly, () => {
 	assert.ok(r.ok, r.log);
 	assert.equal(read(dir, "dist/snack.txt"), "crunch\n");
 
+	// A beforeBuild hook writes into an output folder no build has made yet, as the docs'
+	// PostCSS step does (`-o $SSQCH_OUTPUT/app.css`): it failed with ENOENT (the Stump Café study).
+	w("ssqch.config.js", "import fs from \"node:fs\";\nexport default { dirs: { input: \"src\", output: \"fresh\" }, beforeBuild: ({ dirs }) => fs.writeFileSync(dirs.output + \"app.css\", \"body{}\") };\n");
+	r = ssqch(["build", "--root", d, "-q"]);
+	assert.ok(r.ok, r.log);
+	assert.equal(read(dir, "fresh/app.css"), "body{}");
+
 	w("ssqch.config.js", "export default { beforeBuild: { run: \"exit 3\" } };\n");
 	r = ssqch(["build", "--root", d, "-q"]);
 	assert.ok(!r.ok && r.log.includes("beforeBuild: `exit 3` exited with status 3"), r.log);

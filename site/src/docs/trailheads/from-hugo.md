@@ -128,7 +128,8 @@ It works in a layout and in an include, where `this.page` is still the page bein
 | `render-heading.html` | `heading.*` |
 | `render-codeblock.html` (`.Type`, `.Inner`, `.Attributes`) | `fence.*` (`fence.lang`, `fence.code`, `fence.info`), or `fence-<lang>.*` for one language |
 | `render-blockquote.html` for alerts | GitHub's `> [!NOTE]` alerts are built in (`alerts`), styled by `containers/note.*` |
-| `render-table.html`, `render-passthrough.html` | not in ssqch yet |
+| `render-table.html` (`.THead`, `.TBody`, `.Attributes`) | `table.*` (`table.content`, the rows as ssqch writes them, and `table.columns`); the template writes the `<table>` |
+| `render-passthrough.html` | not in ssqch yet; for math, `markdown: { math: true }` keeps `$...$` and `$$...$$` as written ([Markdown](../markdown.md)) |
 
 ## Hugo Pipes
 

@@ -184,6 +184,8 @@ export interface Config {
 	/** Lines plugins add to the build summary; a function that answers nothing leaves its line out. */
 	summaries: Array<[string, (config: Config) => string | undefined]>;
 	generators: Array<[string, (config: Config, pages: PageSummary[], site: GeneratorSite) => GeneratedFile[] | Promise<GeneratedFile[]>]>;
+	/** What a plugin does to the text of the files generators write (a feed, a sitemap), which transforms don't see: `minifyPlugin({ xml, json })`. Gets the file's output path; answers its text. */
+	generatedFilters: Array<(contents: string, outputPath: string) => string>;
 	/** A plugin reads pages' `templateContent` after they're written (`feedPlugin()`): the renderer keeps every body, as it does for a template that reads it, so an async one needn't render again. */
 	readsContent: boolean;
 	fileBuilders: Array<[string, (config: Config) => GeneratedFile[] | Promise<GeneratedFile[]>]>;
@@ -279,6 +281,7 @@ function emptyConfig(options: ConfigOptions): Config {
 		plugins: [],
 		summaries: [],
 		generators: [],
+		generatedFilters: [],
 		readsContent: false,
 		componentRenderers: [],
 		fileBuilders: [],
