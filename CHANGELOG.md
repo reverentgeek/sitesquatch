@@ -9,6 +9,15 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## Unreleased
+
+### Breaking
+
+- The `bundles` option is `pageBundles` now (`page_bundles` in `sitesquatch.toml`): an agent new to
+  ssqch read `bundles` as CSS and JavaScript bundles and never tried it for a page's photos. A
+  config that sets `bundles: true` stops with `"bundles" is gone: it's pageBundles now`; rename
+  the key. `ssqch scout` drafts `pageBundles: true` for a Zola site.
+
 ## 0.16.5 - 2026-11-30
 
 ### Fixed

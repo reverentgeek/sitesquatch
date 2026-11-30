@@ -44,7 +44,7 @@ test("ejs_data_strings_and_theme_includes", () => {
 test("bundles_leave_out_unrendered_templates", () => {
 	let dir = tempDir("bundles-unrendered");
 	write(dir, {
-		"ssqch.config.js": "export default { dirs: { input: \"src\", output: \"dist\" }, bundles: true };\n",
+		"ssqch.config.js": "export default { dirs: { input: \"src\", output: \"dist\" }, pageBundles: true };\n",
 		"src/trail/index.md": "# Trail\n",
 		"src/trail/private.edge": "---\ndraft: true\ninternalNote: not ready to publish\n---\nUnpublished trail notes: {{ internalNote }}\n",
 		"src/trail/notes.md": "---\npermalink: false\n---\nnot rendered here\n",
@@ -73,6 +73,22 @@ test("bundles_leave_out_unrendered_templates", () => {
 	files = walk(path.join(dir, "dist"));
 	assert.ok(files.some((f) => f.endsWith("cones.svg")), JSON.stringify(files));
 	assert.ok(!files.some((f) => f.endsWith(".edge")), JSON.stringify(files));
+});
+
+// DELIBERATE (0.17): `bundles` is `pageBundles` now: the Stump Cafe study's agent read it as CSS
+// and JavaScript bundles (cafe D4). The old name, in a config or in sitesquatch.toml, says the new one.
+test("bundles_is_page_bundles_now", () => {
+	const dir = tempDir("bundles-renamed");
+	write(dir, { "ssqch.config.js": "export default { bundles: true };\n", "index.md": "# Trail\n" });
+	let r = ssqch(["build", "--root", dir, "-q"]);
+	assert.ok(!r.ok && r.log.includes("\"bundles\" is gone: it's pageBundles now") && r.log.includes("pageBundles: true"), r.log);
+	fs.rmSync(path.join(dir, "ssqch.config.js"));
+	write(dir, { "sitesquatch.toml": "bundles = true\n" });
+	r = ssqch(["build", "--root", dir, "-q"]);
+	assert.ok(!r.ok && r.log.includes("`bundles` is `page_bundles` now: page_bundles = true"), r.log);
+	write(dir, { "sitesquatch.toml": "page_bundles = true\n" });
+	r = ssqch(["build", "--root", dir, "-q"]);
+	assert.ok(r.ok, r.log);
 });
 
 // An alias is read as ssqch's key in its own layer of the cascade, so a page's `computed` is

@@ -197,7 +197,7 @@ export async function build(config: Config): Promise<BuildReport> {
 	// In the order of the pages, whatever order they were rendered in.
 	const written = pages.flatMap((p) => (renderer.written.has(p.index) ? [renderer.written.get(p.index)!] : []));
 	const { files: generated, owners: generatedBy } = await runGenerators(config, dirs, pages, new Set(written.map((w) => w.file)), site);
-	const bundles = config.bundles ? bundleFiles(site) : [];
+	const bundles = config.pageBundles ? bundleFiles(site) : [];
 	bundles.push(...site.themeCopies);
 	const copy = await passthroughCopy(config, dirs, bundles, generatedBy);
 	const stylesheet = writeHighlightCss(config.markdown, dirs.output, site.markdown);

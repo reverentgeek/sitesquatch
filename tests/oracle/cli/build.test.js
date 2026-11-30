@@ -262,7 +262,7 @@ test("site_plumbing", () => {
 	const dir = tempDir("plumbing");
 	const d = dir;
 	const w = (p, t) => write(dir, { [p]: t });
-	w("ssqch.config.js", "export default {\n  dirs: { input: \"src\", output: \"dist\" },\n  templateFormats: [\"edge\", \"md\", \"liquid\"],\n  ignore: [\"drafts/**\", \"**/README.md\"],\n  bundles: true,\n  passthrough: [{ \"assets/**/*.png\": \"images\" }],\n};\n");
+	w("ssqch.config.js", "export default {\n  dirs: { input: \"src\", output: \"dist\" },\n  templateFormats: [\"edge\", \"md\", \"liquid\"],\n  ignore: [\"drafts/**\", \"**/README.md\"],\n  pageBundles: true,\n  passthrough: [{ \"assets/**/*.png\": \"images\" }],\n};\n");
 	w("src/_includes/post.edge", "<p class=\"x\">{{{ page.excerpt }}}</p><p>{{ readingTime(content) }} min</p>{{{ content }}}");
 	w("src/posts/trip/index.md", "+++\ntitle = \"Trip\"\nlayout = \"post.edge\"\n+++\nIntro *para*.\n\n<!-- more -->\nRest.\n");
 	w("src/posts/trip/photo.jpg", "jpg");
