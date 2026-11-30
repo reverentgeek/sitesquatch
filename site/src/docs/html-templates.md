@@ -2,9 +2,6 @@
 title: "A cabin from a kit: starting from an HTML template"
 description: "Turn a downloaded HTML template into an ssqch site: its files, its links, its shared markup, and what to check."
 ---
-> [!NOTE]
-> **Not released yet.** Parts of this page (the link check without a config, `pageBundles`, fonts and pictures fingerprinted from a stylesheet) ship with the next version of ssqch.
-
 A template you downloaded (a theme from a template gallery, a designer's handoff, last year's site) is a folder of `.html` pages, a `css/` folder, some JavaScript and pictures. ssqch builds it nearly as it is: an `.html` file is a page, and the work is in four places, which this page takes in order. It takes about ten minutes.
 
 ## What changes when ssqch builds it

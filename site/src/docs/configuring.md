@@ -43,9 +43,6 @@ export default defineConfig(({ env }) => ({
 
 The default export is the config: an object, or a function (sync or async) that gets `{ env, serving }` and returns one. `defineConfig` returns whatever you give it; it's there so the file reads like a config. Every key is optional:
 
-> [!NOTE]
-> **Not released yet.** `pageBundles`, the new name for `bundles`, ships with the next version of ssqch.
-
 | Key | What it does |
 | --- | --- |
 | `dirs` | `input` (default `.`), `output` (`_site`), and `includes` (`_includes`), `layouts` (the includes folder) and `data` (`_data`), relative to the input. |
