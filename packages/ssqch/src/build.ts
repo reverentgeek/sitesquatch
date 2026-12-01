@@ -357,15 +357,17 @@ let saidUndated = false;
 let saidGitDates = false;
 
 /**
- * Once a build (once while serving): the dates from git came from the files' times, because the
- * project has no commits to read. Not a warning, since a site made with `ssqch init` builds before
- * anyone runs `git init` and nothing is wrong; a note, because a post's dates aren't the ones
- * it'll have once it's committed, and an agent checking the page should know why.
+ * Once a build: the dates from git came from the files' times, because the project has no commits
+ * to read. Not a warning, since a site made with `ssqch init` builds before anyone runs `git init`
+ * and nothing is wrong; a note for a production build, because a post's dates aren't the ones it'll
+ * have once it's committed, and an agent checking the page should know why. A development build
+ * says nothing: it's a new site's first minute in `ssqch serve`, where the dates aren't going
+ * anywhere yet, and `ssqch trace` still says why a page has its file's time.
  */
 function gitDatesNote(site: Site, wanted: Page[]): void {
 	const { config } = site;
 	const why = site.gitProjectNote;
-	if (saidGitDates || config.quiet || isCapturing() || why === undefined) return;
+	if (saidGitDates || config.quiet || config.env === "development" || isCapturing() || why === undefined) return;
 	const pages = wanted.filter((page) => page.output !== null).length;
 	if (pages === 0) return;
 	saidGitDates = true;

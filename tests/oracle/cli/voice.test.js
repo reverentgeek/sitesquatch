@@ -38,7 +38,9 @@ test("the_ranger_reports_what_happened", () => {
 	w("src/_includes/wrap.edge", "{{{ content }}}");
 	w("src/index.md", "---\nlayout: bse\n---\nHi\n");
 	r = ssqch(["build", "--root", d]);
-	assert.ok(!r.ok && r.log.includes("in index.md: layout `bse` not found: no sightings in ") && r.log.includes("_includes (did you mean `base`?)"), r.log);
+	// DELIBERATE (0.17.1): the folder from the project root, as every other message names a file;
+	// it was the absolute path.
+	assert.ok(!r.ok && r.log.includes("in index.md: layout `bse` not found: no sightings in src/_includes (did you mean `base`?)"), r.log);
 	w("src/index.md", "---\nlayout: nothing-like-it.edge\n---\nHi\n");
 	r = ssqch(["build", "--root", d]);
 	assert.ok(!r.ok && r.log.includes("layout `nothing-like-it.edge` not found: no sightings in ") && !r.log.includes("did you mean"), r.log);
