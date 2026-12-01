@@ -254,10 +254,7 @@ button.menu-link:hover { background: var(--selected); }
 .exhibit figcaption { padding-top: 0.6rem; font-family: var(--mono); font-size: 0.8rem; color: var(--exhibit-text); text-align: center; }
 .exhibit::before, .exhibit::after { content: ""; position: absolute; width: 3.6rem; height: 1.3rem; background: rgb(232 175 67 / 0.75); }
 .exhibit::before { top: -0.6rem; left: -1.1rem; transform: rotate(-38deg); }
-.exhibit::after { right: -1.3rem; bottom: 1.9rem; transform: rotate(-38deg); }
-/* The trail patch, as a stamp: broad gold and avocado stripes behind the footprint. */
-.trail-patch { position: absolute; top: -1.6rem; right: -1.4rem; z-index: 1; display: grid; place-items: center; width: 5.2rem; height: 5.2rem; border: 4px solid var(--pine); border-radius: 50%; background: linear-gradient(var(--gold) 0 34%, var(--avocado) 34% 67%, var(--orange) 67%); box-shadow: 0 0 0 3px var(--paper); transform: rotate(-10deg); }
-.trail-patch::before { content: ""; width: 44%; height: 66%; background: var(--pine); mask: url("/assets/drawings/footprint.svg") center / contain no-repeat; transform: rotate(14deg); }
+.exhibit::after { right: -1.1rem; bottom: -0.6rem; transform: rotate(-38deg); }
 
 .first-minute { padding: 3rem 0 1rem; }
 .first-minute .wrap { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 2.5rem; align-items: center; }
