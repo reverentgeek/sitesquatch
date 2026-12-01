@@ -39,6 +39,7 @@ Scouting the MkDocs site in . (found mkdocs.yml): a move under way, with ssqch.c
 
 7 to do across 2 pages: 3 ssqch does, 2 an option does (the draft turns it on), 2 not in ssqch yet.
 10 done already: ssqch.config.js has `dirs: { includes: "../overrides" }`, `fromMkdocs`, `markdown: { highlight: { classes: "pygments" } }`, `markdown: { definitionLists: true }`.
+...
 ```
 
 What stays: the theme (below), the plugins MkDocs has and ssqch doesn't yet (`search_index.json`, `sitemap.xml.gz`), the `404.html`, things that are built in (custom fences, `attr_list`), and a plugin call such as `redirectsPlugin()`, which is listed for you to check. `ssqch scout --format json` has the same in `todo` and `done`.

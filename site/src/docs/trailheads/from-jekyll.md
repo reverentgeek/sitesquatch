@@ -76,18 +76,22 @@ First confirmed sighting. Built in 96.6 ms (production)
   Pages   8 written from 8 templates, 12.9 KB
   Copied  1 file, 132 B
   Output  _site: 11 files, 14.3 KB
+  Time    setup 1.82 ms, data 246 µs, read 3.81 ms, paginate 13.0 ms, render 50.7 ms, write 3.73 ms, copy 1.66 ms, after 1.06 ms
 ```
 
-The comparison with Jekyll 4.4.1's build, trimmed to the first line of each change:
+The comparison with Jekyll 4.4.1's build, trimmed to the first line of each change (`...`), with the attribute each group is about written beside it here:
 
 ```text
+...
 Changed (7)
+  The same change on more than one file, the most files first (--ungrouped lists each file with all of it):
   ~ 6 pages: ...
       - <!-- Begin Jekyll SEO tag v2.9.1 -->
       + <!-- Begin Jekyll SEO tag v2.8.0 -->
-  ~ 6 pages, the same but for attribute values: ... (twitter:description)
-  ~ 6 pages, the same but for attribute values: ... (twitter:title)
-  ~ 4 pages, the same but for attribute values: ... (article:modified_time)
+  ~ 6 pages, the same but for attribute values: ...    # twitter:description
+  ~ 6 pages, the same but for attribute values: ...    # twitter:title
+  ~ 4 pages, the same but for attribute values: ...    # article:modified_time
+  And what's left on 2 files:
   ~ /guides/old-growth/  (text and markup)
   ~ /sitemap.xml
 

@@ -296,7 +296,7 @@ Pack **Squatch Snacks** and a map.
 
 **When it's used wrong.**
 
-- **React or esbuild missing:** the build stops with what to run, for the site's package manager: `reactPlugin() needs react, react-dom and esbuild in the site's packages: npm install react react-dom and npm install -D esbuild`.
+- **React or esbuild missing:** the build stops with what to run, for the site's package manager: ``reactPlugin() needs react, react-dom and esbuild in the site's packages: `npm install react react-dom` and `npm install -D esbuild`. React and react-dom render the components; esbuild compiles their JSX``.
 - **A component that throws** stops the build at its tag, with the page's lines around it and the cause: `reactPlugin(): <TrailCard> (src/components/TrailCard.jsx) at src/trails/cedar.md:12 didn't render: Cannot read properties of undefined (reading 'miles')`. A tag that's in a layout says the page and `(or its layout)`.
 - **A misspelled tag** stops it too, with the name the page has: `<TrialCard> at src/trails/cedar.md:12 isn't a component this page has (did you mean <TrailCard>?)`. A tag that another page imports and this one doesn't says which page does. Any other PascalCase tag with no component is the usual warning, and stays as written.
 - **An import that isn't there** stops the build at the page's import line: a relative path with no file (`src/trails/cedar.md:4 imports ./TrailCard.jsx, which isn't there`), or a package or alias esbuild can't find (`imports @theme/Tabs, and esbuild can't find it`: install it, or add an `alias` in the `esbuild` option).

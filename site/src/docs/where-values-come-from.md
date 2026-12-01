@@ -28,12 +28,17 @@ ssqch trace /guides/pine/
   Collections all, guides
 
   Data (name, value, and the level of the cascade that set it)
-    site       {name, author}        src/_data/site.json
-    section    "guides"              layout _includes/guide.jinja (over layout _includes/base.jinja)
-    layout     "guide.jinja"         src/guides/guides.json
-    level      "hard"                front matter (over src/guides/guides.json, src/guides/2024-03-02-pine.json)
-    title      "Pine"                front matter
-    label      "Pine (hard)"         computed
+    site       {name, author}                                        src/_data/site.json
+    ssqch      {version, generator, env, serving, …}                 built in
+    section    "guides"                                              layout _includes/guide.jinja (over layout _includes/base.jinja)
+    layout     "guide.jinja"                                         src/guides/guides.json
+    tags       [1 item]                                              src/guides/guides.json
+    level      "hard"                                                front matter (over src/guides/guides.json, src/guides/2024-03-02-pine.json)
+    permalink  "/guides/{{ page.fileSlug }}/"                        src/guides/guides.json
+    computed   {label}                                               src/guides/guides.json
+    title      "Pine"                                                front matter
+    page       {url, outputPath, inputPath, fileSlug, …}             built in
+    label      "Pine (hard)"                                         computed
 ```
 
 `--field` shows one value in full, with every level that set it:

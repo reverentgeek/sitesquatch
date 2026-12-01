@@ -24,15 +24,15 @@ Removed (1)
   - /trails/old-growth/
 
 Changed (2)
+  ~ /assets/index.css  (index.3f2a1b4c.css -> index.9d8e7f6a.css)
+      - body { color: #222 }
+      + body { color: #111 }
   ~ /trails/  (text and markup)
       ids removed (links to them break): #old-growth
       - <h2 id="old-growth">
       - Old growth
       + <h2 id="cedar">
       + Cedar
-  ~ /assets/index.css  (index.3f2a1b4c.css -> index.9d8e7f6a.css)
-      - body { color: #222 }
-      + body { color: #111 }
 
 If a folder held an earlier build, its leftover files are among the added and removed: to rule that out, build each side into an empty folder.
 

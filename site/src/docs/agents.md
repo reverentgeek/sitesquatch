@@ -21,13 +21,15 @@ ssqch build --format json
       "code": "schema",
       "message": "src/guides/pine.md: `lvl` isn't a field of this schema (did you mean `level`?) (schema `guides`)",
       "file": "src/guides/pine.md",
+      "line": 3,
       "field": "lvl"
     }
   ],
+  "aliases": [],
   "errors": [
     {
       "code": "template",
-      "message": "rendering index.edge with `edge`: index.edge:4: Cannot read properties of undefined (reading 'toUpperCase') in `guide.data.name`",
+      "message": "rendering index.edge with `edge`: index.edge:7: Cannot read properties of undefined (reading 'toUpperCase') in `guide.data.name`",
       "file": "src/index.edge",
       "line": 7
     }
@@ -36,12 +38,13 @@ ssqch build --format json
 ```
 
 - **Each warning and error** has a `code` and the `message` a person would have read. `file` (from the project root) is there when the problem is in a file that exists, `line` when the line is known, `field` for a [schema](content-schemas.md) problem, and `url` for a problem in a written page, like a broken link.
-- **`line` is a line of the file.** Template languages count from the end of the front matter, which is the number in the message (`index.edge:4`); the report adds the front matter back (`"line": 7`).
+- **`line` is a line of the file**, counted from its first line with the front matter included, and it's the number in the message too (`index.edge:7`).
+- **`aliases`** lists the words from another generator that the build took as ssqch's (`pathPrefix` for `base`): each one's `word`, its `kind`, ssqch's name for it (`use`), `alias`, the generators it comes `from` and where to read `more`. In the terminal, each is the `note: pathPrefix works; ssqch calls it base` line, said once.
 - **The codes:** `config`, `data`, `front-matter`, `template`, `schema`, `conflict` (two pages write the same file), `links`, `images`, `assets`, `fetch`, `passthrough`, `last-modified`, `hook`, `console` (`console.warn` in a config), `template-formats` (files in a template language the site doesn't list), `other-generator`, `foreign-key` and `foreign-global` (another generator's config, front matter or template data), `over-budget` (a [footprint budget](footprint.md)), `slow-call` (a filter, transform or collection of the site's that took a second or more in one call: [Where the time went](build-summary.md#where-the-time-went)), `missing-asset` (from `ssqch serve`), and `build` for anything else.
 - **A build that works** also has `durationMs`, `pages` (`written`, `templates`, `bytes`, and `new` and `gone` since the last build to that folder, or `null` when there wasn't one), `copied`, `removed`, `drafts` (the `draft: true` pages a production build left out), `written` (each page's file, from the output folder), `summary` (the lines plugins add to the [build summary](build-summary.md)) and `timings`.
 - **Standard output is only the report.** The lines a person would have read (an image's `[ssqch] Encoded ...`, and with `--verbose`, `[ssqch] Writing ...` for each page), `console.log` from your config and the output of `beforeBuild` commands go to standard error; `--quiet` leaves the progress lines out.
 
-`ssqch capabilities --format json` says what the installed ssqch supports, so nothing has to be guessed from the documentation of another version: its `version`, `commands`, `json` (every command that prints JSON with `--format json`, and `serve --ready-file`), `features` (`avif`, `fetch`, `sass` and each template language, listed only when this build can do them), `templateLanguages` with their extensions, `configFiles`, `configOptions`, the built-in `modules` with what each exports, `nodeModules` (Node's built-in modules), `globals` and `imageFormats`. Without `--format json` it prints the same as text, under "What's in the pack".
+`ssqch capabilities --format json` says what the installed ssqch supports, so nothing has to be guessed from the documentation of another version: its `version`, `commands`, `json` (every command that prints JSON with `--format json`, and `serve --ready-file`), `features` (`avif`, `fetch`, `sass` and each template language, listed only when this build can do them), `templateLanguages` with their extensions, `configFiles`, `configOptions`, `defaults` (the template formats and engines a config that says nothing gets), `frontMatter` and `dataFiles` (the formats each can be written in), the built-in `modules` with what each exports, `templateFunctions` (the built-in ones, and each plugin's), `nodeModules` (Node's built-in modules), `globals`, `imageFormats`, `starters` and `starterEngines` (what `ssqch init` can write), and `importers` (the generators `ssqch scout` reads). Without `--format json` it prints the same as text, under "What's in the pack".
 
 `ssqch docs` is this documentation, from the package, so it matches the version that's installed and works without the network. Alone, it lists every command, config option, template function and module export with one line each. `ssqch docs base` (or `imagePlugin`, `toc`, `serve`) prints what these docs say about that name and which other sections mention it, `ssqch docs "content schemas"` prints a section, `ssqch docs "On a host > Netlify"` a section inside another (for a title two pages share; a section's list of what's in it writes them that way), and other words search the text. `--all` prints a section with every section under it (`ssqch docs "Configuring a site" --all`), and alone, the whole documentation as one text, to read or to save beside a site. Another generator's word gets ssqch's (`ssqch docs pathPrefix`), and `ssqch docs --from eleventy` lists that generator's words with ssqch's for each, then its trailhead. `--format json` has the same, with each answer's `names`, `section` and `also`.
 
@@ -119,7 +122,7 @@ Draft (1 to write): --write-draft writes them, and never overwrites a file
   ssqch.config.js (a first draft, from eleventy.config.js)
 
 Edits (1): --patch <file> writes them as a patch to review, and changes nothing
-  package.json: @11ty/eleventy -> ssqch 0.14.1 in devDependencies, scripts: eleventy -> ssqch build, eleventy --serve -> ssqch serve
+  package.json: @11ty/eleventy -> ssqch 0.17.0 in devDependencies, scripts: eleventy -> ssqch build, eleventy --serve -> ssqch serve
 ```
 
 **2. Build the reference.** The command is the one scout found. After the move has started, `--commit HEAD` (or the commit before the move) builds the old site and not the working tree, whose `npm run build` is ssqch's by then:
@@ -134,6 +137,7 @@ When the builds don't agree, it says what varies before anything is compared. Wi
 
 ```text
 Varies (4)
+  The same difference on more than one file, the most files first (--ungrouped lists each file with all of it):
   ~ 4 pages, the same but for attribute values: /, /posts/cedar-trail-reopens/, /posts/footprints-at-the-stump/ and 1 more
       - <link href="/style.css?v=p3eijx" rel="stylesheet">
       + <link href="/style.css?v=8fvwrb" rel="stylesheet">
@@ -174,7 +178,7 @@ The two differences are the two to-dos: the home page lists the posts oldest fir
 
 ```text
 $ ssqch scout
-Scouting the Eleventy site in . (found eleventy.config.js): a move under way, with an ssqch.config.js
+Scouting the Eleventy site in . (found eleventy.config.js): a move under way, with ssqch.config.js
 
 3 to do: 3 ssqch does.
 1 done already: ssqch.config.js has `collections.posts`.

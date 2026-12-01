@@ -64,6 +64,7 @@ A page that only sends a reader on (a redirect, with `http-equiv="refresh"`) isn
 $ ssqch patrol --url https://example.com
 Patrol of _site: 168 pages, 156 with a Markdown copy
   robots.txt posted, sitemap posted, llms.txt posted, 404.html posted
+  AI crawlers: training refused (7), search allowed (3), fetch allowed (4)
   Live at https://example.com: asked about 10 pages as an agent and as a browser
 
 All clear: nothing on the trail for an agent to trip on.
