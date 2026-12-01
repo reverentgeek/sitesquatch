@@ -842,7 +842,7 @@ export class Site {
 			file = [path.join(dir, name), ...config.templateFormats.map((ext) => path.join(dir, `${name}.${ext}`))].find(isFile);
 			if (file) break;
 		}
-		if (!file) bail(`layout \`${name}\` not found: no sightings in ${dirs.layouts}${config.themes.length ? " or the theme" : ""}${this.closestLayout(name)}`);
+		if (!file) bail(`layout \`${name}\` not found: no sightings in ${shown(dirs.root, dirs.layouts)}${config.themes.length ? " or the theme" : ""}${this.closestLayout(name)}`);
 		let parsed: { data: Data; body: string };
 		try {
 			parsed = parseFrontMatter(readText(file));

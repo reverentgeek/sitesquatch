@@ -9,6 +9,19 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## 0.17.1 - 2026-12-01
+
+### Changed
+
+- A new site's first `ssqch serve` opens with the build, not a note about git: the note that a
+  project with no commits dates its pages by their files' times is said by a production build
+  only. `ssqch trace` still says why a page has its file's time.
+
+### Fixed
+
+- A layout that isn't there names the layouts folder from the project root (`no sightings in
+  src/_includes`), as every other message names a file. It printed the folder's whole path.
+
 ## 0.17.0 - 2026-11-30
 
 ### Breaking

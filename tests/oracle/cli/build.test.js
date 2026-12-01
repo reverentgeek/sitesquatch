@@ -343,6 +343,11 @@ test("last_modified_outside_a_repository_is_quiet", () => {
 	assert.ok(r.log.includes("note: `lastModified: \"git\"`, but the project isn't in a git repository, so 1 page uses its file's time for page.lastModified, and none has page.updated. `git init` and a first commit date them"), r.log);
 	assert.equal(read(dir, "_site/index.html"), "2026-01-01T00:00:00.000Z");
 	assert.ok(!ssqch(["build", "--root", dir, "--quiet"]).log.includes("note:"));
+	// DELIBERATE (0.17.1): a development build, a new site's first `ssqch serve`, says nothing: its
+	// first minute shouldn't open with a note about dates that aren't going anywhere yet. A
+	// production build still says it, and `ssqch trace` says why for a page.
+	const dev = ssqch(["build", "--root", dir, "--env", "development"]);
+	assert.ok(dev.ok && !dev.log.includes("note:"), dev.log);
 });
 
 // Added in 0.16.2: `page.updated` is a post's "updated" date, which the file's first commit doesn't
