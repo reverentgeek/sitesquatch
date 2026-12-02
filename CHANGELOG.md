@@ -9,6 +9,14 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## Unreleased
+
+### Added
+
+- `ssqch patrol` finds a tag missing its `>` (`broken-tag`): `<img alt="" <p>` takes the
+  paragraph in as an attribute, and browsers drop it without a word. It quotes the first one with
+  its file and line, and checks every HTML file, a 404 and a fetched piece included.
+
 ## 0.17.1 - 2026-12-01
 
 ### Changed

@@ -78,3 +78,19 @@ test("patrol_reports_the_ai_policy", () => {
 	r = ssqch(["patrol", path.join(dir, "_site")]);
 	assert.ok(r.stdout.includes("\n  AI crawlers: training 6 refused, 1 allowed, search refused (3), fetch refused (4)\n"), r.stdout);
 });
+
+// Added in 0.17.2 (Pack Mule, E4): a tag that lost its `>` takes the next tag in as an attribute,
+// and the page ships without it. 62 of Pack Mule's pages did, and every step that parses HTML
+// passed them. patrol names each file, and where the first one is.
+test("patrol_warns_about_a_tag_missing_its_gt", () => {
+	const dir = project({
+		"_site/index.html": "<!doctype html><html><head><title>Gear</title></head><body><main><h1>Gear</h1>\n<img src=\"/stump.jpg\" alt=\"\" loading=\"eager\"\n<p>Pine cones.</p></main></body></html>",
+		"_site/ok/index.html": "<!doctype html><html><head><title>Ok</title></head><body><main><h1>Ok</h1><p title=\"1 < 2\">3 < 4</p><script>if (a <b<c) go();</script></main></body></html>",
+	}, "patrol-broken-tag");
+	const r = ssqch(["patrol", path.join(dir, "_site"), "--format", "json"]);
+	assert.equal(r.code, 1, r.log);
+	const broken = JSON.parse(r.stdout).warnings.find((w) => w.code === "broken-tag");
+	assert.deepEqual(broken?.files, ["index.html"], r.stdout);
+	const text = ssqch(["patrol", path.join(dir, "_site")]);
+	assert.ok(text.stdout.includes("warn[broken-tag]: HTML files with a tag missing its `>`") && text.stdout.includes("`<img src=\"/stump.jpg\" alt=\"\" loading=\"eager\" <p` on line 2 of index.html"), text.stdout);
+});

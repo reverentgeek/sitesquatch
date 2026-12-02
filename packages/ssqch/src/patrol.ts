@@ -5,12 +5,14 @@
 // Spec and isitagentready.com): the posted signs (robots.txt, a sitemap, llms.txt, a real 404),
 // each page's shape (one <h1>, its content in <main> or <article> and early in the page, a
 // description), and each page's Markdown copy (there when it's linked, the page's own text, not
-// too long for an agent's fetch, code fences that close, links that work from anywhere).
+// too long for an agent's fetch, code fences that close, links that work from anywhere), and
+// every HTML file for a tag missing its `>`, which takes the next tag in without a word.
 import { percentDecode } from "./serve/http.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { markdown } from "./api.ts";
 import { htmlText } from "./content.ts";
+import { rewriteHtml } from "./html.ts";
 import { bail } from "./diagnostics.ts";
 import { compareText } from "./paths.ts";
 import { CRAWLERS } from "./modules/robots.ts";
@@ -61,6 +63,41 @@ const urlOf = (file: string) => `/${file.replace(/(^|\/)index\.html?$/, "$1")}`;
 // `<em>`) stay as they are, so `pine<em>cone</em>s` is still one.
 const BLOCK_EDGE = /<\/?(?:address|article|aside|blockquote|dd|details|dialog|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|summary|table|tbody|td|tfoot|th|thead|tr|ul|caption)\b[^>]*>/gi;
 const textOf = (html: string) => htmlText(html.replace(/<(script|style|svg|template|noscript)\b[\s\S]*?<\/\1\s*>/gi, " ").replace(BLOCK_EDGE, (tag) => ` ${tag} `));
+
+/**
+ * The first tag in `html` that has a `<` inside it, as the tokenizer reads it, or undefined: a
+ * tag that lost its `>` (`<img alt="" <p>`) takes the next tag in as an attribute named `<p`, so
+ * the paragraph is never opened. Browsers read it the same way and say nothing, and so did every
+ * step that parses HTML (Pack Mule shipped 62 pages like it). Inside quotes a `<` is a value's,
+ * and in a script or a style it's text, so neither counts.
+ */
+export function brokenTag(html: string): { line: number; excerpt: string } | undefined {
+	let at = -1;
+	let bad = "";
+	rewriteHtml(html, {
+		tag(tag) {
+			if (at !== -1) return;
+			const name = tag.name.includes("<") ? tag.name : tag.names().find((n) => n.includes("<"));
+			if (name === undefined) return;
+			at = tag.start;
+			bad = name;
+		},
+	});
+	if (at === -1) return undefined;
+	// From the tag's `<` to the end of the name with the `<` in it, its middle cut when it's long.
+	const from = html.slice(at, at + 2000);
+	const where = from.toLowerCase().indexOf(bad, 1);
+	let excerpt = (where === -1 ? from.slice(0, 60) : from.slice(0, where + bad.length)).replace(/\s+/g, " ");
+	if (excerpt.length > 60) {
+		// The tag's name, then as many of its last attributes as fit, whole.
+		const name = /^<[^\s/>]+/.exec(excerpt)?.[0] ?? "<";
+		const attributes = excerpt.slice(name.length).match(/[^\s"'=]+(?:=(?:"[^"]*"|'[^']*'|[^\s"'>]*))?/g) ?? [];
+		let tail = attributes.pop() ?? "";
+		while (attributes.length && tail.length + attributes[attributes.length - 1].length < 40) tail = `${attributes.pop()} ${tail}`;
+		excerpt = `${name} … ${tail}`;
+	}
+	return { line: html.slice(0, at).split("\n").length, excerpt };
+}
 
 /** The part of a page inside its first `<name>` and the last `</name>`, or undefined. */
 function part(html: string, name: string): { start: number; html: string } | undefined {
@@ -281,6 +318,15 @@ export function patrol(dir: string): Patrol {
 	let copies = 0;
 	const withCopies: Array<{ page: string; copy: string }> = [];
 	const pageUrls: string[] = [];
+	// A tag with a `<` inside it, in every HTML file: a page's, a 404's or a piece a script fetches.
+	let firstBroken: string | undefined;
+	for (const file of files.filter((f) => /\.html?$/i.test(f))) {
+		const broken = brokenTag(read(file));
+		if (!broken) continue;
+		firstBroken ??= `\`${broken.excerpt}\` on line ${broken.line} of ${file}`;
+		say("broken-tag", `HTML files with a tag missing its \`>\`: the next tag becomes its attribute, and browsers drop it without a word (the first, ${firstBroken})`, file);
+	}
+
 	for (const file of pages) {
 		const html = read(file);
 		// A page that only sends a reader on (a redirect) isn't one to check.
