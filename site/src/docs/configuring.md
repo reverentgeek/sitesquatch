@@ -41,9 +41,6 @@ export default defineConfig(({ env }) => ({
 }));
 ```
 
-> [!NOTE]
-> **Not released yet.** `$SSQCH_OUTPUT` in a hook's command on Windows, `strict` stopping the build for a template `templateFormats` leaves out, and `ssqch init` saying when the starter's git dates have no commits, ship with the next version of ssqch.
-
 The default export is the config: an object, or a function (sync or async) that gets `{ env, serving }` and returns one. `defineConfig` returns whatever you give it; it's there so the file reads like a config. Every key is optional:
 
 | Key | What it does |
