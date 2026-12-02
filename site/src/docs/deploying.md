@@ -56,7 +56,7 @@ import fs from "node:fs";
 export default defineConfig(({ env }) => ({
   afterBuild: env === "production" ? [
     ({ dirs }) => fs.rmSync(`${dirs.output}pagefind`, { recursive: true, force: true }),
-    { run: "npx -y pagefind@1.6.0 --site dist" },
+    { run: "npx -y pagefind@1.6.0 --site $SSQCH_OUTPUT" },
   ] : [],
 }));
 ```
@@ -68,7 +68,7 @@ The first hook empties the last index: Pagefind names its files by their content
 ```js
 afterBuild: [
   { run: ({ dirs }) => fs.rmSync(`${dirs.output}pagefind`, { recursive: true, force: true }), reads: "output" },
-  { run: "npx -y pagefind@1.6.0 --site dist", reads: "output" },
+  { run: "npx -y pagefind@1.6.0 --site $SSQCH_OUTPUT", reads: "output" },
 ],
 ```
 

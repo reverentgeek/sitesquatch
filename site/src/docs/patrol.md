@@ -20,6 +20,8 @@ warn[no-description]: pages with no <meta name="description">: what search resul
 
 It reads the site's output folder, or any build folder you name, another generator's included (`ssqch patrol _site` before a move shows what the move can fix). It needs no config and changes nothing. With `--format json`, standard output is one JSON document: `pages`, `copies` (the pages with a Markdown copy), `signs` (`robots`, `sitemap`, `llms` and `notFound`, each `true` or `false`), `ai` (when there's a robots.txt: `training`, `search` and `fetch`, each with how many of the AI crawlers `robotsPlugin()` knows are `allowed` and `refused`) and `warnings`, each with its `code`, `message` and every one of its `files`. It exits with 0 when it found nothing, 1 when it warned, and 2 on an error (a folder that isn't there), so a CI step can run it after the build.
 
+`--allow <codes>` accepts warnings you know about, by code, comma-separated: `ssqch patrol --allow placeholder-url` before the first deploy, when the site has no real address yet. An accepted warning is still listed, after the rest (`Accepted with --allow: placeholder-url (14 files).`, or after `All clear` when nothing else is left), and in the JSON report as `allowed` (each with its `code`, `message` and `files`, as `warnings` has them), but it doesn't count toward the exit code. A code patrol doesn't have is an error that names the nearest (`--allow placeholder-urls: patrol has no such code (did you mean placeholder-url?)`), since a misspelled one would accept nothing without a word. Take it off once the warning is fixed: it hides the code for every file, a new one included.
+
 The `AI crawlers` line reads `robots.txt` the way each crawler does: the group that names it, or the `*` group when none does, and it's kept out by `Disallow: /`. It counts the crawlers `robotsPlugin()` writes rules for, by what they're for (training models, AI search, a fetch a person asked for; [robots.txt](robots.md) lists them), so it answers "what does my site let AI do?" for any build, `robotsPlugin()`'s or a robots.txt of your own. A purpose split both ways says so: `training 5 refused, 2 allowed`.
 
 ## What patrol checks
@@ -27,7 +29,7 @@ The `AI crawlers` line reads `robots.txt` the way each crawler does: the group t
 Each warning has a code. The checks are the ones a build folder can answer from the two public lists of what agents need (the Agent-Friendly Documentation Spec and isitagentready.com), and with `--url`, how the deployed site answers ([below](#the-live-site)).
 
 > [!NOTE]
-> **Not released yet.** `broken-tag` ships with the next version of ssqch.
+> **Not released yet.** `broken-tag` and `--allow` ship with the next version of ssqch.
 
 | Code | What it means, and the fix |
 | --- | --- |

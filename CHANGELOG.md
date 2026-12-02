@@ -11,11 +11,33 @@ where that version matches.
 
 ## Unreleased
 
+### Breaking
+
+- With `strict` on, which the starters turn on, a template in a language `templateFormats`
+  doesn't list stops the build (`template-formats`), where it was a warning: the page was left
+  out of a build that passed, and shipped without it. To keep such a file out on purpose, list it
+  in `ignore`; to render it, add its language to `templateFormats`.
+
 ### Added
 
 - `ssqch patrol` finds a tag missing its `>` (`broken-tag`): `<img alt="" <p>` takes the
   paragraph in as an attribute, and browsers drop it without a word. It quotes the first one with
   its file and line, and checks every HTML file, a 404 and a fetched piece included.
+- `ssqch patrol --allow placeholder-url` accepts a warning you know about, by code: still listed,
+  in the JSON report as `allowed`, and not counted in the exit code, so a site before its first
+  deploy can patrol clear without hiding its placeholder address. A misspelled code is an error.
+
+### Fixed
+
+- `$SSQCH_OUTPUT` in a hook's command works on Windows. Commands run through `cmd` there, which
+  passed it on as those letters, so the docs' Pagefind hook failed the build; ssqch now fills in
+  its own variables itself, and one line works on every system.
+- The docs starter's search follows `--output`: its Pagefind hook named `dist`, so `ssqch build
+  --output other` shipped `other/` with no search and indexed `dist/` behind its back. The
+  example sites and the docs' Pagefind recipes had the same line.
+- `ssqch serve` stops when the `npx` or terminal that started it goes away on Windows, which sends
+  it nothing: the server kept its port for hours.
+- The docs starter's schema takes no empty title: `title: ""` built a page with an empty heading.
 
 ## 0.17.1 - 2026-12-01
 

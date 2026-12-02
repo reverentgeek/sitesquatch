@@ -164,6 +164,15 @@ test("init_starts_a_docs_site", () => {
 	r = ssqch(["build", "--root", d], { env: NO_SEARCH });
 	assert.ok(r.ok && !r.log.includes("warn") && rd("docs/guides/search/index.html").includes("<title>Search | Squatch Docs</title>"), r.log);
 	assert.ok(isFile(dir, "dist/assets/docs.js") && isFile(dir, "dist/highlight.css"));
+	// DELIBERATE (0.17.2): a title with nothing in it stops the build, as a missing one does. "string"
+	// took `title: ""`, and the page built with an empty heading (the Mac control run, 2026-12-02).
+	const search = read(dir, "src/docs/guides/search.md");
+	for (const title of ["\"\"", "\"  \""]) {
+		write(dir, { "src/docs/guides/search.md": search.replace("title: Search", `title: ${title}`) });
+		r = ssqch(["build", "--root", d], { env: NO_SEARCH });
+		assert.ok(!r.ok && r.log.includes("src/docs/guides/search.md: `title` needs some text (schema `docs`)"), r.log);
+	}
+	write(dir, { "src/docs/guides/search.md": search });
 
 	for (const engine of ["njk", "edge", "liquid", "hbs", "ejs"]) {
 		const other = fresh(`init-docs-${engine}`);

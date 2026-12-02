@@ -94,3 +94,25 @@ test("patrol_warns_about_a_tag_missing_its_gt", () => {
 	const text = ssqch(["patrol", path.join(dir, "_site")]);
 	assert.ok(text.stdout.includes("warn[broken-tag]: HTML files with a tag missing its `>`") && text.stdout.includes("`<img src=\"/stump.jpg\" alt=\"\" loading=\"eager\" <p` on line 2 of index.html"), text.stdout);
 });
+
+// Added in 0.17.2 (the 2026-12-02 runs): a site before its first deploy has a placeholder address,
+// and patrol exited 1 for it with no way to say it's known. --allow takes codes: still listed, not
+// counted; a code patrol doesn't have is an error.
+test("patrol_allows_a_known_warning", () => {
+	const page = "<!doctype html><html><head><title>Trail</title><meta name=\"description\" content=\"The Cedar trail\"><link rel=\"canonical\" href=\"https://example.com/\"></head><body><main><h1>Trail</h1></main></body></html>";
+	const dir = project({ "_site/index.html": page, "_site/404.html": page.replace("<h1>Trail</h1>", "<h1>Off the trail</h1>"), "_site/robots.txt": "User-agent: *\nAllow: /\n" }, "patrol-allow");
+	const site = path.join(dir, "_site");
+	let r = ssqch(["patrol", site, "--format", "json"]);
+	assert.equal(r.code, 1, r.log);
+	assert.deepEqual(JSON.parse(r.stdout).warnings.map((w) => w.code), ["no-sitemap", "no-llms", "placeholder-url"]);
+	r = ssqch(["patrol", site, "--allow", "placeholder-url,no-sitemap,no-llms", "--format", "json"]);
+	assert.equal(r.code, 0, r.log);
+	const report = JSON.parse(r.stdout);
+	assert.deepEqual([report.warnings, report.allowed.map((w) => w.code)], [[], ["no-sitemap", "no-llms", "placeholder-url"]]);
+	r = ssqch(["patrol", site, "--allow", "placeholder-url"]);
+	assert.equal(r.code, 1, r.log);
+	assert.ok(r.stdout.includes("\nAccepted with --allow: placeholder-url (1 file).\n"), r.stdout);
+	r = ssqch(["patrol", site, "--allow", "placeholder-urls"]);
+	assert.equal(r.code, 2, r.log);
+	assert.ok(r.stderr.includes("--allow placeholder-urls: patrol has no such code (did you mean placeholder-url?)"), r.stderr);
+});

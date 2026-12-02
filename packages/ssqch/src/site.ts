@@ -623,15 +623,25 @@ export class Site {
 		return files.sort(comparePaths);
 	}
 
-	/** Warns about templates the site doesn't render: usually a missing `templateFormats` entry. */
+	/**
+	 * Warns about templates the site doesn't render: usually a missing `templateFormats` entry.
+	 * Under `strict` it's an error: a page left out of a build that passes ships without it (an
+	 * about page in Liquid, the Mac control run of 2026-12-02), and `strict`, which the starters
+	 * turn on, is a site asking for what's wrong to stop the build.
+	 */
 	private warnUnrendered(unrendered: Map<string, string[]>): void {
+		const found: Diagnostic[] = [];
 		for (const ext of [...unrendered.keys()].sort()) {
 			const paths = unrendered.get(ext)!.sort();
 			const n = paths.length;
 			const which = n === 1 ? `${paths[0]} isn't rendered` : `${n} .${ext} files aren't rendered (${paths.slice(0, 3).join(", ")}${n > 3 ? ", ..." : ""})`;
 			const them = n === 1 ? "it" : "them";
-			warn(warning("template-formats", `${which}: templateFormats is ${this.config.templateFormats.join(", ")}. Add "${ext}" to render ${them}, or list ${them} in \`ignore\`.`, { file: paths[0] }));
+			const message = `${which}: templateFormats is ${this.config.templateFormats.join(", ")}. Add "${ext}" to render ${them}, or list ${them} in \`ignore\`.`;
+			if (this.config.strict) found.push(errorOf("template-formats", `${message} strict is on, so a page left out stops the build.`, { file: paths[0] }));
+			else warn(warning("template-formats", message, { file: paths[0] }));
 		}
+		if (found.length === 1) throw new Diagnostics(found[0].message, found);
+		if (found.length) throw new Diagnostics(`${found.length} kinds of template aren't rendered:\n  - ${found.map((d) => d.message).join("\n  - ")}`, found);
 	}
 
 	/**

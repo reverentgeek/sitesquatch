@@ -57,7 +57,8 @@ const DOCS_STARTER: Array<[string, string]> = [
  * start and the first build has nothing to say about stale types. `init.test.ts` keeps them equal
  * to the starter's config.
  */
-export const DOCS_SCHEMAS: Array<[name: string, typescript: string]> = [["docs", "{\n\t\t\ttitle: string;\n\t\t\tdescription?: string;\n\t\t}"]];
+// `title` is a rule (a title with words in it), which `ssqch types` writes as `any`.
+export const DOCS_SCHEMAS: Array<[name: string, typescript: string]> = [["docs", "{\n\t\t\ttitle: any;\n\t\t\tdescription?: string;\n\t\t}"]];
 
 /** What `ssqch init --starter` can create. */
 export const STARTERS = ["site", "docs"];

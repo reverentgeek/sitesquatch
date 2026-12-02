@@ -120,9 +120,9 @@ const COMMANDS: Array<Command & { stage?: number; own?: boolean }> = [
 	{
 		name: "patrol",
 		about: "Check a build for what agents and crawlers read: robots.txt, the sitemap, llms.txt, Markdown copies, headings and descriptions",
-		options: [{ long: "url", value: "URL", help: "Also ask the deployed site at this address about ten of the build's pages, as an agent and as a browser" }, FORMAT],
+		options: [{ long: "url", value: "URL", help: "Also ask the deployed site at this address about ten of the build's pages, as an agent and as a browser" }, { long: "allow", value: "CODES", help: "Warnings to accept, by code, comma-separated (placeholder-url before the first deploy): still listed, and not counted in the exit code" }, FORMAT],
 		positionals: [{ name: "DIR", help: "The build folder (default: the site's output folder)", required: false, path: true }],
-		afterHelp: "It reads a build folder, any generator's, so build first:\n\n  ssqch build\n  ssqch patrol                    (the site's output folder)\n  ssqch patrol _site              (another generator's build, before a move)\n  ssqch patrol --url https://example.com   (and how the deployed site answers)\n  ssqch patrol --format json\n\nEach warning has a code (`ssqch docs \"what patrol checks\"` says what each means). Exits with 0 when it found nothing, 1 when\nit warned, and 2 on an error.",
+		afterHelp: "It reads a build folder, any generator's, so build first:\n\n  ssqch build\n  ssqch patrol                    (the site's output folder)\n  ssqch patrol _site              (another generator's build, before a move)\n  ssqch patrol --url https://example.com   (and how the deployed site answers)\n  ssqch patrol --format json\n  ssqch patrol --allow placeholder-url    (known, until the real address is set)\n\nEach warning has a code (`ssqch docs \"what patrol checks\"` says what each means). Exits with 0 when it found nothing, 1 when\nit warned, and 2 on an error.",
 	},
 	{
 		name: "init",
@@ -373,7 +373,7 @@ export async function main(argv: string[]): Promise<number> {
 	const top = Number(value("top") ?? "5");
 	// Two build folders need no config, and neither does a folder given to `footprint`.
 	if (command === "diff") return runDiff(cli.positionals, { exact: flag("exact"), ignore: many("ignore"), only: many("only"), exclude: many("exclude"), ungrouped: flag("ungrouped"), text: flag("text"), lines: Number(value("lines") ?? "10"), format });
-	if (command === "patrol" && cli.positionals[0] !== undefined) return runPatrol(cli.positionals[0], cli.positionals[0], format, value("url"));
+	if (command === "patrol" && cli.positionals[0] !== undefined) return runPatrol(cli.positionals[0], cli.positionals[0], format, value("url"), value("allow"));
 	if (command === "footprint" && cli.positionals[0] !== undefined) {
 		try {
 			await runFootprint(cli.positionals[0], cli.positionals[0], top, format, process.cwd());
@@ -446,7 +446,7 @@ export async function main(argv: string[]): Promise<number> {
 			await runTrace(config, cli.positionals[0], value("field"), format);
 			return 0;
 		}
-		if (command === "patrol") return runPatrol(shownDir(config, config.output), shownOutput(config), format, value("url"));
+		if (command === "patrol") return runPatrol(shownDir(config, config.output), shownOutput(config), format, value("url"), value("allow"));
 		if (command === "footprint") {
 			const dirs = dirsOf(config);
 			// Read from the folder as 0.7 named it, so an error names it the same way (`nope/_site`).
@@ -553,12 +553,16 @@ async function runDiff(dirs: string[], options: { exact: boolean; ignore: string
 	}
 }
 
-/** `ssqch patrol`: what agents and crawlers find in the build in `dir`, and with `url`, how the deployed site answers them. 0 when it's clear, 1 when it warned, 2 on an error. */
-async function runPatrol(dir: string, shown: string, format: string, url?: string): Promise<number> {
+/** `ssqch patrol`: what agents and crawlers find in the build in `dir`, and with `url`, how the deployed site answers them. 0 when it's clear (or every warning is one `allow` names), 1 when it warned, 2 on an error. */
+async function runPatrol(dir: string, shown: string, format: string, url?: string, allow?: string): Promise<number> {
 	try {
 		checkFormat(format);
-		const { patrol, patrolJson, patrolLive, patrolText } = await import("./patrol.ts");
-		const report = url === undefined ? patrol(dir) : await patrolLive(patrol(dir), url);
+		const { allowFindings, checkCodes, patrol, patrolJson, patrolLive, patrolText } = await import("./patrol.ts");
+		const allowed = allow === undefined ? undefined : allow.split(",").map((code) => code.trim()).filter(Boolean);
+		// A misspelled code is an error before the folder is read or a live site asked.
+		if (allowed) checkCodes(allowed);
+		const found = url === undefined ? patrol(dir) : await patrolLive(patrol(dir), url);
+		const report = allowed ? allowFindings(found, allowed) : found;
 		process.stdout.write(format === "json" ? JSON.stringify(patrolJson(report, shown), null, 2) + "\n" : patrolText(report, shown));
 		return report.findings.length ? 1 : 0;
 	} catch (e) {

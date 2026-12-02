@@ -36,5 +36,21 @@ export function commandLine(command: string, root: string, vars: Record<string, 
 	env.PATH = toolPath(root);
 	if (process.platform !== "win32") return { file: "/bin/sh", args: ["-c", command], options: { cwd: root, env } };
 	// `/s` and the quotes: what's between them runs as it was written, quotes and all.
-	return { file: process.env.ComSpec ?? "cmd.exe", args: ["/s", "/c", `"${command}"`], options: { cwd: root, env, windowsVerbatimArguments: true } };
+	return { file: process.env.ComSpec ?? "cmd.exe", args: ["/s", "/c", `"${withVarsFilledIn(command, vars)}"`], options: { cwd: root, env, windowsVerbatimArguments: true } };
+}
+
+/**
+ * A command for `cmd`, with ssqch's own variables written as `sh` writes them (`$SSQCH_OUTPUT`,
+ * `${SSQCH_OUTPUT}`) filled in, so one line works on every system. `cmd` reads `%SSQCH_OUTPUT%`
+ * and passes `$SSQCH_OUTPUT` on as those letters: the docs' Pagefind hook indexed a folder called
+ * `$SSQCH_OUTPUT` and failed the build, and the docs starter named `dist` instead, which
+ * `--output` then left without search (the Windows runs, 2026-12-02). Only names in `vars` (what
+ * ssqch sets for the command) are filled in, a whole name at a time as `sh` reads one, so a
+ * command's own `$` (`$HOME`, a regular expression) is left to it.
+ */
+export function withVarsFilledIn(command: string, vars: Record<string, string>): string {
+	return command.replace(/\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g, (whole, braced: string | undefined, bare: string | undefined) => {
+		const name = (braced ?? bare) as string;
+		return Object.hasOwn(vars, name) ? vars[name] : whole;
+	});
 }

@@ -16,7 +16,7 @@ Two examples are inspired by a real-world site: [`versioned-docs`](https://githu
 | `static/` | `passthrough: [{ "static": "." }]` |
 | `@docusaurus/plugin-sitemap` | `sitemapPlugin({ url })` from `ssqch/sitemap` |
 | `@docusaurus/plugin-client-redirects` | `redirectsPlugin({ redirects })` from `ssqch/redirects` (real pages or `_redirects` lines, not client-side redirects) |
-| Algolia DocSearch, or a local search plugin | [Pagefind](https://pagefind.app) after the build: `afterBuild: { run: "npx -y pagefind --site dist" }` (see the `docs-sidebar` example) |
+| Algolia DocSearch, or a local search plugin | [Pagefind](https://pagefind.app) after the build: `afterBuild: { run: "npx -y pagefind --site $SSQCH_OUTPUT" }` (see the `docs-sidebar` example) |
 | `themeConfig.prism` | `markdown: { highlight: true }`; colors from `/highlight.css` and its `--hl-*` properties |
 | `prism.additionalLanguages` | Nothing to list for most: about 200 languages are built in, under Prism's names too (`jsx`, `tsx`, `jsonc`, `bash`). One that isn't is plain text, and the build warns once a build for each, with the page: give it `markdown: { highlight: { languages } }`, as a function that returns tokens, an alias (`{ "js-nocheck": "js" }`) or a `.sublime-syntax` file (`ssqch docs languages`) |
 | `onBrokenLinks: "throw"` | `linksPlugin()`: broken links and anchors fail production builds |

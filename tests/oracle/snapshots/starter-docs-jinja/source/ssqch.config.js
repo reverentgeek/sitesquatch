@@ -50,11 +50,13 @@ export default defineConfig(({ env }) => ({
   // Highlight code while building; pages link /highlight.css.
   markdown: { highlight: true },
 
-  // Every page in src/docs/ needs a title. A misspelled front matter key is a warning.
+  // Every page in src/docs/ needs a title with words in it: "string" alone takes
+  // title: "", which builds a page with an empty heading. A misspelled front matter
+  // key is a warning.
   schemas: {
     docs: {
       files: "docs/**/*.md",
-      fields: { title: "string", description: "string?" },
+      fields: { title: (title) => (typeof title === "string" && title.trim() !== "") || "needs some text", description: "string?" },
       unknown: "warn",
     },
   },
@@ -78,8 +80,8 @@ export default defineConfig(({ env }) => ({
 
   data: { search: searching(env) },
   // Pagefind names its files by their contents, so the last index is emptied first: its old
-  // files would stay in dist/ beside the new ones.
-  afterBuild: searching(env) ? [({ dirs }) => fs.rmSync(`${dirs.output}pagefind`, { recursive: true, force: true }), { run: "npx -y pagefind@1.6.0 --site dist" }] : [],
+  // files would stay in the output folder beside the new ones.
+  afterBuild: searching(env) ? [({ dirs }) => fs.rmSync(`${dirs.output}pagefind`, { recursive: true, force: true }), { run: "npx -y pagefind@1.6.0 --site $SSQCH_OUTPUT" }] : [],
 
   plugins: [
     // Broken internal links (and anchors) fail a production build.
