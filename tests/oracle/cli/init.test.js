@@ -261,3 +261,21 @@ test("init_beside_a_config_of_its_own_leaves_the_starters_pages_out", () => {
 	r = ssqch(["build", "--root", dir]);
 	assert.ok(r.ok, r.log);
 });
+
+// DELIBERATE (0.17.2): `--root` names the folder to create, as it names the site's folder for every
+// other command. It was ignored: `ssqch init --root site` wrote the starter where it ran and
+// exited 0 (found 2026-12-02). Two different folders is an error.
+test("init_takes_root_as_its_folder", () => {
+	const where = tempDir("init-root");
+	fs.mkdirSync(path.join(where, "here"));
+	let r = ssqch(["init", "--root", "../site", "--quiet"], { cwd: path.join(where, "here") });
+	assert.ok(r.ok, r.log);
+	assert.ok(isFile(where, "site/ssqch.config.js"), r.log);
+	assert.deepEqual(fs.readdirSync(path.join(where, "here")), []);
+	r = ssqch(["init", "site", "--root", "site", "--quiet"], { cwd: where });
+	assert.ok(r.ok, r.log);
+	r = ssqch(["init", "a", "--root", "b"], { cwd: where });
+	assert.equal(r.code, 2, r.log);
+	assert.ok(r.stderr.includes("ssqch init got two folders, a and --root b: name one (`ssqch init <dir>`)"), r.stderr);
+	assert.ok(!exists(where, "a") && !exists(where, "b"), r.log);
+});

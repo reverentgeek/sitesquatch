@@ -131,7 +131,7 @@ const COMMANDS: Array<Command & { stage?: number; own?: boolean }> = [
 			{ long: "starter", value: "NAME", help: "What to start with: site (a small blog) or docs (documentation with a sidebar, tabs and search)", default: "site" },
 			{ long: "engine", value: "NAME", help: "The template language for the starter's layouts and templates: jinja, njk, edge, liquid, hbs or ejs", default: DEFAULT_ENGINE },
 		],
-		positionals: [{ name: "dir", help: "Where to create it (default: the current folder)", required: false, default: "." }],
+		positionals: [{ name: "dir", help: "Where to create it (default: --root, or the current folder)", required: false, default: "." }],
 		own: true,
 	},
 	{ name: "types", about: "Write ssqch.d.ts, the types editors use for ssqch.config.js", options: [{ long: "out", value: "out", help: "Where to write it (default ssqch.d.ts, or ssqch-schemas.d.ts with --schemas-only)" }, { long: "schemas-only", help: "Write only the site's schemas as types, for code that runs in the browser" }], positionals: [], own: true },
@@ -353,7 +353,17 @@ export async function main(argv: string[]): Promise<number> {
 
 	// The commands that don't build the site.
 	switch (command) {
-		case "init": return (await import("./commands/init.ts")).runInit({ dir: cli.positionals[0] ?? ".", starter: value("starter") ?? "site", engine: value("engine") ?? DEFAULT_ENGINE, quiet: flag("quiet") });
+		case "init": {
+			// Every other command takes the site's folder as --root, so an agent tries it here: it's the
+			// folder to create (it was ignored, and the starter landed where the command ran). Two
+			// different folders is a mistake to say, not to choose between.
+			const given = cli.positionals[0], root = value("root");
+			if (given !== undefined && root !== undefined && path.resolve(given) !== path.resolve(root)) {
+				process.stderr.write(`${diagnostics.red("error:")} ssqch init got two folders, ${given} and --root ${root}: name one (\`ssqch init <dir>\`)\n`);
+				return 2;
+			}
+			return (await import("./commands/init.ts")).runInit({ dir: given ?? root ?? ".", starter: value("starter") ?? "site", engine: value("engine") ?? DEFAULT_ENGINE, quiet: flag("quiet") });
+		}
 		case "capabilities": return (await import("./commands/capabilities.ts")).runCapabilities(format, CAPABILITY_ORDER);
 		case "docs": return (await import("./commands/docs.ts")).runDocs(GRAMMAR, { query: cli.positionals, from: value("from"), format, all: flag("all") });
 		case "sighting": return (await import("./commands/sighting.ts")).runSighting(path.resolve(value("root") ?? "."));

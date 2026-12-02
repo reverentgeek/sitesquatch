@@ -38,6 +38,9 @@ where that version matches.
 - `ssqch serve` stops when the `npx` or terminal that started it goes away on Windows, which sends
   it nothing: the server kept its port for hours.
 - The docs starter's schema takes no empty title: `title: ""` built a page with an empty heading.
+- `ssqch init --root my-site` creates the site in `my-site`, as `ssqch init my-site` does: it
+  ignored `--root`, wrote the starter where it ran and said it had worked. Naming two different
+  folders is an error.
 
 ## 0.17.1 - 2026-12-01
 

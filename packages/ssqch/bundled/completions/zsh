@@ -216,7 +216,7 @@ _arguments "${_arguments_options[@]}" : \
 '--verbose[Also list every page written, and the slowest images to encode]' \
 '-h[Print help]' \
 '--help[Print help]' \
-'::dir -- Where to create it (default\: the current folder):_default' \
+'::dir -- Where to create it (default\: --root, or the current folder):_default' \
 && ret=0
 ;;
 (types)
