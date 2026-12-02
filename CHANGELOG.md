@@ -9,6 +9,14 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## 0.18.1 - 2026-12-02
+
+### Fixed
+
+- The package on npm shows the same README as the repository, with the new SiteSquatch drawing:
+  its README was a shorter copy kept by hand, which had fallen behind. The package's build now
+  carries the repository's README, its links and pictures pointing at GitHub at the release's tag.
+
 ## 0.18.0 - 2026-12-02
 
 ### Breaking
