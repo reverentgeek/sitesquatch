@@ -298,7 +298,7 @@ declare module "ssqch" {
 		ignore?: string | string[];
 		/** Page bundles: copy the other files in a folder whose page is `index.*` (images, downloads) next to the page. Default `false`. (It was `bundles` before 0.17.) */
 		pageBundles?: boolean;
-		/** Printing an undefined value (`{{ titel }}`) is an error, in every template language. Conditionals and defaults still work. Default `false`. */
+		/** Printing an undefined value (`{{ titel }}`) is an error, in every template language, and so is a template left out because `templateFormats` doesn't list its language. Conditionals and defaults still work. Default `false`. */
 		strict?: boolean;
 		/** Jinja's settings for `.jinja` and `.j2` templates. `autoescape: false` prints values as they are (`| e` still escapes); default `true`, or `false` with `fromMkdocs({ templates: true })`, since MkDocs' Jinja doesn't escape. `.njk` always escapes. */
 		jinja?: { autoescape?: boolean };

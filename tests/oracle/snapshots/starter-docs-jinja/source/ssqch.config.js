@@ -11,10 +11,23 @@ import { sitemapPlugin } from "ssqch/sitemap";
 // The site's address, from src/_data/site.json: put yours there.
 const { url } = readData("src/_data/site.json");
 
+// The sidebar, src/_data/nav.yml. llms.txt follows it too: a section for each of its groups, with
+// their pages in its order, so an agent reads the docs in the order a person would. A page that
+// isn't in it comes after them, in a section named for its folder.
+/** @type {Array<{ title: string, pages: Array<{ title: string, url: string }> }>} */
+const nav = readData("src/_data/nav.yml");
+const navPages = nav.flatMap((group) => group.pages.map((page) => ({ url: page.url, section: group.title })));
+/** @param {{ url: string }} page */
+const navIndex = (page) => {
+  const i = navPages.findIndex((item) => item.url === page.url);
+  return i === -1 ? navPages.length : i;
+};
+
 // Search is Pagefind (https://pagefind.app), which indexes the built pages:
 // on every production build (ssqch build, and so npm run build and a host's
 // build), pinned, so every build gets the same one. It's a program of its own
-// that npx fetches the first time, so SEARCH=0 ssqch build skips it (offline).
+// that npx fetches the first time, so SEARCH=0 ssqch build skips it (offline;
+// in PowerShell, $env:SEARCH=0; ssqch build).
 // ssqch serve builds without it: to try it, ssqch build, then ssqch serve --built.
 /** @param {string} env */
 const searching = (env) => env === "production" && process.env.SEARCH !== "0";
@@ -92,7 +105,7 @@ export default defineConfig(({ env }) => ({
     // `false` keeps that kind of AI crawler out: training (collecting pages to train
     // models), search (AI search answers) or fetch (a page a person asked about).
     robotsPlugin({ ai: { training: true, search: true, fetch: true } }),
-    llmsPlugin({ url }),
+    llmsPlugin({ url, section: (page) => navPages[navIndex(page)]?.section, sort: (a, b) => navIndex(a) - navIndex(b) }),
     env === "production" && minifyPlugin(),
   ],
 }));

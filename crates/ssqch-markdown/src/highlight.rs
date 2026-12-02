@@ -106,16 +106,21 @@ pub fn unknown_language(languages: &Languages, lang: &str) {
     // Short names are a letter apart at most: `js/1` is two from `json` too.
     let wanted = lang.to_ascii_lowercase();
     let near = crate::suggest::closest(&wanted, COMMON.iter().copied().chain(site_names)).filter(|n| wanted.len() >= 6 || crate::suggest::edit_distance(&wanted, n) <= 1).map(|n| n.to_string());
-    let message = format!(
-        "{}a `{}` fence is plain text: ssqch has no grammar called {}{}. Name one it has in markdown.highlight.languages (`{{ {}: \"{}\" }}`), give it a .sublime-syntax file, or write `{{ {}: \"text\" }}` to keep it plain",
-        page.as_deref().map(|p| format!("{}: ", p)).unwrap_or_default(),
-        lang,
-        lang,
-        near.as_deref().map(|n| format!(" (did you mean {}?)", n)).unwrap_or_default(),
-        js_key(lang),
-        near.as_deref().unwrap_or("js"),
-        js_key(lang)
-    );
+    let at = page.as_deref().map(|p| format!("{}: ", p)).unwrap_or_default();
+    let key = js_key(lang);
+    // With a near name, that's the fix. Without one, plain text is the likely answer (a language
+    // ssqch has no grammar for, like a log or a config format): naming "js" as the example sent
+    // the 2026-12-02 docs run to map everything to JavaScript.
+    let message = match near.as_deref() {
+        Some(n) => format!(
+            "{}a `{}` fence is plain text: ssqch has no grammar called {} (did you mean {}?). Name one it has in markdown.highlight.languages (`{{ {}: \"{}\" }}`), give it a .sublime-syntax file, or write `{{ {}: \"text\" }}` to keep it plain",
+            at, lang, lang, n, key, n, key
+        ),
+        None => format!(
+            "{}a `{}` fence is plain text: ssqch has no grammar called {}. Write `{{ {}: \"text\" }}` in markdown.highlight.languages to keep it plain without a word, name a grammar it has there (`{{ {}: \"<name>\" }}`, for a language close enough), or give it a .sublime-syntax file",
+            at, lang, lang, key, key
+        ),
+    };
     let mut diagnostic = crate::diagnostics::Diagnostic::warning("config", message);
     if let Some(page) = page {
         diagnostic = diagnostic.file(page);

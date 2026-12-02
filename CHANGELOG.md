@@ -26,6 +26,28 @@ where that version matches.
 - `ssqch patrol --allow placeholder-url` accepts a warning you know about, by code: still listed,
   in the JSON report as `allowed`, and not counted in the exit code, so a site before its first
   deploy can patrol clear without hiding its placeholder address. A misspelled code is an error.
+- `ssqch build --format json` has `notes`: what the terminal says as `note:` (pages dated by
+  their files because the project has no commits yet, editor types behind the config, links
+  through a redirect), each with its `code` and `message`. An agent reading the report saw `ok`
+  and no warnings, and missed them.
+- `ssqch init` says when the folder has no commits for the starter's git dates to read, once,
+  with both ways out: a first commit, or `"file"` dates. The build's note names `"file"` too.
+
+### Changed
+
+- The starters: the blog's posts all have a description and its home page shows it under each
+  title; its blueprint has `tags` and `description`, as its posts do; its pictures are AVIF too,
+  the smallest, before WebP; and its tags sort ignoring case. The docs starter's `llms.txt`
+  follows the sidebar's groups and order, and its home page links its Markdown copy and
+  `llms.txt` for agents.
+- `init --help` says what `init` writes, `AGENTS.md` and `CLAUDE.md` included.
+- `ssqch docs` says which page a section is from (`ssqch docs "The build"` is Netlify's), and
+  `ssqch docs tabs` and `callout` answer with containers.
+- A fence in a language ssqch has no grammar for, and no name near it, suggests `"text"` first:
+  the example named `"js"`, and an agent mapped every unknown language to JavaScript.
+- The docs: git dates on Netlify and Cloudflare (and `git fetch --unshallow` for a shallow
+  clone, which the build's warning names now), the PowerShell form of `SEARCH=0`, and the docs
+  starter's `netlify.toml` matches `ssqch docs Netlify`.
 
 ### Fixed
 

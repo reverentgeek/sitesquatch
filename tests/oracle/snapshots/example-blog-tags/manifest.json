@@ -1,5 +1,5 @@
 {
-  "version": "0.13.2",
+  "version": "0.17.1",
   "ok": true,
   "report": {
     "schemaVersion": 1,
@@ -45,6 +45,7 @@
       }
     ],
     "warnings": [],
+    "notes": [],
     "aliases": [],
     "errors": [],
     "timings": "(left out)"

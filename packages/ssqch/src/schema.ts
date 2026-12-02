@@ -27,7 +27,7 @@ import type { Config } from "./config.ts";
 import type { Data } from "./data.ts";
 import { shownAsUtc, toDate } from "./data.ts";
 import type { Diagnostic } from "./diagnostics.ts";
-import { BuildError, Diagnostics, bail, error, isCapturing, warn, warning } from "./diagnostics.ts";
+import { BuildError, Diagnostics, bail, error, note, warn, warning } from "./diagnostics.ts";
 import * as equivalents from "./equivalents.ts";
 import { globProblem, globToRegExp } from "./glob.ts";
 import { describeThrown } from "./modules.ts";
@@ -509,11 +509,11 @@ export function paginated(data: Data): string {
  * it on the tour). Only for a site that has the file, and not while serving or for `--format json`.
  */
 function noteStaleTypes(config: Config, root: string): void {
-	if (config.serving || config.quiet || isCapturing() || !config.schemas.length) return;
+	if (config.serving || config.quiet || !config.schemas.length) return;
 	let text: string;
 	try { text = fs.readFileSync(path.join(root, "ssqch.d.ts"), "utf8"); } catch { return; }
 	const stale = schemaTypes(config).filter(([name, ts]) => !text.includes(`${/^[A-Za-z0-9_]+$/.test(name) && !/^\d/.test(name) ? name : JSON.stringify(name)}: ${ts};`)).map(([name]) => name);
-	if (stale.length) process.stderr.write(`note: ssqch.d.ts doesn't have ${stale.length === 1 ? "the schema" : "the schemas"} ${stale.map((n) => `\`${n}\``).join(", ")} as the config has ${stale.length === 1 ? "it" : "them"}, so an editor shows old fields: run ssqch types\n`);
+	if (stale.length) note("schema", `ssqch.d.ts doesn't have ${stale.length === 1 ? "the schema" : "the schemas"} ${stale.map((n) => `\`${n}\``).join(", ")} as the config has ${stale.length === 1 ? "it" : "them"}, so an editor shows old fields: run ssqch types`);
 }
 
 export async function checkPages(site: Site): Promise<void> {

@@ -550,7 +550,7 @@ test("hooks_run_commands", unixOnly, () => {
 	assert.equal(read(dir, "dist/ran.txt"), "yes");
 });
 
-// Added in 0.17.2 (the Windows runs, 2026-12-02): hooks run through cmd on Windows, which passed
+// Added in 0.18.0 (the Windows runs, 2026-12-02): hooks run through cmd on Windows, which passed
 // `$SSQCH_OUTPUT` on as those letters, so the docs' Pagefind hook failed there. ssqch fills in its
 // own variables written as sh writes them, so one line works everywhere, under --output too.
 test("hook_commands_read_ssqch_variables_on_every_system", () => {

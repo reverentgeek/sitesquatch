@@ -560,7 +560,12 @@ function sectionOnly(all: Section[], i: number): string {
 
 function sectionText(all: Section[], i: number): string {
 	const s = all[i];
-	let out = `${"#".repeat(Math.max(s.level, 2))} ${s.title}\n`;
+	// A section inside a page says which page: "The build" is Netlify's, and on its own it read as
+	// any site's (three of the 2026-12-02 runs).
+	let page = i;
+	while (page > 0 && all[page].level > 2) page--;
+	let out = page !== i && all[page].level <= 2 ? `From "${all[page].title}" (ssqch docs "${plainTitle(all[page].title)}"):\n\n` : "";
+	out += `${"#".repeat(Math.max(s.level, 2))} ${s.title}\n`;
 	if (s.body !== "") out += `\n${s.body}\n`;
 	const inside = children(all, i);
 	// A title another section has too is asked for with this one's (`"On a host > Netlify"`).

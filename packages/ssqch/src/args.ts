@@ -49,7 +49,7 @@ export interface Command {
 	raw?: boolean;
 	/** The global options its `--help` lists, when only some do anything for it (every one is still accepted): `diff` reads no config, so `--offline` and `--base` say nothing there. */
 	helpGlobals?: string[];
-	/** Refuse the global options `helpGlobals` leaves out, rather than accept them and do nothing: for commands newer than 0.7's, which had no line of their own to keep, and `init` (DELIBERATE, 0.17.2: `--root` went unheeded there, and `--output` still would). */
+	/** Refuse the global options `helpGlobals` leaves out, rather than accept them and do nothing: for commands newer than 0.7's, which had no line of their own to keep, and `init` (DELIBERATE, 0.18.0: `--root` went unheeded there, and `--output` still would). */
 	strictGlobals?: boolean;
 	/** Its own option for a global one it refuses, for the tip: baseline's `--to` for `--output`. */
 	insteadOf?: Record<string, string>;

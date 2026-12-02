@@ -91,6 +91,8 @@ They're **very** crunchy.
 
 Containers nest: an outer one opens with more colons (`::::`) and closes with as many. Without a template, a container renders as `<div class="name">` (with the arguments as a `<p class="container-title">`). An alert renders through a container template with its name, if there is one, so `containers/warning.njk` styles `> [!WARNING]` too.
 
+**Callouts, tabs and details:** each is a container. The docs starter (`ssqch init --starter docs`) has the templates to copy: `tabs` and `tab` (`::::tabs`, then a `:::tab npm` for each tab, which its script switches between) and `details`, and its stylesheet styles `:::note`, `:::tip`, `:::warning` and `:::caution`, which need no template, and the alerts (`> [!TIP]`) that render as them.
+
 **Named slots:** a `::: slot <name>` block (or `::: slot name="<name>"`) inside another container is that container's `container.slots.<name>`, its Markdown rendered, and is left out of `container.content`, as MDX's `<Fragment slot="title">` and a component's named slots are. Two slots with the same name are joined. A slot with no container template around it to take it (the container renders as a `<div>`, or the slot is on its own) stays where it is, as its content. `slot` is ssqch's: `_includes/containers/slot.*` is an error.
 
 ```markdown

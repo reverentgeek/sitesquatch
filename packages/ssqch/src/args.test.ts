@@ -66,7 +66,7 @@ test("globals_that_do_nothing_are_refused_by_the_newer_commands", () => {
 	assert.equal(parse(GRAMMAR, ["baseline", "true", "--root", "site", "-q"]).options.root, "site");
 	// A refused global's short form says the same, with its long name.
 	assert.match(refused(["scout", "-o", "x"]), /tip: '-o' \(--output\) does nothing for ssqch scout\n/);
-	// DELIBERATE (0.17.2): init, one of 0.7's, takes --root (the folder) and --quiet, and refuses the
+	// DELIBERATE (0.18.0): init, one of 0.7's, takes --root (the folder) and --quiet, and refuses the
 	// rest, which a starter has no use for.
 	assert.match(refused(["init", "s", "--output", "dist"]), /tip: '--output' does nothing for ssqch init\n/);
 	assert.match(refused(["init", "s", "-qv"]), /tip: '-v' \(--verbose\) does nothing for ssqch init\n/);

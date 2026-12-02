@@ -136,6 +136,7 @@ const COMMANDS: Array<Command & { stage?: number; own?: boolean }> = [
 		],
 		positionals: [{ name: "dir", help: "Where to create it (default: --root, or the current folder)", required: false, default: "." }],
 		own: true,
+		afterHelp: "It writes the starter's config, layouts and pages, ssqch.d.ts (the types editors use),\nand AGENTS.md for coding agents with a one-line CLAUDE.md that imports it. A file\nthat's there already is kept, a config of the site's own keeps the starter's pages\nout, and a package.json gets build and serve scripts:\n\n  ssqch init my-site\n  ssqch init my-docs --starter docs --engine liquid\n  ssqch init                      (here, beside a site of your own: AGENTS.md and the types)",
 	},
 	{ name: "types", about: "Write ssqch.d.ts, the types editors use for ssqch.config.js", options: [{ long: "out", value: "out", help: "Where to write it (default ssqch.d.ts, or ssqch-schemas.d.ts with --schemas-only)" }, { long: "schemas-only", help: "Write only the site's schemas as types, for code that runs in the browser" }], positionals: [], own: true },
 	{
@@ -635,6 +636,9 @@ async function buildJson(makeConfig: () => Promise<Config>, root: string, env: E
 	out.ok = errors!.length === 0;
 	const at = config ? locatorOf(config) : new Locator(root);
 	out.warnings = diagnostics.takeWarnings().map((d) => diagnostics.toJson(diagnostics.withFieldLine(d, at)));
+	// What the terminal says as `note:` (pages dated by their files outside git, editor types
+	// behind the config, links through a redirect): not problems, and an agent should still see them.
+	out.notes = diagnostics.takeNotes();
 	// Other generators' words the site used that work as ssqch's (`pathPrefix`): not warnings.
 	out.aliases = diagnostics.aliasesUsed().map(equivalents.toJson);
 	out.errors = errors!.map(diagnostics.toJson);

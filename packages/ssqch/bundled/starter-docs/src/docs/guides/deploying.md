@@ -9,14 +9,19 @@ description: Publish the built site on any static host.
 ```toml
 # netlify.toml
 [build]
-  publish = "dist"
   command = "npx ssqch build"
+  publish = "dist/"
 
 [build.environment]
   NODE_VERSION = "24"
+
+[[plugins]]
+  package = "netlify-plugin-cache"
+  [plugins.inputs]
+    paths = [".cache/ssqch"]
 ```
 
-With `ssqch` in the site's `devDependencies` (see [Installation](/docs/install/)), Netlify installs it at the version in the lockfile, so a build next year uses the ssqch you tested with. `NODE_VERSION` can be any Node from 22.18 on.
+With `ssqch` in the site's `devDependencies` (see [Installation](/docs/install/)), Netlify installs it at the version in the lockfile, so a build next year uses the ssqch you tested with. `NODE_VERSION` can be any Node from 22.18 on. `netlify-plugin-cache` (add it to your `devDependencies` too) keeps `.cache/ssqch`, the encoded images and highlighted code, from one build to the next. `npx ssqch docs Netlify` has the rest: redirects, headers and deploy previews.
 
 ## GitHub Pages
 

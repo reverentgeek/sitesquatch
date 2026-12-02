@@ -79,7 +79,7 @@ test("patrol_reports_the_ai_policy", () => {
 	assert.ok(r.stdout.includes("\n  AI crawlers: training 6 refused, 1 allowed, search refused (3), fetch refused (4)\n"), r.stdout);
 });
 
-// Added in 0.17.2 (Pack Mule, E4): a tag that lost its `>` takes the next tag in as an attribute,
+// Added in 0.18.0 (Pack Mule, E4): a tag that lost its `>` takes the next tag in as an attribute,
 // and the page ships without it. 62 of Pack Mule's pages did, and every step that parses HTML
 // passed them. patrol names each file, and where the first one is.
 test("patrol_warns_about_a_tag_missing_its_gt", () => {
@@ -95,7 +95,7 @@ test("patrol_warns_about_a_tag_missing_its_gt", () => {
 	assert.ok(text.stdout.includes("warn[broken-tag]: HTML files with a tag missing its `>`") && text.stdout.includes("`<img src=\"/stump.jpg\" alt=\"\" loading=\"eager\" <p` on line 2 of index.html"), text.stdout);
 });
 
-// Added in 0.17.2 (the 2026-12-02 runs): a site before its first deploy has a placeholder address,
+// Added in 0.18.0 (the 2026-12-02 runs): a site before its first deploy has a placeholder address,
 // and patrol exited 1 for it with no way to say it's known. --allow takes codes: still listed, not
 // counted; a code patrol doesn't have is an error.
 test("patrol_allows_a_known_warning", () => {

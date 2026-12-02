@@ -6,4 +6,6 @@ Documentation built with SiteSquatch. This starter has a sidebar, a table of con
 
 [Read the docs](https://example.com/docs/index.md)
 
+For coding agents: this page [as Markdown](https://example.com/index.md), and a map of every page, [llms.txt](https://example.com/llms.txt).
+
 </div>

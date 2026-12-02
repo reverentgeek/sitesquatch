@@ -74,13 +74,20 @@ export default defineConfig(({ env }) => ({
       for (const post of [...pages.byTag("posts")].reverse()) {
         for (const name of post.data.tags) if (name !== "posts") tags.set(name, [...(tags.get(name) ?? []), post]);
       }
-      return [...tags.keys()].sort().map((name) => ({ name, posts: tags.get(name) }));
+      // Sorted ignoring case, so `JavaScript` comes after `css`; without localeCompare, whose
+      // order can change between Node releases.
+      const byName = (/** @type {string} */ a, /** @type {string} */ b) => {
+        const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+        return x < y ? -1 : x > y ? 1 : a < b ? -1 : a > b ? 1 : 0;
+      };
+      return [...tags.keys()].sort(byName).map((name) => ({ name, posts: tags.get(name) }));
     },
   },
 
   plugins: [
-    // Every <img> becomes a responsive <picture>.
-    imagePlugin({ formats: ["webp", "auto"], widths: [400, 800, 1200] }),
+    // Every <img> becomes a responsive <picture>: AVIF, the smallest, for the browsers that
+    // take it, then WebP, then the picture's own format.
+    imagePlugin({ formats: ["avif", "webp", "auto"], widths: [400, 800, 1200] }),
     // The feed, /feed.xml: the newest posts in Atom, each with its content and pictures.
     feedPlugin({ url }),
     // Old addresses that still lead somewhere: a post lists its own in `aliases`.

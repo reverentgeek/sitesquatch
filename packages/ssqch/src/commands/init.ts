@@ -1,5 +1,6 @@
 // `ssqch init`: a starter site. Ported from `crates/ssqch/src/init.rs`; the starters' files are
 // in `bundled/starter/` (the site) and `bundled/starter-docs/` (the documentation site).
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { bundled, bundledPath, types } from "../bundled.ts";
@@ -321,6 +322,22 @@ export function runInit(options: InitOptions): number {
 	if (written.includes("ssqch.config.mjs")) out += "  (ssqch.config.mjs, not .js: package.json isn't \"type\": \"module\" and this project has JavaScript of its own, so it's left as it is)\n";
 	if (written.length === 0 && leftOut.length === 0) out += "Nothing to do: camp is already set up (every starter file is there).\n";
 	else out += `\nCamp is set up. Next: ${isCurrentFolder(dir) ? "" : `cd ${dir} && `}${serveCommand(dir)}, then open http://localhost:8080\n`;
+	const config = written.find((rel) => rel === "ssqch.config.js" || rel === "ssqch.config.mjs");
+	const why = config === undefined ? undefined : withoutCommits(dir);
+	if (why !== undefined) out += `\nThe starter dates pages from their commits (lastModified: "git" in ${config}), and ${why}, so until a first commit they use their files' times and a production build says so. ${why.startsWith("the repository") ? "A first commit dates them" : "\`git init\` and a first commit date them"}, or set lastModified and dateFallback to "file".\n`;
 	process.stdout.write(out);
 	return 0;
+}
+
+/**
+ * Why the starter's git dates have no commits to read in `dir`, said once here rather than first
+ * met as a note on a build (all four 2026-12-02 runs met it there, and three had to decide what to
+ * make of it). Undefined when there are commits, or git isn't there to ask, which the build says.
+ */
+function withoutCommits(dir: string): string | undefined {
+	const git = (...args: string[]) => spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+	const top = git("rev-parse", "--show-toplevel");
+	if (top.error) return undefined;
+	if (top.status !== 0) return `${isCurrentFolder(dir) ? "this folder" : dir} isn't a git repository yet`;
+	return git("rev-parse", "--verify", "--quiet", "HEAD").status === 0 ? undefined : "the repository has no commits yet";
 }

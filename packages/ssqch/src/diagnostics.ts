@@ -119,6 +119,27 @@ export function isCapturing(): boolean {
 	return capturing;
 }
 
+let notes: Array<{ code: string; message: string }> = [];
+
+/**
+ * A note: something a build did that someone should know, and not a problem (pages dated by their
+ * files' times outside git, editor types behind the config). Printed as `note: <message>` on
+ * standard error, or kept for the JSON report's `notes` while capturing: an agent reading
+ * `--format json` got `ok`, no warnings, and missed what the terminal said (the 2026-12-02 runs).
+ * The caller decides `--quiet`, as each note did before.
+ */
+export function note(code: string, message: string): void {
+	if (capturing) notes.push({ code, message });
+	else process.stderr.write(`note: ${message}\n`);
+}
+
+/** The notes since `capture` (or the last call). */
+export function takeNotes(): Array<{ code: string; message: string }> {
+	const taken = notes;
+	notes = [];
+	return taken;
+}
+
 /** The warnings since `capture` (or the last call). */
 export function takeWarnings(): Diagnostic[] {
 	const taken = warnings;

@@ -734,7 +734,7 @@ export class Site {
 		for (const [toplevel, inRepo] of repos) {
 			const project = inRepo.includes(root);
 			if (git(toplevel, "rev-parse", "--is-shallow-repository").stdout?.trim() === "true") {
-				lost(`${project ? "this" : `${displayPath(dirs.root, toplevel)}`} is a shallow clone, so dates come from the commits it has (fetch the full history, like \`fetch-depth: 0\` in GitHub Actions)`);
+				lost(`${project ? "this" : `${displayPath(dirs.root, toplevel)}`} is a shallow clone, so dates come from the commits it has (fetch the full history: \`fetch-depth: 0\` in GitHub Actions, or \`git fetch --unshallow &&\` before a host's build command)`);
 			}
 			// A repository with no commits yet (`git init` and nothing more) has no HEAD, and `git log` fails there.
 			const why = git(toplevel, "rev-parse", "--verify", "-q", "HEAD").status !== 0 ? "the repository has no commits yet" : undefined;

@@ -23,7 +23,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { BUILTINS, dirsOf } from "../config.ts";
 import type { Config } from "../config.ts";
-import { Diagnostics, bail, error, isCapturing, warn, warning } from "../diagnostics.ts";
+import { Diagnostics, bail, error, isCapturing, note, warn, warning } from "../diagnostics.ts";
 import type { Diagnostic } from "../diagnostics.ts";
 import { rewriteHtml } from "../html.ts";
 import { compareText } from "../paths.ts";
@@ -656,10 +656,10 @@ async function check(config: Config, output: string, written: string[], options:
 /** The links that go through a redirect, as a note: each link, where it ends up, and the pages it's on (the first `shown`, and three pages each). */
 function describeDetours(detours: Detour[], shown: number): string {
 	const n = detours.length;
-	let out = `note: ${n} link${n === 1 ? " goes" : "s go"} through a redirect; linking to where ${n === 1 ? "it ends" : "they end"} up saves a hop:`;
+	let out = `${n} link${n === 1 ? " goes" : "s go"} through a redirect; linking to where ${n === 1 ? "it ends" : "they end"} up saves a hop:`;
 	for (const d of detours.slice(0, shown)) out += `\n  ${d.link} -> ${d.to} (from ${d.pages.slice(0, 3).join(", ")}${d.pages.length > 3 ? `, and ${d.pages.length - 3} more` : ""})`;
 	if (n > shown) out += `\n  ... and ${n - shown} more (--verbose lists them all)`;
-	return `${out}\n`;
+	return out;
 }
 
 /** The broken links, the first `shown` of them listed (all of them with `--verbose`). */
@@ -716,7 +716,7 @@ function register(config: Config, given: unknown, implicit: boolean): void {
 			const result = await check(config, output, event.written as string[], options);
 			counts = [result.checked, result.broken.length];
 			// A note, not a warning: the link works, and a site may link an old address on purpose.
-			if (result.detours.length && !config.quiet && !isCapturing()) process.stderr.write(describeDetours(result.detours, config.verbose ? Infinity : 20));
+			if (result.detours.length && !config.quiet) note("links", describeDetours(result.detours, config.verbose || isCapturing() ? Infinity : 20));
 			if (result.broken.length === 0) return;
 			const fail = options.fail ?? (config.env === "production" && !config.serving);
 			const message = describe(result.broken, config.verbose ? Infinity : 20);
