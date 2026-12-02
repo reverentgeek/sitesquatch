@@ -10,4 +10,6 @@ layout: base.edge
 
 [Read the docs](/docs/)
 
+For coding agents: this page [as Markdown](/index.md), and a map of every page, [llms.txt](/llms.txt).
+
 </div>

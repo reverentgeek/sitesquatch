@@ -2118,10 +2118,10 @@ mod tests {
         let opts = MarkdownOptions { highlight: true, ..Default::default() };
         render("```nope\na\n```\n\n```text\nc\n```\n\n```jsx\n<b />\n```\n\n```\nd\n```\n", &opts, None).unwrap();
         let said: Vec<String> = crate::diagnostics::take().into_iter().map(|d| d.message).collect();
-        assert_eq!(said, vec!["a `nope` fence is plain text: ssqch has no grammar called nope. Name one it has in markdown.highlight.languages (`{ nope: \"js\" }`), give it a .sublime-syntax file, or write `{ nope: \"text\" }` to keep it plain".to_string()]);
+        assert_eq!(said, vec!["a `nope` fence is plain text: ssqch has no grammar called nope. Write `{ nope: \"text\" }` in markdown.highlight.languages to keep it plain without a word, name a grammar it has there (`{ nope: \"<name>\" }`, for a language close enough), or give it a .sublime-syntax file".to_string()]);
         render("```js/1\na\n```\n\n```javscript\na\n```\n", &opts, None).unwrap();
         let said = crate::diagnostics::take();
-        assert!(said[0].message.contains("`{ \"js/1\": \"js\" }`"), "{}", said[0].message);
+        assert!(said[0].message.contains("Write `{ \"js/1\": \"text\" }`"), "{}", said[0].message);
         assert!(said[1].message.contains("no grammar called javscript (did you mean javascript?). Name one it has in markdown.highlight.languages (`{ javscript: \"javascript\" }`)"), "{}", said[1].message);
         let mut aliased = MarkdownOptions { highlight: true, ..Default::default() };
         aliased.languages.entries.push(("mermaid".into(), Language::Alias("text".into())));

@@ -565,7 +565,7 @@ async function loadJs(config: Config, file: string): Promise<void> {
 					ops.push(() => { config[event].push({ label: `${event} (${where})`, fn, ...readsOutput }); });
 					continue;
 				}
-				if (!(typeof hook.run === "string" && hook.run.trim())) fail(`${where}: ${event}: run must be a command or a function, like { run: "pagefind --site dist" }`);
+				if (!(typeof hook.run === "string" && hook.run.trim())) fail(`${where}: ${event}: run must be a command or a function, like { run: "pagefind --site $SSQCH_OUTPUT" }`);
 				const run: string = hook.run;
 				ops.push(() => { config[event].push({ run, ...readsOutput }); });
 				continue;

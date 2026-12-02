@@ -40,6 +40,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # every commit, for `lastModified: "git"` (the starters set it)
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -66,6 +68,8 @@ Pin Wrangler's version, as `ssqch` is pinned by the lockfile, so a deploy doesn'
 ## Deploying with Workers Builds
 
 Cloudflare can build the site itself from its repository (Workers Builds, under the Worker's Settings, "Builds"): connect the repository, set the build command to `npx ssqch build` (or `npm run build`) and leave the deploy command as `npx wrangler deploy`. Set `NODE_VERSION` (22.18 or newer) under the build's variables, so it runs the Node you test with, and `ssqch` comes from the site's `devDependencies` at the lockfile's version, as on Netlify. A push to the production branch deploys; a build of any other branch uploads a version with its own preview address.
+
+**Git dates:** the starters date pages from their commits (`lastModified: "git"`, `dateFallback: "git"`), which needs the repository's whole history. Cloudflare's builds have been reported to clone only the latest commit; a build that has only part of the history warns about it (`lastModified: this is a shallow clone, so dates come from the commits it has`). Then start the build command with `git fetch --unshallow &&` (`git fetch --unshallow && npx ssqch build`), or set `lastModified: "file"` and `dateFallback: "file"`, and pages are dated by their files' times, which a fresh clone sets to the time of the clone.
 
 > [!NOTE]
 > Not checked yet: whether Workers Builds keeps `.cache/ssqch` from one build to the next (without it, every build encodes every image again, which is slow on a site with many), and which Node versions it offers (Node 26, say). GitHub Actions, above, is the way that's been tried.

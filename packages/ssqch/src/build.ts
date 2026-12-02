@@ -21,7 +21,7 @@ import { shownDir, shownOutput } from "./config.ts";
 import type { Data } from "./data.ts";
 import { sourceDateEpoch, STATIC_DATA_EXTENSIONS } from "./data.ts";
 import { renderComponents } from "./components.ts";
-import { BuildError, Diagnostics, bail, context, hearWarnings, isCapturing, messageOf, progress, warn, warning } from "./diagnostics.ts";
+import { BuildError, Diagnostics, bail, context, hearWarnings, isCapturing, messageOf, note, progress, warn, warning } from "./diagnostics.ts";
 import { hearOpened } from "./engines/engine.ts";
 import { hearSiteReads } from "./serve/site-reads.ts";
 import type { RenderContext } from "./engines/engine.ts";
@@ -367,15 +367,17 @@ let saidGitDates = false;
 function gitDatesNote(site: Site, wanted: Page[]): void {
 	const { config } = site;
 	const why = site.gitProjectNote;
-	if (saidGitDates || config.quiet || config.env === "development" || isCapturing() || why === undefined) return;
+	if (saidGitDates || config.quiet || config.env === "development" || why === undefined) return;
 	const pages = wanted.filter((page) => page.output !== null).length;
 	if (pages === 0) return;
 	saidGitDates = true;
-	const fix = why === "the repository has no commits yet" ? "A first commit dates them" : "`git init` and a first commit date them";
+	// The other way names both settings the site has on git, so following it ends the note.
+	const settings = [config.lastModified === "git" && "lastModified", config.dateFallback === "git" && "dateFallback"].filter(Boolean).map((s) => `${s}: "file"`);
+	const fix = `${why === "the repository has no commits yet" ? "A first commit dates them" : "`git init` and a first commit date them"}, or setting \`${settings.join("` and `")}\` dates pages by their files without this note`;
 	const what = config.lastModified === "git"
 		? `${count(pages)} page${pages === 1 ? "" : "s"} use${pages === 1 ? "s" : ""} ${pages === 1 ? "its file's time" : "their files' times"} for page.lastModified, and none has page.updated`
 		: "pages with no date of their own use their files' times";
-	process.stderr.write(`note: \`${config.lastModified === "git" ? "lastModified" : "dateFallback"}: "git"\`, but ${why}, so ${what}. ${fix}\n`);
+	note("last-modified", `\`${config.lastModified === "git" ? "lastModified" : "dateFallback"}: "git"\`, but ${why}, so ${what}. ${fix}`);
 }
 
 /**

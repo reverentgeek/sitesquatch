@@ -113,11 +113,13 @@ you can keep writing while you look for it.&lt;/p&gt;
     <link href="https://example.com/posts/the-stump-has-moved/"/>
     <id>https://example.com/posts/the-stump-has-moved/</id>
     <updated>2026-01-15T00:00:00Z</updated>
+    <summary>A third visit, no stump, and fresh tracks where it stood.</summary>
     <content type="html">&lt;p&gt;I went back a third time. The stump is gone. There are tracks.&lt;/p&gt;
 &lt;p&gt;More as it develops. To start an entry of your own:&lt;/p&gt;
 &lt;pre class=&quot;highlight&quot;&gt;&lt;code class=&quot;language-sh&quot;&gt;&lt;span class=&quot;hl-function&quot;&gt;ssqch&lt;/span&gt; new posts &lt;span class=&quot;hl-parameter&quot;&gt;--title&lt;/span&gt; &lt;span class=&quot;hl-string&quot;&gt;&amp;quot;My second sighting&amp;quot;&lt;/span&gt;
 &lt;/code&gt;&lt;/pre&gt;
-&lt;p&gt;It copies &lt;code&gt;src/_blueprints/posts.md&lt;/code&gt; and fills in the title and today's date. Add
+&lt;p&gt;It copies &lt;code&gt;src/_blueprints/posts.md&lt;/code&gt; and fills in the title and today's date; the &lt;code&gt;tags&lt;/code&gt; and
+&lt;code&gt;description&lt;/code&gt; are yours to fill in (the home page shows the description under the title). Add
 &lt;code&gt;draft: true&lt;/code&gt; to a post's front matter to keep it out of production builds until you're sure
 of what you saw.&lt;/p&gt;
 </content>
@@ -147,6 +149,7 @@ Raccoon did not see anything tall.&lt;/p&gt;
     <link href="https://example.com/posts/i-know-what-i-saw/"/>
     <id>https://example.com/posts/i-know-what-i-saw/</id>
     <updated>2026-01-01T00:00:00Z</updated>
+    <summary>Something tall, in a hurry, and gone before the camera came out.</summary>
     <content type="html">&lt;p&gt;It was tall, it was in a hurry, and it was gone before I found my camera. I'm writing it down
 anyway. This is the first entry in my field notes.&lt;/p&gt;
 &lt;p&gt;It's also your first post. Every Markdown file in &lt;code&gt;src/posts/&lt;/code&gt; is a post: &lt;code&gt;posts.json&lt;/code&gt; gives

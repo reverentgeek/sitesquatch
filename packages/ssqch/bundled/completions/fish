@@ -120,6 +120,7 @@ complete -c ssqch -n "__fish_ssqch_using_subcommand diff" -s h -l help -d 'Print
 complete -c ssqch -n "__fish_ssqch_using_subcommand footprint" -l top -d 'How many of the heaviest pages and files to list (0 for none)' -r
 complete -c ssqch -n "__fish_ssqch_using_subcommand footprint" -l format -d 'text or json' -r
 complete -c ssqch -n "__fish_ssqch_using_subcommand patrol" -l url -d 'Also ask the deployed site at this address about ten of the build\'s pages, as an agent and as a browser' -r
+complete -c ssqch -n "__fish_ssqch_using_subcommand patrol" -l allow -d 'Warnings to accept, by code, comma-separated (placeholder-url before the first deploy): still listed, and not counted in the exit code' -r
 complete -c ssqch -n "__fish_ssqch_using_subcommand patrol" -l format -d 'text or json' -r
 complete -c ssqch -n "__fish_ssqch_using_subcommand footprint" -l root -d 'Project root (defaults to the current directory)' -r -F
 complete -c ssqch -n "__fish_ssqch_using_subcommand patrol" -l root -d 'Project root (defaults to the current directory)' -r -F
@@ -140,12 +141,7 @@ complete -c ssqch -n "__fish_ssqch_using_subcommand patrol" -s h -l help -d 'Pri
 complete -c ssqch -n "__fish_ssqch_using_subcommand init" -l starter -d 'What to start with: site (a small blog) or docs (documentation with a sidebar, tabs and search)' -r
 complete -c ssqch -n "__fish_ssqch_using_subcommand init" -l engine -d 'The template language for the starter\'s layouts and templates: jinja, njk, edge, liquid, hbs or ejs' -r
 complete -c ssqch -n "__fish_ssqch_using_subcommand init" -l root -d 'Project root (defaults to the current directory)' -r -F
-complete -c ssqch -n "__fish_ssqch_using_subcommand init" -s o -l output -d 'Override the output directory (relative to the root)' -r -F
-complete -c ssqch -n "__fish_ssqch_using_subcommand init" -l base -d 'Serve the site under a path, like /repo/ (overrides the config\'s `base`)' -r
-complete -c ssqch -n "__fish_ssqch_using_subcommand init" -l env -d 'development or production (default: $SSQCH_ENV, $NODE_ENV, then production for `build` and development for `serve`)' -r
-complete -c ssqch -n "__fish_ssqch_using_subcommand init" -l offline -d 'Don\'t use the network: `fetch()` answers from the copies its `cache` option saved'
 complete -c ssqch -n "__fish_ssqch_using_subcommand init" -s q -l quiet -d 'Print only warnings and errors'
-complete -c ssqch -n "__fish_ssqch_using_subcommand init" -s v -l verbose -d 'Also list every page written, and the slowest images to encode'
 complete -c ssqch -n "__fish_ssqch_using_subcommand init" -s h -l help -d 'Print help'
 complete -c ssqch -n "__fish_ssqch_using_subcommand types" -l out -d 'Where to write it (default ssqch.d.ts, or ssqch-schemas.d.ts with --schemas-only)' -r
 complete -c ssqch -n "__fish_ssqch_using_subcommand types" -l schemas-only -d 'Write only the site\'s schemas as types, for code that runs in the browser'

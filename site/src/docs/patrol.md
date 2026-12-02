@@ -2,7 +2,7 @@
 title: "Patrol: what agents and crawlers find"
 description: "ssqch patrol walks a built site the way a coding agent or a crawler reads it: the posted signs, each page's shape, and each page's Markdown copy."
 ---
-`ssqch patrol` walks a built site the way a coding agent or a crawler reads it, and warns about what would trip one up: a missing `robots.txt`, sitemap or `llms.txt`, a page with two `<h1>`s or no description, a Markdown copy that doesn't say what its page says.
+`ssqch patrol` walks a built site the way a coding agent or a crawler reads it, and warns about what would trip one up: a missing `robots.txt`, sitemap or `llms.txt`, a page with two `<h1>`s or no description, a Markdown copy that doesn't say what its page says, a tag missing its `>`.
 
 ```text
 $ ssqch build
@@ -19,6 +19,8 @@ warn[no-description]: pages with no <meta name="description">: what search resul
 ```
 
 It reads the site's output folder, or any build folder you name, another generator's included (`ssqch patrol _site` before a move shows what the move can fix). It needs no config and changes nothing. With `--format json`, standard output is one JSON document: `pages`, `copies` (the pages with a Markdown copy), `signs` (`robots`, `sitemap`, `llms` and `notFound`, each `true` or `false`), `ai` (when there's a robots.txt: `training`, `search` and `fetch`, each with how many of the AI crawlers `robotsPlugin()` knows are `allowed` and `refused`) and `warnings`, each with its `code`, `message` and every one of its `files`. It exits with 0 when it found nothing, 1 when it warned, and 2 on an error (a folder that isn't there), so a CI step can run it after the build.
+
+`--allow <codes>` accepts warnings you know about, by code, comma-separated: `ssqch patrol --allow placeholder-url` before the first deploy, when the site has no real address yet. An accepted warning is still listed, after the rest (`Accepted with --allow: placeholder-url (14 files).`, or after `All clear` when nothing else is left), and in the JSON report as `allowed` (each with its `code`, `message` and `files`, as `warnings` has them), but it doesn't count toward the exit code. A code patrol doesn't have is an error that names the nearest (`--allow placeholder-urls: patrol has no such code (did you mean placeholder-url?)`), since a misspelled one would accept nothing without a word. Take it off once the warning is fixed: it hides the code for every file, a new one included.
 
 The `AI crawlers` line reads `robots.txt` the way each crawler does: the group that names it, or the `*` group when none does, and it's kept out by `Disallow: /`. It counts the crawlers `robotsPlugin()` writes rules for, by what they're for (training models, AI search, a fetch a person asked for; [robots.txt](robots.md) lists them), so it answers "what does my site let AI do?" for any build, `robotsPlugin()`'s or a robots.txt of your own. A purpose split both ways says so: `training 5 refused, 2 allowed`.
 
@@ -41,6 +43,7 @@ Each warning has a code. The checks are the ones a build folder can answer from 
 | `no-h1`, `h1s` | A page with no `<h1>`, or more than one. An agent takes the first heading as what the page is about. |
 | `no-description` | A page with no `<meta name="description">`, which search results and agents show for a link. |
 | `no-main` | A page whose content is in neither `<main>` nor `<article>`, so a reader can't tell it from the navigation (`llmsPlugin()` copies a template page's `<article>` or `<main>` for the same reason). |
+| `broken-tag` | An HTML file with a tag that has a `<` inside it: a tag missing its `>` (`<img src="/stump.jpg" alt="" <p>`), which takes the next tag in as an attribute named `<p`. Browsers read it the same way and drop the paragraph without a word. The message quotes the first one, with its file and line; the fix is the `>`, in the template that wrote it. A `<` inside quotes, in a script or style, or in a comment doesn't count. Every HTML file is checked for it, a 404 and a piece a script fetches included. |
 | `content-late` | A page whose `<main>` comes after most of its text: an agent with a short read sees the menus. Put the navigation after the content in the HTML (CSS can still show it first). |
 | `copy-missing` | A page whose `<link rel="alternate" type="text/markdown">` points at a file that isn't in the build. |
 | `copy-differs` | A Markdown copy that doesn't say what its page says: under 80% of its words are on the page, or under half the page's are in it (template code where the text should be, or a layout that adds most of the page). It compares the page's own part, as `llmsPlugin()` copies it (its one `<article>`, or else its `<main>`), with the edges of block elements as breaks between words, so a minified page reads as a browser shows it. The page's `<nav>` elements don't count: breadcrumbs, a pager or a map of the site that the layout puts inside `<main>` is navigation, not what the page says, so mark it up as `<nav>`. |
@@ -54,7 +57,7 @@ Each warning has a code. The checks are the ones a build folder can answer from 
 | `live-no-vary` | With `--url`: a Markdown answer without `Vary: Accept`, so a cache in between can hand the Markdown to a browser, or the page to an agent. |
 | `live-browser-markdown` | With `--url`: a page that answers a browser with Markdown, so people get the copy instead of the page. |
 
-A page that only sends a reader on (a redirect, with `http-equiv="refresh"`) isn't checked, and neither is `404.html`, or a piece of HTML a script fetches into a page (a search's result cards, from a template with no layout): a file with no doctype, `<html>`, `<head>`, `<body>` or `<title>` isn't a page. A Markdown copy is the one the page links, or the one at the address llms.txt's proposal gives it (`/guide/intro/` has `/guide/intro/index.md`).
+A page that only sends a reader on (a redirect, with `http-equiv="refresh"`) isn't checked for its shape, and neither is `404.html`, or a piece of HTML a script fetches into a page (a search's result cards, from a template with no layout): a file with no doctype, `<html>`, `<head>`, `<body>` or `<title>` isn't a page. A Markdown copy is the one the page links, or the one at the address llms.txt's proposal gives it (`/guide/intro/` has `/guide/intro/index.md`).
 
 ## The live site
 

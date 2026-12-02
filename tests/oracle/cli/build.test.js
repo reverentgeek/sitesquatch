@@ -550,6 +550,20 @@ test("hooks_run_commands", unixOnly, () => {
 	assert.equal(read(dir, "dist/ran.txt"), "yes");
 });
 
+// Added in 0.18.0 (the Windows runs, 2026-12-02): hooks run through cmd on Windows, which passed
+// `$SSQCH_OUTPUT` on as those letters, so the docs' Pagefind hook failed there. ssqch fills in its
+// own variables written as sh writes them, so one line works everywhere, under --output too.
+test("hook_commands_read_ssqch_variables_on_every_system", () => {
+	const dir = tempDir("run-vars");
+	write(dir, {
+		"src/index.md": "# Pine cones\n",
+		"ssqch.config.js": "export default {\n  dirs: { input: \"src\" },\n  afterBuild: { run: \"node -e \\\"require('node:fs').writeFileSync(process.argv[1] + '/where.txt', process.argv[2])\\\" $SSQCH_OUTPUT ${SSQCH_ENV}\" },\n};\n",
+	});
+	const r = ssqch(["build", "--root", dir, "--output", "other", "-q"]);
+	assert.ok(r.ok, r.log);
+	assert.equal(read(dir, "other/where.txt"), "production");
+});
+
 // a11y #20: the summary said 4.43 MB of pages, measured before a minifying hook, and 4.07 MB were
 // on disk. DELIBERATE (0.13.5): the size is measured after `afterBuild`.
 test("the_pages_size_is_measured_after_after_build", () => {

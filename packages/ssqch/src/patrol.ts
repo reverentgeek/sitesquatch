@@ -5,17 +5,23 @@
 // Spec and isitagentready.com): the posted signs (robots.txt, a sitemap, llms.txt, a real 404),
 // each page's shape (one <h1>, its content in <main> or <article> and early in the page, a
 // description), and each page's Markdown copy (there when it's linked, the page's own text, not
-// too long for an agent's fetch, code fences that close, links that work from anywhere).
+// too long for an agent's fetch, code fences that close, links that work from anywhere), and
+// every HTML file for a tag missing its `>`, which takes the next tag in without a word.
 import { percentDecode } from "./serve/http.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { markdown } from "./api.ts";
 import { htmlText } from "./content.ts";
+import { rewriteHtml } from "./html.ts";
 import { bail } from "./diagnostics.ts";
 import { compareText } from "./paths.ts";
 import { CRAWLERS } from "./modules/robots.ts";
 import type { Purpose } from "./modules/robots.ts";
 import { count } from "./report.ts";
+import { closest } from "./suggest.ts";
+
+/** Every code patrol warns with, for `--allow` (a test keeps it equal to what `patrol` says). */
+export const PATROL_CODES = ["broken-tag", "content-late", "copy-broken", "copy-cut-off", "copy-differs", "copy-fence", "copy-long", "copy-missing", "h1s", "live-browser-markdown", "live-copy-missing", "live-no-markdown", "live-no-vary", "live-page-failed", "llms-broken", "llms-coverage", "llms-html", "llms-long", "llms-shape", "no-404", "no-description", "no-h1", "no-llms", "no-main", "no-robots", "no-sitemap", "placeholder-url", "relative-links"];
 
 /** One kind of finding, and where. */
 export interface Finding {
@@ -36,6 +42,8 @@ export interface Patrol {
 	/** Each page with a Markdown copy, by address (`/about/`, `/about/index.md`), for `--url`. */
 	withCopies: Array<{ page: string; copy: string }>;
 	findings: Finding[];
+	/** The findings `--allow` accepted: listed, and not counted in the exit code. Only with `--allow`. */
+	allowed?: Finding[];
 	/** What `--url` found on the live site: its address and how many pages it asked about. */
 	live?: { url: string; asked: number };
 }
@@ -61,6 +69,41 @@ const urlOf = (file: string) => `/${file.replace(/(^|\/)index\.html?$/, "$1")}`;
 // `<em>`) stay as they are, so `pine<em>cone</em>s` is still one.
 const BLOCK_EDGE = /<\/?(?:address|article|aside|blockquote|dd|details|dialog|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|summary|table|tbody|td|tfoot|th|thead|tr|ul|caption)\b[^>]*>/gi;
 const textOf = (html: string) => htmlText(html.replace(/<(script|style|svg|template|noscript)\b[\s\S]*?<\/\1\s*>/gi, " ").replace(BLOCK_EDGE, (tag) => ` ${tag} `));
+
+/**
+ * The first tag in `html` that has a `<` inside it, as the tokenizer reads it, or undefined: a
+ * tag that lost its `>` (`<img alt="" <p>`) takes the next tag in as an attribute named `<p`, so
+ * the paragraph is never opened. Browsers read it the same way and say nothing, and so did every
+ * step that parses HTML (Pack Mule shipped 62 pages like it). Inside quotes a `<` is a value's,
+ * and in a script or a style it's text, so neither counts.
+ */
+export function brokenTag(html: string): { line: number; excerpt: string } | undefined {
+	let at = -1;
+	let bad = "";
+	rewriteHtml(html, {
+		tag(tag) {
+			if (at !== -1) return;
+			const name = tag.name.includes("<") ? tag.name : tag.names().find((n) => n.includes("<"));
+			if (name === undefined) return;
+			at = tag.start;
+			bad = name;
+		},
+	});
+	if (at === -1) return undefined;
+	// From the tag's `<` to the end of the name with the `<` in it, its middle cut when it's long.
+	const from = html.slice(at, at + 2000);
+	const where = from.toLowerCase().indexOf(bad, 1);
+	let excerpt = (where === -1 ? from.slice(0, 60) : from.slice(0, where + bad.length)).replace(/\s+/g, " ");
+	if (excerpt.length > 60) {
+		// The tag's name, then as many of its last attributes as fit, whole.
+		const name = /^<[^\s/>]+/.exec(excerpt)?.[0] ?? "<";
+		const attributes = excerpt.slice(name.length).match(/[^\s"'=]+(?:=(?:"[^"]*"|'[^']*'|[^\s"'>]*))?/g) ?? [];
+		let tail = attributes.pop() ?? "";
+		while (attributes.length && tail.length + attributes[attributes.length - 1].length < 40) tail = `${attributes.pop()} ${tail}`;
+		excerpt = `${name} … ${tail}`;
+	}
+	return { line: html.slice(0, at).split("\n").length, excerpt };
+}
 
 /** The part of a page inside its first `<name>` and the last `</name>`, or undefined. */
 function part(html: string, name: string): { start: number; html: string } | undefined {
@@ -281,6 +324,15 @@ export function patrol(dir: string): Patrol {
 	let copies = 0;
 	const withCopies: Array<{ page: string; copy: string }> = [];
 	const pageUrls: string[] = [];
+	// A tag with a `<` inside it, in every HTML file: a page's, a 404's or a piece a script fetches.
+	let firstBroken: string | undefined;
+	for (const file of files.filter((f) => /\.html?$/i.test(f))) {
+		const broken = brokenTag(read(file));
+		if (!broken) continue;
+		firstBroken ??= `\`${broken.excerpt}\` on line ${broken.line} of ${file}`;
+		say("broken-tag", `HTML files with a tag missing its \`>\`: the next tag becomes its attribute, and browsers drop it without a word (the first, ${firstBroken})`, file);
+	}
+
 	for (const file of pages) {
 		const html = read(file);
 		// A page that only sends a reader on (a redirect) isn't one to check.
@@ -363,6 +415,27 @@ export function patrol(dir: string): Patrol {
 	};
 }
 
+/**
+ * The report with the findings whose codes are in `codes` moved to `allowed`: a site that knows
+ * about one (the placeholder address before its first deploy, which three of the 2026-12-02 runs
+ * had and couldn't patrol clear without hiding) still sees it, and `patrol` exits 0 for it. A code
+ * patrol doesn't have is an error, with the nearest one, since a misspelled one would accept
+ * nothing without a word.
+ */
+export function allowFindings(p: Patrol, codes: string[]): Patrol {
+	checkCodes(codes);
+	return { ...p, findings: p.findings.filter((f) => !codes.includes(f.code)), allowed: p.findings.filter((f) => codes.includes(f.code)) };
+}
+
+/** Stops with an error at a code patrol doesn't have, naming the nearest. */
+export function checkCodes(codes: string[]): void {
+	for (const code of codes) {
+		if (PATROL_CODES.includes(code)) continue;
+		const near = closest(code, PATROL_CODES);
+		bail(`--allow ${code}: patrol has no such code${near ? ` (did you mean ${near}?)` : ""}. \`ssqch docs "what patrol checks"\` lists them`);
+	}
+}
+
 /** How many pages `--url` asks the live site about: enough to see how the host answers, few enough to be quick and polite. */
 const LIVE_PAGES = 10;
 /** What a browser sends (Chrome's, for a page), and what an agent that wants Markdown sends. */
@@ -430,7 +503,9 @@ export function patrolText(p: Patrol, shown: string): string {
 		out += `  AI crawlers: ${each.join(", ")}\n`;
 	}
 	if (p.live) out += `  Live at ${p.live.url}: asked about ${p.live.asked} page${p.live.asked === 1 ? "" : "s"} as an agent and as a browser\n`;
-	if (!p.findings.length) return `${out}\nAll clear: nothing on the trail for an agent to trip on.\n`;
+	// What `--allow` accepted, one line for each code, so it's never out of sight.
+	const allowed = (p.allowed ?? []).map((f) => `${f.code} (${f.files.length ? `${f.files.length} file${f.files.length === 1 ? "" : "s"}` : "the site"})`).join(", ");
+	if (!p.findings.length) return `${out}\nAll clear: nothing on the trail for an agent to trip on${allowed ? `, but for what --allow accepts: ${allowed}` : ""}.\n`;
 	out += "\n";
 	for (const f of p.findings) {
 		const n = f.files.length;
@@ -440,10 +515,11 @@ export function patrolText(p: Patrol, shown: string): string {
 	}
 	const files = new Set(p.findings.flatMap((f) => f.files)).size;
 	out += `\n${p.findings.length} kind${p.findings.length === 1 ? "" : "s"} of warning${files ? ` in ${files} file${files === 1 ? "" : "s"}` : ""}. \`ssqch docs "what patrol checks"\` says what each code means.\n`;
+	if (allowed) out += `Accepted with --allow: ${allowed}.\n`;
 	return out;
 }
 
 /** The report as JSON (`schemaVersion` 1). */
 export function patrolJson(p: Patrol, output: string): Record<string, unknown> {
-	return { schemaVersion: 1, output, pages: p.pages, copies: p.copies, signs: p.signs, ...(p.ai ? { ai: p.ai } : {}), ...(p.live ? { live: p.live } : {}), warnings: p.findings.map((f) => ({ code: f.code, message: f.message, files: f.files })) };
+	return { schemaVersion: 1, output, pages: p.pages, copies: p.copies, signs: p.signs, ...(p.ai ? { ai: p.ai } : {}), ...(p.live ? { live: p.live } : {}), warnings: p.findings.map((f) => ({ code: f.code, message: f.message, files: f.files })), ...(p.allowed ? { allowed: p.allowed.map((f) => ({ code: f.code, message: f.message, files: f.files })) } : {}) };
 }

@@ -2,6 +2,7 @@
 title: I Know What I Saw
 date: 2026-01-01
 tags: [sightings]
+description: Something tall, in a hurry, and gone before the camera came out.
 ---
 It was tall, it was in a hurry, and it was gone before I found my camera. I'm writing it down
 anyway. This is the first entry in my field notes.

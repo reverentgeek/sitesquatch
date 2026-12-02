@@ -32,6 +32,7 @@ import type { Listed } from "../paths.ts";
 import { Channel, Watcher, chooseStrategy } from "./watch.ts";
 import { checkFolder, compareOutputs, ownFiles, verdict } from "./check.ts";
 import { record, timing } from "./timeline.ts";
+import { watchParent } from "./parent.ts";
 import { globSet } from "../glob.ts";
 
 /** How `ssqch serve` serves. */
@@ -247,6 +248,8 @@ function stopWithTheServer(): void {
 		});
 	};
 	for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => stop(signal));
+	// On Windows, the process that started the server (`npx`, a terminal) ending says nothing to it.
+	if (process.platform === "win32") watchParent(process.ppid, () => stop("SIGTERM"));
 	// Any other way out (an error of the server's own): nothing is left running.
 	process.on("exit", () => {
 		stopBuilders();

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { patrol, patrolJson, patrolLive, patrolText } from "./patrol.ts";
+import { PATROL_CODES, allowFindings, brokenTag, patrol, patrolJson, patrolLive, patrolText } from "./patrol.ts";
 
 const built = (files: Record<string, string>) => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ssqch-patrol-"));
@@ -198,4 +198,60 @@ test("--url that isn't an address, or a site that doesn't answer, is an error", 
 	await assert.rejects(patrolLive(patrol(trail()), "ftp://trail.example"), /over https or http/);
 	const down = (async () => { throw new TypeError("fetch failed"); }) as typeof fetch;
 	await assert.rejects(patrolLive(patrol(trail()), "https://trail.example", down), /https:\/\/trail\.example\/t0\/index\.md: the site didn't answer \(fetch failed\)/);
+});
+
+// Pack Mule's sed took an <img>'s `>`, and 62 pages shipped `<img ... loading="eager" <p="" ...>`:
+// the paragraph never opened, and browsers, the build and patrol all said nothing.
+test("a tag missing its > is a broken tag, in a page or a piece of one, and says where", () => {
+	const dir = built({
+		"index.html": page("Home", `<p>${TEXT}</p>`),
+		"gear/index.html": page("Gear", `<p>${TEXT}</p>\n<img src="/stump.jpg" alt="" loading="eager"\n<p>Pine cones.</p>`),
+		"tips/index.html": page("Tips", `<img src=/stump.jpg alt="" <p="" width=300><p>${TEXT}</p>`),
+		"cards/cedar.html": "<article><img src=\"/cedar.jpg\" alt=\"\" <h3>Cedar Trail</h3></article>",
+	});
+	const found = patrol(dir).findings.find((f) => f.code === "broken-tag");
+	assert.ok(found, "no broken-tag finding");
+	assert.deepEqual(found.files, ["cards/cedar.html", "gear/index.html", "tips/index.html"]);
+	assert.ok(found.message.includes("`<img src=\"/cedar.jpg\" alt=\"\" <h3` on line 1 of cards/cedar.html"), found.message);
+	assert.deepEqual(brokenTag(fs.readFileSync(path.join(dir, "gear/index.html"), "utf8")), { line: 2, excerpt: "<img src=\"/stump.jpg\" alt=\"\" loading=\"eager\" <p" });
+});
+
+test("a < in quotes, text, a script, a style or a comment isn't a broken tag", () => {
+	const html = page("Trail", `<p title="1 < 2" data-x='a<b'>Pine cones < squirrels, 3 <4.</p><script>if (a <b<c) go();</script><style>a::before { content: "<p"; }</style><!-- <img <p> --><textarea><b <i></textarea>`);
+	assert.equal(brokenTag(html), undefined);
+	assert.ok(brokenTag(`<p>Trail mix: almonds <peanuts<raisins</p>`), "a tag name with a < in it");
+});
+
+test("a long broken tag is cut in the middle", () => {
+	const found = brokenTag(`<img src="/a-very-long-path/to/the/stump/picture.jpg" alt="The stump at dawn, blurry" loading="eager" <p>`);
+	assert.equal(found?.excerpt, `<img … loading="eager" <p`);
+});
+
+test("the codes --allow takes are every code patrol says", () => {
+	const source = fs.readFileSync(new URL("./patrol.ts", import.meta.url), "utf8");
+	const said = [...new Set([...source.matchAll(/say\("([a-z0-9-]+)"/g)].map((m) => m[1]))].sort();
+	assert.deepEqual([...PATROL_CODES].sort(), said);
+});
+
+// Three of the 2026-12-02 runs couldn't patrol clear before their first deploy: the placeholder
+// address is right until then, and the only way out was to hide it.
+test("--allow accepts a code: still listed, not counted", () => {
+	const dir = built({ "index.html": page("Home", `<p>${TEXT}</p>`, "<link rel=\"canonical\" href=\"https://example.com/\">") });
+	const found = patrol(dir);
+	const p = allowFindings(found, ["placeholder-url", "no-robots", "no-sitemap", "no-404", "no-llms"]);
+	assert.deepEqual(p.findings, []);
+	// In the report's order: the signs first, then what the pages say.
+	assert.deepEqual(p.allowed?.map((f) => f.code), ["no-robots", "no-sitemap", "no-404", "no-llms", "placeholder-url"]);
+	const text = patrolText(p, "dist");
+	assert.ok(text.includes("All clear: nothing on the trail for an agent to trip on, but for what --allow accepts: no-robots (the site), no-sitemap (the site), no-404 (the site), no-llms (the site), placeholder-url (1 file)."), text);
+	assert.deepEqual((patrolJson(p, "dist").allowed as Array<{ code: string }>).map((f) => f.code), ["no-robots", "no-sitemap", "no-404", "no-llms", "placeholder-url"]);
+	// With something left, the rest is said after the warnings.
+	const some = allowFindings(found, ["no-robots"]);
+	assert.ok(patrolText(some, "dist").includes("\nAccepted with --allow: no-robots (the site).\n"), patrolText(some, "dist"));
+	// Without --allow, the report has no `allowed`, as before.
+	assert.ok(!("allowed" in patrolJson(found, "dist")));
+});
+
+test("--allow with a code patrol doesn't have is an error, with the nearest", () => {
+	assert.throws(() => allowFindings(patrol(built({ "index.html": page("Home", `<p>${TEXT}</p>`) })), ["placeholder-urls"]), /--allow placeholder-urls: patrol has no such code \(did you mean placeholder-url\?\)/);
 });

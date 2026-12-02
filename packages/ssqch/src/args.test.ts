@@ -64,6 +64,13 @@ test("globals_that_do_nothing_are_refused_by_the_newer_commands", () => {
 	assert.match(refused(["baseline", "true", "--output", "x"]), /^error: unexpected argument '--output' found\n\n  tip: '--output' does nothing for ssqch baseline: use '--to'\n/);
 	assert.match(refused(["scout", "--base", "/x/"]), /tip: '--base' does nothing for ssqch scout\n/);
 	assert.equal(parse(GRAMMAR, ["baseline", "true", "--root", "site", "-q"]).options.root, "site");
-	// 0.7's commands still accept every global.
+	// A refused global's short form says the same, with its long name.
+	assert.match(refused(["scout", "-o", "x"]), /tip: '-o' \(--output\) does nothing for ssqch scout\n/);
+	// DELIBERATE (0.18.0): init, one of 0.7's, takes --root (the folder) and --quiet, and refuses the
+	// rest, which a starter has no use for.
+	assert.match(refused(["init", "s", "--output", "dist"]), /tip: '--output' does nothing for ssqch init\n/);
+	assert.match(refused(["init", "s", "-qv"]), /tip: '-v' \(--verbose\) does nothing for ssqch init\n/);
+	assert.equal(parse(GRAMMAR, ["init", "--root", "s", "-q"]).options.root, "s");
+	// 0.7's other commands still accept every global.
 	assert.equal(parse(GRAMMAR, ["diff", "a", "b", "--root", "x"]).options.root, "x");
 });

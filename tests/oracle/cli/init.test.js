@@ -40,12 +40,14 @@ test("init_creates_a_site_that_builds", () => {
 	// examples), and a redirect page for the one that moved.
 	// DELIBERATE (0.14.1): paths in the feed's code (`/feed.xml`, the old address in backticks) are
 	// examples, not links, as they are on a page.
-	assert.ok(r.log.includes("Links   219 checked, 0 broken"), r.log);
+	// DELIBERATE (0.18.0): the stump's picture is AVIF too, three more sources to check.
+	assert.ok(r.log.includes("Links   222 checked, 0 broken"), r.log);
 	// The post that moved: its old address sends readers on, and stays out of the sitemap.
 	assert.ok(read(dir, "dist/posts/where-did-the-stump-go/index.html").includes("<meta http-equiv=\"refresh\" content=\"0; url=/posts/the-stump-has-a-forwarding-address/\">") && !read(dir, "dist/sitemap.xml").includes("where-did-the-stump-go"), r.log);
 	// The stump's photo, copied as its bytes, and made a <picture> in the post.
 	assert.ok(fs.readFileSync(path.join(dir, "src/img/stump.jpg")).subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])), "a JPEG");
-	assert.ok(read(dir, "dist/posts/upon-further-review-a-stump/index.html").includes("<picture><source type=\"image/webp\""), r.log);
+	// DELIBERATE (0.18.0): AVIF first, then WebP.
+	assert.ok(read(dir, "dist/posts/upon-further-review-a-stump/index.html").includes("<picture><source type=\"image/avif\""), r.log);
 	// The tab icon: the footprint, linked from every page.
 	assert.ok(isFile(dir, "dist/favicon.svg") && read(dir, "dist/index.html").includes("<link rel=\"icon\" href=\"/favicon.svg\" type=\"image/svg+xml\">"), r.log);
 	assert.ok(read(dir, "dist/tags/stumps/index.html").includes("<title>Tagged stumps | Field Notes</title>") && read(dir, "dist/tags/index.html").includes("<a href=\"/tags/trails/\">trails</a> (2)"), r.log);
@@ -67,7 +69,8 @@ test("init_creates_a_site_that_builds", () => {
 	// The next post starts from the starter's blueprint, and is on the home page.
 	r = ssqch(["new", "--root", d, "posts", "--title", "My second post", "--date", "2026-02-03"]);
 	assert.deepEqual([r.ok, r.log], [true, "Created src/posts/my-second-post.md from src/_blueprints/posts.md. Fresh tracks: fill in its fields, then build.\n"]);
-	assert.equal(read(dir, "src/posts/my-second-post.md"), "---\ntitle: My second post\ndate: 2026-02-03\n---\nWrite down what you saw.\n");
+	// DELIBERATE (0.18.0): the blueprint has the posts' tags and description to fill in.
+	assert.equal(read(dir, "src/posts/my-second-post.md"), "---\ntitle: My second post\ndate: 2026-02-03\ntags: []\ndescription:\n---\nWrite down what you saw.\n");
 	r = ssqch(["build", "--root", d]);
 	assert.ok(r.ok, r.log);
 	assert.ok(r.log.includes("Built in ") && !r.log.includes("First confirmed sighting"), r.log);
@@ -102,7 +105,8 @@ test("init_starts_a_site_in_each_engine", () => {
 
 		r = ssqch(["build", "--root", d]);
 		assert.ok(r.ok, `${engine}: ${r.log}`);
-		assert.ok(r.log.includes("Links   219 checked, 0 broken") && !r.log.includes("warn"), `${engine}: ${r.log}`);
+		// DELIBERATE (0.18.0): 222, with the AVIF sources.
+		assert.ok(r.log.includes("Links   222 checked, 0 broken") && !r.log.includes("warn"), `${engine}: ${r.log}`);
 		assert.ok(read(dir, "dist/posts/the-cache-of-the-wild/index.html").includes("Tagged <a href=\"/tags/raccoons/\">raccoons</a>, <a href=\"/tags/trails/\">trails</a></p>") && read(dir, "dist/feed.xml").includes("<content type=\"html\">&lt;p&gt;"), `${engine}: tags and feed`);
 		const home = read(dir, "dist/index.html");
 		assert.ok(home.includes("<a href=\"/posts/i-know-what-i-saw/\">I Know What I Saw</a> (January 1, 2026)"), `${engine}: ${home}`);
@@ -164,6 +168,15 @@ test("init_starts_a_docs_site", () => {
 	r = ssqch(["build", "--root", d], { env: NO_SEARCH });
 	assert.ok(r.ok && !r.log.includes("warn") && rd("docs/guides/search/index.html").includes("<title>Search | Squatch Docs</title>"), r.log);
 	assert.ok(isFile(dir, "dist/assets/docs.js") && isFile(dir, "dist/highlight.css"));
+	// DELIBERATE (0.18.0): a title with nothing in it stops the build, as a missing one does. "string"
+	// took `title: ""`, and the page built with an empty heading (the Mac control run, 2026-12-02).
+	const search = read(dir, "src/docs/guides/search.md");
+	for (const title of ["\"\"", "\"  \""]) {
+		write(dir, { "src/docs/guides/search.md": search.replace("title: Search", `title: ${title}`) });
+		r = ssqch(["build", "--root", d], { env: NO_SEARCH });
+		assert.ok(!r.ok && r.log.includes("src/docs/guides/search.md: `title` needs some text (schema `docs`)"), r.log);
+	}
+	write(dir, { "src/docs/guides/search.md": search });
 
 	for (const engine of ["njk", "edge", "liquid", "hbs", "ejs"]) {
 		const other = fresh(`init-docs-${engine}`);
@@ -251,4 +264,50 @@ test("init_beside_a_config_of_its_own_leaves_the_starters_pages_out", () => {
 	assert.ok(!exists(dir, "src/tag.jinja") && !exists(dir, "src/posts") && isFile(dir, "ssqch.d.ts"), r.log);
 	r = ssqch(["build", "--root", dir]);
 	assert.ok(r.ok, r.log);
+});
+
+// DELIBERATE (0.18.0): `--root` names the folder to create, as it names the site's folder for every
+// other command. It was ignored: `ssqch init --root site` wrote the starter where it ran and
+// exited 0 (found 2026-12-02). Two different folders is an error, and the global options a starter
+// has no use for are refused.
+test("init_takes_root_as_its_folder", () => {
+	const where = tempDir("init-root");
+	fs.mkdirSync(path.join(where, "here"));
+	let r = ssqch(["init", "--root", "../site", "--quiet"], { cwd: path.join(where, "here") });
+	assert.ok(r.ok, r.log);
+	assert.ok(isFile(where, "site/ssqch.config.js"), r.log);
+	assert.deepEqual(fs.readdirSync(path.join(where, "here")), []);
+	r = ssqch(["init", "site", "--root", "site", "--quiet"], { cwd: where });
+	assert.ok(r.ok, r.log);
+	r = ssqch(["init", "a", "--root", "b"], { cwd: where });
+	assert.equal(r.code, 2, r.log);
+	assert.ok(r.stderr.includes("ssqch init got two folders, a and --root b: name one (`ssqch init <dir>`)"), r.stderr);
+	assert.ok(!exists(where, "a") && !exists(where, "b"), r.log);
+	// The other global options mean nothing to a starter, and were ignored too: they're refused.
+	for (const args of [["--output", "dist"], ["-o", "dist"], ["--base", "/x/"], ["--env", "production"], ["--offline"], ["--verbose"]]) {
+		r = ssqch(["init", "c", ...args], { cwd: where });
+		assert.equal(r.code, 2, r.log);
+		assert.ok(/does nothing for ssqch init/.test(r.stderr) && !exists(where, "c"), r.stderr);
+	}
+});
+
+// Added in 0.18.0 (the 2026-12-02 runs: all four met the git note on their first build, and three
+// stopped to decide what to make of it). init says it once, and a JSON build lists it in `notes`.
+test("init_says_when_git_dates_have_no_commits", () => {
+	const where = tempDir("init-git");
+	let r = ssqch(["init", "blog"], { cwd: where });
+	assert.ok(r.ok, r.log);
+	assert.ok(r.stdout.includes("\nThe starter dates pages from their commits (lastModified: \"git\" in ssqch.config.js), and blog isn't a git repository yet, so until a first commit they use their files' times and a production build says so. `git init` and a first commit date them, or set lastModified and dateFallback to \"file\".\n"), r.stdout);
+	r = ssqch(["build", "--root", "blog", "--format", "json"], { cwd: where });
+	assert.ok(r.ok, r.log);
+	const report = JSON.parse(r.stdout);
+	assert.deepEqual(report.notes.map((n) => n.code), ["last-modified"]);
+	assert.ok(report.notes[0].message.endsWith("`git init` and a first commit date them, or setting `lastModified: \"file\"` and `dateFallback: \"file\"` dates pages by their files without this note"), report.notes[0].message);
+	// In the terminal it's the note it was, on standard error.
+	r = ssqch(["build", "--root", "blog"], { cwd: where });
+	assert.ok(r.stderr.includes("note: `lastModified: \"git\"`, but the project isn't in a git repository"), r.stderr);
+	// A starter written beside a config of the site's own says nothing about the starter's dates.
+	write(where, { "own/ssqch.config.js": "export default {};\n" });
+	r = ssqch(["init", "own"], { cwd: where });
+	assert.ok(r.ok && !r.stdout.includes("dates pages from their commits"), r.stdout);
 });

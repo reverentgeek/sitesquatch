@@ -20,7 +20,7 @@ Tailwind, for example, built once for `ssqch build` and watched for `ssqch serve
 import { defineConfig } from "ssqch";
 import { assetsPlugin } from "ssqch/assets";
 
-// $SSQCH_OUTPUT is the output folder, wherever --output or --base puts it (%SSQCH_OUTPUT% in cmd on Windows).
+// $SSQCH_OUTPUT is the output folder, wherever --output or --base puts it (on Windows too).
 const tailwind = "npx @tailwindcss/cli -i src/app.css -o $SSQCH_OUTPUT/assets/app.css";
 
 export default defineConfig(({ serving }) => ({

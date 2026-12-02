@@ -1,5 +1,5 @@
 {
-  "version": "0.16.5",
+  "version": "0.17.1",
   "ok": true,
   "report": {
     "schemaVersion": 1,
@@ -9,7 +9,7 @@
     "pages": {
       "written": 15,
       "templates": 11,
-      "bytes": 48749,
+      "bytes": 49474,
       "new": null,
       "gone": null
     },
@@ -60,19 +60,25 @@
     "summary": [
       {
         "label": "Images",
-        "value": "6 files from 1 source, <size>: 6 encoded, 0 reused"
+        "value": "9 files from 1 source, <size>: 9 encoded, 0 reused"
       },
       {
         "label": "Links",
-        "value": "219 checked, 0 broken"
+        "value": "222 checked, 0 broken"
       }
     ],
     "warnings": [],
+    "notes": [
+      {
+        "code": "last-modified",
+        "message": "`lastModified: \"git\"`, but the project isn't in a git repository, so 15 pages use their files' times for page.lastModified, and none has page.updated. `git init` and a first commit date them, or setting `lastModified: \"file\"` and `dateFallback: \"file\"` dates pages by their files without this note"
+      }
+    ],
     "aliases": [],
     "errors": [],
     "timings": "(left out)"
   },
-  "log": "First confirmed sighting. Built in <time> (production)\n  Pages   15 written from 11 templates, 48.7 KB\n  Copied  1 file, 4.41 KB\n  Images  6 files from 1 source, <size>: 6 encoded, 0 reused\n  Links   219 checked, 0 broken\n  Output  dist: 43 files, <size>\nnote: `lastModified: \"git\"`, but the project isn't in a git repository, so 15 pages use their files' times for page.lastModified, and none has page.updated. `git init` and a first commit date them\n",
+  "log": "First confirmed sighting. Built in <time> (production)\n  Pages   15 written from 11 templates, 49.5 KB\n  Copied  1 file, 4.41 KB\n  Images  9 files from 1 source, <size>: 9 encoded, 0 reused\n  Links   222 checked, 0 broken\n  Output  dist: 46 files, <size>\nnote: `lastModified: \"git\"`, but the project isn't in a git repository, so 15 pages use their files' times for page.lastModified, and none has page.updated. `git init` and a first commit date them, or setting `lastModified: \"file\"` and `dateFallback: \"file\"` dates pages by their files without this note\n",
   "files": {
     "404.html": "text",
     "favicon.svg": "text",
@@ -95,6 +101,15 @@
     },
     "img/Eth37mRW1w-800.webp": {
       "image": "webp 800x436"
+    },
+    "img/RPT7o06kad-1200.avif": {
+      "image": "avif 1200x654"
+    },
+    "img/RPT7o06kad-400.avif": {
+      "image": "avif 400x218"
+    },
+    "img/RPT7o06kad-800.avif": {
+      "image": "avif 800x436"
     },
     "index.html": "text",
     "index.md": "text",

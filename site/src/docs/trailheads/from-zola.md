@@ -74,7 +74,7 @@ Config filters are JavaScript functions with positional arguments: Tera's `date(
 
 ## What's missing
 
-A search index, translations and external link checking aren't built in; search works with Pagefind after the build (`afterBuild: { run: "npx -y pagefind --site dist" }`). Sass is `sassPlugin()` from `ssqch/sass`, and Zola's footnote markup can be kept with the `footnote-ref` and `footnotes` render hooks.
+A search index, translations and external link checking aren't built in; search works with Pagefind after the build (`afterBuild: { run: "npx -y pagefind --site $SSQCH_OUTPUT" }`). Sass is `sassPlugin()` from `ssqch/sass`, and Zola's footnote markup can be kept with the `footnote-ref` and `footnotes` render hooks.
 
 To check the move, build with Zola and with ssqch and run `ssqch diff public dist`: it lists the pages that differ and how.
 

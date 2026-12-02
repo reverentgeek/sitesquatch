@@ -183,6 +183,7 @@ _arguments "${_arguments_options[@]}" : \
 (patrol)
 _arguments "${_arguments_options[@]}" : \
 '--url=[Also ask the deployed site at this address about ten of the build'\''s pages, as an agent and as a browser]:URL:_default' \
+'--allow=[Warnings to accept, by code, comma-separated (placeholder-url before the first deploy): still listed, and not counted in the exit code]:CODES:_default' \
 '--format=[text or json]:FORMAT:_default' \
 '--root=[Project root (defaults to the current directory)]:ROOT:_files' \
 '-o+[Override the output directory (relative to the root)]:OUTPUT:_files' \
@@ -204,18 +205,11 @@ _arguments "${_arguments_options[@]}" : \
 '--starter=[What to start with\: site (a small blog) or docs (documentation with a sidebar, tabs and search)]:NAME:_default' \
 '--engine=[The template language for the starter'\''s layouts and templates\: jinja, njk, edge, liquid, hbs or ejs]:NAME:_default' \
 '--root=[Project root (defaults to the current directory)]:ROOT:_files' \
-'-o+[Override the output directory (relative to the root)]:OUTPUT:_files' \
-'--output=[Override the output directory (relative to the root)]:OUTPUT:_files' \
-'--base=[Serve the site under a path, like /repo/ (overrides the config'\''s \`base\`)]:BASE:_default' \
-'--env=[development or production (default\: \$SSQCH_ENV, \$NODE_ENV, then production for \`build\` and development for \`serve\`)]:ENV:_default' \
-'--offline[Don'\''t use the network\: \`fetch()\` answers from the copies its \`cache\` option saved]' \
 '-q[Print only warnings and errors]' \
 '--quiet[Print only warnings and errors]' \
-'-v[Also list every page written, and the slowest images to encode]' \
-'--verbose[Also list every page written, and the slowest images to encode]' \
 '-h[Print help]' \
 '--help[Print help]' \
-'::dir -- Where to create it (default\: the current folder):_default' \
+'::dir -- Where to create it (default\: --root, or the current folder):_default' \
 && ret=0
 ;;
 (types)

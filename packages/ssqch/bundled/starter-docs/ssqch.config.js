@@ -11,10 +11,23 @@ import { sitemapPlugin } from "ssqch/sitemap";
 // The site's address, from src/_data/site.json: put yours there.
 const { url } = readData("src/_data/site.json");
 
+// The sidebar, src/_data/nav.yml. llms.txt follows it too: a section for each of its groups, with
+// their pages in its order, so an agent reads the docs in the order a person would. A page that
+// isn't in it comes after them, in a section named for its folder.
+/** @type {Array<{ title: string, pages: Array<{ title: string, url: string }> }>} */
+const nav = readData("src/_data/nav.yml");
+const navPages = nav.flatMap((group) => group.pages.map((page) => ({ url: page.url, section: group.title })));
+/** @param {{ url: string }} page */
+const navIndex = (page) => {
+  const i = navPages.findIndex((item) => item.url === page.url);
+  return i === -1 ? navPages.length : i;
+};
+
 // Search is Pagefind (https://pagefind.app), which indexes the built pages:
 // on every production build (ssqch build, and so npm run build and a host's
 // build), pinned, so every build gets the same one. It's a program of its own
-// that npx fetches the first time, so SEARCH=0 ssqch build skips it (offline).
+// that npx fetches the first time, so SEARCH=0 ssqch build skips it (offline;
+// in PowerShell, $env:SEARCH=0; ssqch build).
 // ssqch serve builds without it: to try it, ssqch build, then ssqch serve --built.
 /** @param {string} env */
 const searching = (env) => env === "production" && process.env.SEARCH !== "0";
@@ -50,11 +63,13 @@ export default defineConfig(({ env }) => ({
   // Highlight code while building; pages link /highlight.css.
   markdown: { highlight: true },
 
-  // Every page in src/docs/ needs a title. A misspelled front matter key is a warning.
+  // Every page in src/docs/ needs a title with words in it: "string" alone takes
+  // title: "", which builds a page with an empty heading. A misspelled front matter
+  // key is a warning.
   schemas: {
     docs: {
       files: "docs/**/*.md",
-      fields: { title: "string", description: "string?" },
+      fields: { title: (title) => (typeof title === "string" && title.trim() !== "") || "needs some text", description: "string?" },
       unknown: "warn",
     },
   },
@@ -78,8 +93,8 @@ export default defineConfig(({ env }) => ({
 
   data: { search: searching(env) },
   // Pagefind names its files by their contents, so the last index is emptied first: its old
-  // files would stay in dist/ beside the new ones.
-  afterBuild: searching(env) ? [({ dirs }) => fs.rmSync(`${dirs.output}pagefind`, { recursive: true, force: true }), { run: "npx -y pagefind@1.6.0 --site dist" }] : [],
+  // files would stay in the output folder beside the new ones.
+  afterBuild: searching(env) ? [({ dirs }) => fs.rmSync(`${dirs.output}pagefind`, { recursive: true, force: true }), { run: "npx -y pagefind@1.6.0 --site $SSQCH_OUTPUT" }] : [],
 
   plugins: [
     // Broken internal links (and anchors) fail a production build.
@@ -90,7 +105,7 @@ export default defineConfig(({ env }) => ({
     // `false` keeps that kind of AI crawler out: training (collecting pages to train
     // models), search (AI search answers) or fetch (a page a person asked about).
     robotsPlugin({ ai: { training: true, search: true, fetch: true } }),
-    llmsPlugin({ url }),
+    llmsPlugin({ url, section: (page) => navPages[navIndex(page)]?.section, sort: (a, b) => navIndex(a) - navIndex(b) }),
     env === "production" && minifyPlugin(),
   ],
 }));

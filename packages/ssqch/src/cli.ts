@@ -120,19 +120,23 @@ const COMMANDS: Array<Command & { stage?: number; own?: boolean }> = [
 	{
 		name: "patrol",
 		about: "Check a build for what agents and crawlers read: robots.txt, the sitemap, llms.txt, Markdown copies, headings and descriptions",
-		options: [{ long: "url", value: "URL", help: "Also ask the deployed site at this address about ten of the build's pages, as an agent and as a browser" }, FORMAT],
+		options: [{ long: "url", value: "URL", help: "Also ask the deployed site at this address about ten of the build's pages, as an agent and as a browser" }, { long: "allow", value: "CODES", help: "Warnings to accept, by code, comma-separated (placeholder-url before the first deploy): still listed, and not counted in the exit code" }, FORMAT],
 		positionals: [{ name: "DIR", help: "The build folder (default: the site's output folder)", required: false, path: true }],
-		afterHelp: "It reads a build folder, any generator's, so build first:\n\n  ssqch build\n  ssqch patrol                    (the site's output folder)\n  ssqch patrol _site              (another generator's build, before a move)\n  ssqch patrol --url https://example.com   (and how the deployed site answers)\n  ssqch patrol --format json\n\nEach warning has a code (`ssqch docs \"what patrol checks\"` says what each means). Exits with 0 when it found nothing, 1 when\nit warned, and 2 on an error.",
+		afterHelp: "It reads a build folder, any generator's, so build first:\n\n  ssqch build\n  ssqch patrol                    (the site's output folder)\n  ssqch patrol _site              (another generator's build, before a move)\n  ssqch patrol --url https://example.com   (and how the deployed site answers)\n  ssqch patrol --format json\n  ssqch patrol --allow placeholder-url    (known, until the real address is set)\n\nEach warning has a code (`ssqch docs \"what patrol checks\"` says what each means). Exits with 0 when it found nothing, 1 when\nit warned, and 2 on an error.",
 	},
 	{
-		name: "init",
+		// --root is the folder to create and --quiet hides the list of files; the other global
+		// options (--output, --base, --env, --offline, --verbose) mean nothing to a starter, so
+		// they're refused rather than ignored.
+		name: "init", helpGlobals: ["root", "quiet"], strictGlobals: true,
 		about: "Create a starter site (a blog, or a docs site with --starter docs)",
 		options: [
 			{ long: "starter", value: "NAME", help: "What to start with: site (a small blog) or docs (documentation with a sidebar, tabs and search)", default: "site" },
 			{ long: "engine", value: "NAME", help: "The template language for the starter's layouts and templates: jinja, njk, edge, liquid, hbs or ejs", default: DEFAULT_ENGINE },
 		],
-		positionals: [{ name: "dir", help: "Where to create it (default: the current folder)", required: false, default: "." }],
+		positionals: [{ name: "dir", help: "Where to create it (default: --root, or the current folder)", required: false, default: "." }],
 		own: true,
+		afterHelp: "It writes the starter's config, layouts and pages, ssqch.d.ts (the types editors use),\nand AGENTS.md for coding agents with a one-line CLAUDE.md that imports it. A file\nthat's there already is kept, a config of the site's own keeps the starter's pages\nout, and a package.json gets build and serve scripts:\n\n  ssqch init my-site\n  ssqch init my-docs --starter docs --engine liquid\n  ssqch init                      (here, beside a site of your own: AGENTS.md and the types)",
 	},
 	{ name: "types", about: "Write ssqch.d.ts, the types editors use for ssqch.config.js", options: [{ long: "out", value: "out", help: "Where to write it (default ssqch.d.ts, or ssqch-schemas.d.ts with --schemas-only)" }, { long: "schemas-only", help: "Write only the site's schemas as types, for code that runs in the browser" }], positionals: [], own: true },
 	{
@@ -353,7 +357,17 @@ export async function main(argv: string[]): Promise<number> {
 
 	// The commands that don't build the site.
 	switch (command) {
-		case "init": return (await import("./commands/init.ts")).runInit({ dir: cli.positionals[0] ?? ".", starter: value("starter") ?? "site", engine: value("engine") ?? DEFAULT_ENGINE, quiet: flag("quiet") });
+		case "init": {
+			// Every other command takes the site's folder as --root, so an agent tries it here: it's the
+			// folder to create (it was ignored, and the starter landed where the command ran). Two
+			// different folders is a mistake to say, not to choose between.
+			const given = cli.positionals[0], root = value("root");
+			if (given !== undefined && root !== undefined && path.resolve(given) !== path.resolve(root)) {
+				process.stderr.write(`${diagnostics.red("error:")} ssqch init got two folders, ${given} and --root ${root}: name one (\`ssqch init <dir>\`)\n`);
+				return 2;
+			}
+			return (await import("./commands/init.ts")).runInit({ dir: given ?? root ?? ".", starter: value("starter") ?? "site", engine: value("engine") ?? DEFAULT_ENGINE, quiet: flag("quiet") });
+		}
 		case "capabilities": return (await import("./commands/capabilities.ts")).runCapabilities(format, CAPABILITY_ORDER);
 		case "docs": return (await import("./commands/docs.ts")).runDocs(GRAMMAR, { query: cli.positionals, from: value("from"), format, all: flag("all") });
 		case "sighting": return (await import("./commands/sighting.ts")).runSighting(path.resolve(value("root") ?? "."));
@@ -373,7 +387,7 @@ export async function main(argv: string[]): Promise<number> {
 	const top = Number(value("top") ?? "5");
 	// Two build folders need no config, and neither does a folder given to `footprint`.
 	if (command === "diff") return runDiff(cli.positionals, { exact: flag("exact"), ignore: many("ignore"), only: many("only"), exclude: many("exclude"), ungrouped: flag("ungrouped"), text: flag("text"), lines: Number(value("lines") ?? "10"), format });
-	if (command === "patrol" && cli.positionals[0] !== undefined) return runPatrol(cli.positionals[0], cli.positionals[0], format, value("url"));
+	if (command === "patrol" && cli.positionals[0] !== undefined) return runPatrol(cli.positionals[0], cli.positionals[0], format, value("url"), value("allow"));
 	if (command === "footprint" && cli.positionals[0] !== undefined) {
 		try {
 			await runFootprint(cli.positionals[0], cli.positionals[0], top, format, process.cwd());
@@ -446,7 +460,7 @@ export async function main(argv: string[]): Promise<number> {
 			await runTrace(config, cli.positionals[0], value("field"), format);
 			return 0;
 		}
-		if (command === "patrol") return runPatrol(shownDir(config, config.output), shownOutput(config), format, value("url"));
+		if (command === "patrol") return runPatrol(shownDir(config, config.output), shownOutput(config), format, value("url"), value("allow"));
 		if (command === "footprint") {
 			const dirs = dirsOf(config);
 			// Read from the folder as 0.7 named it, so an error names it the same way (`nope/_site`).
@@ -553,12 +567,16 @@ async function runDiff(dirs: string[], options: { exact: boolean; ignore: string
 	}
 }
 
-/** `ssqch patrol`: what agents and crawlers find in the build in `dir`, and with `url`, how the deployed site answers them. 0 when it's clear, 1 when it warned, 2 on an error. */
-async function runPatrol(dir: string, shown: string, format: string, url?: string): Promise<number> {
+/** `ssqch patrol`: what agents and crawlers find in the build in `dir`, and with `url`, how the deployed site answers them. 0 when it's clear (or every warning is one `allow` names), 1 when it warned, 2 on an error. */
+async function runPatrol(dir: string, shown: string, format: string, url?: string, allow?: string): Promise<number> {
 	try {
 		checkFormat(format);
-		const { patrol, patrolJson, patrolLive, patrolText } = await import("./patrol.ts");
-		const report = url === undefined ? patrol(dir) : await patrolLive(patrol(dir), url);
+		const { allowFindings, checkCodes, patrol, patrolJson, patrolLive, patrolText } = await import("./patrol.ts");
+		const allowed = allow === undefined ? undefined : allow.split(",").map((code) => code.trim()).filter(Boolean);
+		// A misspelled code is an error before the folder is read or a live site asked.
+		if (allowed) checkCodes(allowed);
+		const found = url === undefined ? patrol(dir) : await patrolLive(patrol(dir), url);
+		const report = allowed ? allowFindings(found, allowed) : found;
 		process.stdout.write(format === "json" ? JSON.stringify(patrolJson(report, shown), null, 2) + "\n" : patrolText(report, shown));
 		return report.findings.length ? 1 : 0;
 	} catch (e) {
@@ -618,6 +636,9 @@ async function buildJson(makeConfig: () => Promise<Config>, root: string, env: E
 	out.ok = errors!.length === 0;
 	const at = config ? locatorOf(config) : new Locator(root);
 	out.warnings = diagnostics.takeWarnings().map((d) => diagnostics.toJson(diagnostics.withFieldLine(d, at)));
+	// What the terminal says as `note:` (pages dated by their files outside git, editor types
+	// behind the config, links through a redirect): not problems, and an agent should still see them.
+	out.notes = diagnostics.takeNotes();
 	// Other generators' words the site used that work as ssqch's (`pathPrefix`): not warnings.
 	out.aliases = diagnostics.aliasesUsed().map(equivalents.toJson);
 	out.errors = errors!.map(diagnostics.toJson);
