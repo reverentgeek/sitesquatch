@@ -125,7 +125,10 @@ const COMMANDS: Array<Command & { stage?: number; own?: boolean }> = [
 		afterHelp: "It reads a build folder, any generator's, so build first:\n\n  ssqch build\n  ssqch patrol                    (the site's output folder)\n  ssqch patrol _site              (another generator's build, before a move)\n  ssqch patrol --url https://example.com   (and how the deployed site answers)\n  ssqch patrol --format json\n  ssqch patrol --allow placeholder-url    (known, until the real address is set)\n\nEach warning has a code (`ssqch docs \"what patrol checks\"` says what each means). Exits with 0 when it found nothing, 1 when\nit warned, and 2 on an error.",
 	},
 	{
-		name: "init",
+		// --root is the folder to create and --quiet hides the list of files; the other global
+		// options (--output, --base, --env, --offline, --verbose) mean nothing to a starter, so
+		// they're refused rather than ignored.
+		name: "init", helpGlobals: ["root", "quiet"], strictGlobals: true,
 		about: "Create a starter site (a blog, or a docs site with --starter docs)",
 		options: [
 			{ long: "starter", value: "NAME", help: "What to start with: site (a small blog) or docs (documentation with a sidebar, tabs and search)", default: "site" },

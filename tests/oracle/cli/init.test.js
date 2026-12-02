@@ -264,7 +264,8 @@ test("init_beside_a_config_of_its_own_leaves_the_starters_pages_out", () => {
 
 // DELIBERATE (0.17.2): `--root` names the folder to create, as it names the site's folder for every
 // other command. It was ignored: `ssqch init --root site` wrote the starter where it ran and
-// exited 0 (found 2026-12-02). Two different folders is an error.
+// exited 0 (found 2026-12-02). Two different folders is an error, and the global options a starter
+// has no use for are refused.
 test("init_takes_root_as_its_folder", () => {
 	const where = tempDir("init-root");
 	fs.mkdirSync(path.join(where, "here"));
@@ -278,4 +279,10 @@ test("init_takes_root_as_its_folder", () => {
 	assert.equal(r.code, 2, r.log);
 	assert.ok(r.stderr.includes("ssqch init got two folders, a and --root b: name one (`ssqch init <dir>`)"), r.stderr);
 	assert.ok(!exists(where, "a") && !exists(where, "b"), r.log);
+	// The other global options mean nothing to a starter, and were ignored too: they're refused.
+	for (const args of [["--output", "dist"], ["-o", "dist"], ["--base", "/x/"], ["--env", "production"], ["--offline"], ["--verbose"]]) {
+		r = ssqch(["init", "c", ...args], { cwd: where });
+		assert.equal(r.code, 2, r.log);
+		assert.ok(/does nothing for ssqch init/.test(r.stderr) && !exists(where, "c"), r.stderr);
+	}
 });

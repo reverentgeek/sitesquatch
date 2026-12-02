@@ -40,7 +40,8 @@ where that version matches.
 - The docs starter's schema takes no empty title: `title: ""` built a page with an empty heading.
 - `ssqch init --root my-site` creates the site in `my-site`, as `ssqch init my-site` does: it
   ignored `--root`, wrote the starter where it ran and said it had worked. Naming two different
-  folders is an error.
+  folders is an error, and so are the global options a starter has no use for (`--output`,
+  `--base`, `--env`, `--offline`, `--verbose`), which `init` ignored the same way.
 
 ## 0.17.1 - 2026-12-01
 
