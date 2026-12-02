@@ -39,6 +39,29 @@ export const REPO = path.resolve(PACKAGE, "../..");
 /** The packages the published package depends on: what can't be bundled. sharp is a native addon (D4). */
 export const EXTERNAL = ["sharp"];
 
+/** Where the repository's files are on GitHub, for the package's README. */
+const GITHUB = "reverentgeek/sitesquatch";
+
+/**
+ * The repository's README as npm shows it: npm shows the README in the package, so the package
+ * carries the repository's front page rather than a second one kept by hand. Its relative links
+ * and images point at GitHub, at `ref` (the release's tag, so a file renamed later doesn't break
+ * an old version's page on npm).
+ */
+export function packageReadme(text: string, ref: string): string {
+	// A picture is served raw, so it shows on npm; any other file is its page on GitHub.
+	const url = (target: string) => {
+		if (/^([a-z][a-z0-9+.-]*:|#|\/)/i.test(target)) return target;
+		const [file, hash = ""] = target.split(/(?=#)/);
+		const rel = file.replace(/^\.\//, "").replace(/\/$/, "");
+		if (/\.(svg|png|jpe?g|gif|webp|avif)$/i.test(rel)) return `https://raw.githubusercontent.com/${GITHUB}/${ref}/${rel}${hash}`;
+		return `https://github.com/${GITHUB}/${file.endsWith("/") ? "tree" : "blob"}/${ref}/${rel}${hash}`;
+	};
+	return text
+		.replace(/\]\(([^)\s]+)\)/g, (_, target: string) => `](${url(target)})`)
+		.replace(/<(img|a)\b[^>]*>/g, (tag) => tag.replace(/\b(src|href)="([^"]+)"/, (_, name: string, target: string) => `${name}="${url(target)}"`));
+}
+
 /** A module a config imports, by its name in the package (`lib/<name>.js`): `ssqch` is `ssqch`, `ssqch/image` is `image`. */
 export const moduleFile = (specifier: string): string => (specifier === "ssqch" ? "ssqch" : specifier.slice("ssqch/".length));
 
@@ -148,7 +171,7 @@ export async function buildPackage({ out, release = false, quiet = false }: { ou
 		else fs.copyFileSync(from, path.join(out, "bundled", rel));
 	}
 	fs.copyFileSync(path.join(REPO, "LICENSE"), path.join(out, "LICENSE"));
-	fs.copyFileSync(path.join(PACKAGE, "README.md"), path.join(out, "README.md"));
+	fs.writeFileSync(path.join(out, "README.md"), packageReadme(fs.readFileSync(path.join(REPO, "README.md"), "utf8"), release ? `v${version}` : "main"));
 	writeTypes(path.join(out, "types"));
 
 	const dependencies: Record<string, string> = {};
