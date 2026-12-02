@@ -121,7 +121,7 @@ test("the sidebar is nav.yml's groups and pages, in order", () => {
 
 test("the README's and CONTRIBUTING.md's links to the docs go to pages that exist", () => {
 	const urls = new Set(pages().map((p) => p.url));
-	for (const file of ["README.md", "CONTRIBUTING.md", "packages/ssqch/README.md"]) {
+	for (const file of ["README.md", "CONTRIBUTING.md"]) {
 		const text = readFileSync(path.join(REPO, file), "utf8");
 		for (const [, url] of text.matchAll(/https:\/\/sitesquatch\.dev(\/docs\/[^)#\s"]*)/g)) assert.ok(urls.has(url), `${file} links ${url}, which isn't a docs page`);
 	}

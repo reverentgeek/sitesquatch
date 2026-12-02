@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { buildPackage, ownModules, rewriteSource } from "./build.ts";
+import { buildPackage, ownModules, packageReadme, rewriteSource } from "./build.ts";
 
 test("import.meta.url becomes the URL the source file would have in the package", () => {
 	const out = rewriteSource(`const WASM = new URL("../../wasm/markdown.wasm", import.meta.url);`, "src/engines/markdown.ts");
@@ -29,6 +29,21 @@ test("import.meta.dirname and filename are refused, with what to write", () => {
 test("every module in ssqch.d.ts has its source", () => {
 	const specifiers = ownModules().map((m) => m.specifier);
 	assert.ok(specifiers.includes("ssqch") && specifiers.includes("ssqch/image") && specifiers.includes("ssqch/sass"), specifiers.join(", "));
+});
+
+test("the package's README is the repository's, with its links and images on GitHub at the release's tag", () => {
+	const readme = [
+		`<img align="right" src="docs/assets/stickers/backpack.svg" alt="" width="96">`,
+		"[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)",
+		"[changelog](CHANGELOG.md), [MIT](LICENSE), [docs](site/src/docs/), [a section](CONTRIBUTING.md#tests), [here](#install)",
+		"[sitesquatch.dev](https://sitesquatch.dev/docs/), ![badge](https://img.shields.io/x), ![drawing](./docs/assets/x.svg)",
+	].join("\n");
+	assert.equal(packageReadme(readme, "v1.2.3"), [
+		`<img align="right" src="https://raw.githubusercontent.com/reverentgeek/sitesquatch/v1.2.3/docs/assets/stickers/backpack.svg" alt="" width="96">`,
+		"[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/reverentgeek/sitesquatch/blob/v1.2.3/LICENSE)",
+		"[changelog](https://github.com/reverentgeek/sitesquatch/blob/v1.2.3/CHANGELOG.md), [MIT](https://github.com/reverentgeek/sitesquatch/blob/v1.2.3/LICENSE), [docs](https://github.com/reverentgeek/sitesquatch/tree/v1.2.3/site/src/docs), [a section](https://github.com/reverentgeek/sitesquatch/blob/v1.2.3/CONTRIBUTING.md#tests), [here](#install)",
+		"[sitesquatch.dev](https://sitesquatch.dev/docs/), ![badge](https://img.shields.io/x), ![drawing](https://raw.githubusercontent.com/reverentgeek/sitesquatch/v1.2.3/docs/assets/x.svg)",
+	].join("\n"));
 });
 
 test("the built package runs, and finds its .wasm, its docs and its starters", async () => {
