@@ -7,7 +7,7 @@ description: "SiteSquatch (ssqch) is a static site generator for Node.js."
 
 SiteSquatch (`ssqch`) is a static site generator for Node.js: large, quick, and rarely photographed. Write your pages in Markdown and [Jinja](https://jinja.palletsprojects.com/) (the default), [Edge.js](https://edgejs.dev), [Liquid](https://shopify.github.io/liquid/), [Nunjucks](https://mozilla.github.io/nunjucks/), [Handlebars](https://handlebarsjs.com/), [Mustache](https://mustache.github.io/) or [EJS](https://ejs.co/), configure the site in JavaScript, and `ssqch build` turns it all into plain HTML. Your config runs on Node, so any npm package you already know works in it.
 
-It moves fast for its size. [reverentgeek.com](https://reverentgeek.com) (168 pages, a feed, a sitemap and about 4,700 responsive image files) rebuilds in **under a second** once its images are cached, which is gone before you've found your camera. [Benchmarks](benchmarks.md) has the measurements.
+It moves fast for its size. [reverentgeek.com](https://reverentgeek.com) (161 pages, a feed, a sitemap and 4,985 responsive image files) rebuilds in **0.92 s** once its images are cached, which is gone before you've found your camera. [Benchmarks](benchmarks.md) has the measurements.
 
 It reports like a park ranger who has seen some things. What happened comes first, with the file and the line, and now and then something large walks through the log. The jokes never stand in for the facts, the JSON output has none, and nothing of ssqch's own is ever added to the pages it builds.
 
