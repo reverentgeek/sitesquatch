@@ -28,11 +28,16 @@ import { agentsMd } from "./init.ts";
 /** Where the docs are on the web: sitesquatch.dev, which follows `main`. */
 const SITE_URL = "https://sitesquatch.dev";
 
-/** A docs page's file: its front matter's `title`, and its Markdown. */
-export function docsPage(text: string): { title: string; body: string } {
+/**
+ * A docs page's file: its front matter's `title`, and its Markdown. `wordSearch: false` is a page
+ * found by its title only (a reference list, like every language the highlighter has): its words
+ * would answer for themselves ahead of the trailheads, which `ssqch docs` reads only when the main
+ * docs don't have a word (`stylus`, the Hexo trailhead's).
+ */
+export function docsPage(text: string): { title: string; body: string; wordSearch: boolean } {
 	const front = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
 	const data = front ? (yaml.load(front[1]) as Record<string, unknown> | null) ?? {} : {};
-	return { title: String(data.title ?? ""), body: front ? text.slice(front[0].length) : text };
+	return { title: String(data.title ?? ""), body: front ? text.slice(front[0].length) : text, wordSearch: data.wordSearch !== false };
 }
 
 /** `body` with every heading one level down (`##` is `###`), except in code blocks. */
@@ -56,12 +61,21 @@ function headingsDown(body: string): string {
  * trailheads (`trailheads/`) aren't in it: `--from` prints them.
  */
 export function docsText(): string {
-	const nav = (yaml.load(bundled("docs/nav.yml")) as Array<{ pages: unknown[] }> | null) ?? [];
-	const files = nav.flatMap((group) => group.pages).filter((p): p is string => typeof p === "string" && !p.startsWith("trailheads/"));
-	return files.map((file, i) => {
+	return docsFiles().map((file, i) => {
 		const { title, body } = docsPage(bundled(`docs/${file}`));
 		return i === 0 ? `# ${title}\n\n${body.trim()}\n` : `## ${title}\n\n${headingsDown(body).trim()}\n`;
 	}).join("\n");
+}
+
+/** The docs pages' files, in `nav.yml`'s order, without the trailheads. */
+function docsFiles(): string[] {
+	const nav = (yaml.load(bundled("docs/nav.yml")) as Array<{ pages: unknown[] }> | null) ?? [];
+	return nav.flatMap((group) => group.pages).filter((p): p is string => typeof p === "string" && !p.startsWith("trailheads/"));
+}
+
+/** The titles of the pages with `wordSearch: false`. */
+function titlesOutOfWordSearch(): Set<string> {
+	return new Set(docsFiles().map((file) => docsPage(bundled(`docs/${file}`))).filter((p) => !p.wordSearch).map((p) => p.title));
 }
 
 /** A part of the docs: a heading and the text under it, up to the next heading. */
@@ -69,6 +83,8 @@ export interface Section {
 	level: number;
 	title: string;
 	body: string;
+	/** `false` in a page with `wordSearch: false`: its title finds it, and its words don't. */
+	searched?: boolean;
 }
 
 const byteLength = (text: string) => Buffer.byteLength(text);
@@ -78,9 +94,10 @@ const ALNUM = /[\p{Alphabetic}\p{N}]/u;
 const IMAGE_LINE = /^\s*(<p\b[^>]*>\s*)?<img\b[^>]*>(\s*<\/p>)?\s*$/i;
 
 /** The docs' sections, in order. `#` lines in code blocks aren't headings, and a line that's only an image is left out. */
-export function sections(readme: string = docsText()): Section[] {
+export function sections(readme: string = docsText(), outOfWordSearch: Set<string> = titlesOutOfWordSearch()): Section[] {
 	const out: Section[] = [];
 	let fence: string | null = null;
+	let searched = true;
 	for (const line of readme.split(/\r?\n/)) {
 		const trimmed = line.trimStart();
 		const marker = ["```", "~~~"].find((m) => trimmed.startsWith(m));
@@ -93,7 +110,10 @@ export function sections(readme: string = docsText()): Section[] {
 		if (fence === null && marker === undefined && IMAGE_LINE.test(line)) continue;
 		const hashes = line.length - line.replace(/^#+/, "").length;
 		if (fence === null && marker === undefined && hashes >= 1 && hashes <= 4 && line[hashes] === " ") {
-			out.push({ level: hashes, title: line.slice(hashes).trim(), body: "" });
+			const title = line.slice(hashes).trim();
+			// A page is a `##` section, and its own sections are inside it.
+			if (hashes <= 2) searched = !outOfWordSearch.has(title);
+			out.push(searched ? { level: hashes, title, body: "" } : { level: hashes, title, body: "", searched: false });
 			continue;
 		}
 		const last = out[out.length - 1];
@@ -308,6 +328,7 @@ function passages(all: Section[], name: string, ownRows = false): [number, strin
 	let best: [number, number, string] | undefined;
 	const defining: Array<[number, string]> = [];
 	all.forEach((s, i) => {
+		if (s.searched === false) return;
 		const list = blocks(s.body);
 		for (const [k, written] of list.entries()) {
 			// A paragraph that ends with a colon introduces the example under it, which goes with
@@ -345,7 +366,7 @@ function ownRow(block: string, name: string): boolean {
 
 /** Other sections that write `name` as code, most often first. */
 function also(all: Section[], name: string, not: number): number[] {
-	const found = all.map((s, i) => [i, mentions(s.body, name) + mentions(s.title, name) * 10] as const).filter(([i, n]) => i !== not && n > 0);
+	const found = all.map((s, i) => [i, s.searched === false ? 0 : mentions(s.body, name) + mentions(s.title, name) * 10] as const).filter(([i, n]) => i !== not && n > 0);
 	found.sort((a, b) => b[1] - a[1] || a[0] - b[0]);
 	return found.map(([i]) => i).slice(0, 4);
 }
@@ -394,6 +415,7 @@ function search(all: Section[], query: string): Array<[number, string]> {
 	const q = words(query);
 	const found: Array<[number, string, number]> = [];
 	all.forEach((s, i) => {
+		if (s.searched === false) return;
 		const title = words(s.title);
 		for (const block of blocks(s.body)) {
 			const text = words(block);
@@ -521,7 +543,7 @@ function namesWith(known: Name[], query: string): string[] {
 function topicsWith(all: Section[], query: string): string[] {
 	const stems = words(query).filter((w) => w.length >= 4).map((w) => (w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w));
 	if (!stems.length) return [];
-	const texts = all.filter((s) => s.level >= 2).map((s) => [plainTitle(s.title), `${s.title}\n${s.body}`.toLowerCase()] as const);
+	const texts = all.filter((s) => s.level >= 2 && s.searched !== false).map((s) => [plainTitle(s.title), `${s.title}\n${s.body}`.toLowerCase()] as const);
 	const count = (text: string, w: string) => { let n = 0; for (let at = text.indexOf(w); at !== -1; at = text.indexOf(w, at + w.length)) n += 1; return n; };
 	// A word in every section says nothing about which one: each counts by how few have it, so in
 	// "environment variables" the rare word decides, not the one every template page uses.

@@ -104,5 +104,5 @@
   features:
     - { label: Pages from a data file, checked by a schema, docs: /docs/content-schemas/ }
     - { label: A custom element with a no-JS fallback, docs: /docs/plugins/ }
-    - { label: Another crop on a phone, docs: /docs/plugins/#another-crop-on-a-phone }
+    - { label: Another crop on a phone, docs: /docs/images/#another-crop-on-a-phone }
     - { label: Structured data, docs: /docs/seo/#structured-data-json-ld }

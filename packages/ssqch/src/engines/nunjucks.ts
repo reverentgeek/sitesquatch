@@ -403,8 +403,9 @@ function describe(e: unknown, source: string, ctx: RenderContext, at: Where): st
 		message = `template not found: ${including ? "can't include" : "no template named"} \`${wanted}\`${near ? ` (did you mean \`${near}\`?)` : ""}`;
 	} else if (message === STRICT) {
 		// Nunjucks says only that something was: the one name on the line that's undefined, if one is.
-		const named = line === undefined ? undefined : undefinedOnLine(text.split("\n")[line - 1] ?? "", "{{", "}}");
-		message = named === undefined ? "printed an undefined value (strict is on)" : undefinedMessage(named);
+		const before = line === undefined ? undefined : text.split("\n").slice(0, line).join("\n");
+		const named = line === undefined ? undefined : undefinedOnLine(text.split("\n")[line - 1] ?? "", "{{", "}}", undefined, before);
+		message = named === undefined ? "printed an undefined value (strict is on)" : undefinedMessage(named, undefined, before);
 	}
 	return `${name}${line === undefined ? "" : `:${line}`}: ${message}`;
 }

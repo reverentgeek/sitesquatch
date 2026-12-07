@@ -137,7 +137,8 @@ test("bad_plugin_options_fail_clearly", () => {
 		[
 			"src/_data/hero.js",
 			"import { image } from \"ssqch/image\"; export default () => image(\"src/img/squatch.png\", { outputDir: \"./public/images\" });",
-			"image(): unknown option \"outputDir\" (options: widths, formats, name; encoder settings go on imagePlugin())",
+			// DELIBERATE (0.18.2): image() takes the encoder settings now, and names the plugin's options as the plugin's.
+			"image(): unknown option \"outputDir\" (options: widths, formats, name, webpQuality, avifQuality, jpegQuality, avifEffort; outputDir goes on imagePlugin())",
 		],
 		["src/_data/hero.js", "import { image } from \"ssqch/image\"; export default () => image(\"https://example.com/a.png\");", "image(): remote images aren't supported"],
 		["src/_data/hero.js", "import { minify } from \"ssqch/minify\"; export default () => minify(\"<p>\", { useShortDoctype: true });", "minify(): unknown option \"useShortDoctype\""],
@@ -581,6 +582,34 @@ export default { urls: [...named.webp, ...named.png, ...inside.webp].map((e) => 
 	({ ok, log } = build(root));
 	assert.ok(ok, log);
 	assert.ok(mtime(root, "dist/assets/sponsors/acme-16.webp") > before, "a changed source wasn't encoded again");
+});
+
+// DELIBERATE (0.18.2): image() took no encoder settings ("encoder settings go on imagePlugin()"), so
+// a background under a dark wash lowered every picture's JPEG quality (the Stump Cafe, F3). A call's
+// own numbers name its files, as the plugin's do: the site's numbers share the site's files.
+test("image_takes_encoder_settings_of_its_own", () => {
+	const root = project({
+		"ssqch.config.js": "export default { dirs: { input: \"src\", output: \"dist\" }, templateFormats: [\"edge\"] };",
+		"src/img/squatch.png": PNG,
+		"src/_data/pics.js": `import { image } from "ssqch/image";
+const o = { widths: [16], formats: ["jpeg"] };
+const site = (await image("src/img/squatch.png", o)).jpeg[0];
+const own = (await image("src/img/squatch.png", { ...o, jpegQuality: 20 })).jpeg[0];
+const same = (await image("src/img/squatch.png", { ...o, jpegQuality: 89 })).jpeg[0];
+const fails = async (options) => { try { await image("src/img/squatch.png", options); } catch (e) { return e.message; } };
+export default { site: site.url, own: own.url, same: same.url, range: await fails({ jpegQuality: 0 }), effort: await fails({ avifEffort: 2.5 }), unknown: await fails({ jpgQuality: 50 }) };
+`,
+		"src/index.edge": "{{{ JSON.stringify(pics) }}}",
+	});
+	const { ok, log } = build(root);
+	assert.ok(ok, log);
+	const pics = JSON.parse(read(root, "dist/index.html"));
+	assert.equal(pics.same, pics.site, "the site's own numbers share the site's files");
+	assert.notEqual(pics.own, pics.site, "a quality of its own has a name of its own");
+	assert.notDeepEqual(fs.readFileSync(path.join(root, "dist", pics.own)), fs.readFileSync(path.join(root, "dist", pics.site)), "jpegQuality: 20 encoded the same bytes");
+	assert.equal(pics.range, "image(): jpegQuality must be a whole number from 1 to 100 (sharp's quality), got 0");
+	assert.equal(pics.effort, "image(): avifEffort must be a whole number from 0 to 9 (0 is fastest, 9 makes the smallest files), got 2.5");
+	assert.equal(pics.unknown, "image(): unknown option \"jpgQuality\" (did you mean \"jpegQuality\"?) (options: widths, formats, name, webpQuality, avifQuality, jpegQuality, avifEffort)");
 });
 
 // DELIBERATE (0.16.3): a copied SVG's `size` was 0 on a first build, its copy still on its way, and

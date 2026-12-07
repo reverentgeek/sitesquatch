@@ -18,6 +18,15 @@ use crate::Value;
 
 static SYNTAXES: LazyLock<SyntaxSet> = LazyLock::new(two_face::syntax::extra_newlines);
 
+/// PowerShell, which bat's grammars don't have (a docs site's Windows steps were all plain text,
+/// docs-mac F1). A set of its own, made the first time a fence asks for it: adding it to bat's
+/// set links every grammar again, a quarter of a second on each build that highlights anything.
+static POWERSHELL: LazyLock<SyntaxSet> = LazyLock::new(|| {
+    let mut builder = syntect::parsing::SyntaxSetBuilder::new();
+    builder.add(SyntaxDefinition::load_from_str(include_str!("grammars/PowerShell.sublime-syntax"), true, None).expect("PowerShell's grammar reads"));
+    builder.build()
+});
+
 /// Scope prefixes and the class they get, checked from a token's innermost
 /// scope outwards; the first match wins. An empty class means "no class":
 /// it stops the search, so code inside a template string or embedded
@@ -149,6 +158,10 @@ fn resolve<'a>(languages: &'a Languages, lang: &str) -> Resolved<'a> {
     }
     if matches!(name.as_str(), "chordpro" | "cho") {
         return Resolved::ChordPro;
+    }
+    // GitHub's and Shiki's names for it, and its files' extensions.
+    if matches!(name.as_str(), "powershell" | "pwsh" | "posh" | "ps" | "ps1" | "psm1" | "psd1") {
+        return POWERSHELL.syntaxes().first().map_or(Resolved::Plain, |s| Resolved::Grammar(&POWERSHELL, s));
     }
     match grammar_token(&name) {
         Some(token) => match languages.grammars.as_deref() {
@@ -967,6 +980,18 @@ mod tests {
         let html = highlight(lang, code, &[]).unwrap();
         let re = regex::Regex::new(r#"<span class="hl-([a-z]+)">(.*?)</span>"#).unwrap();
         re.captures_iter(&html).map(|c| format!("{}:{}", &c[1], &c[2])).collect::<Vec<_>>().join(" ")
+    }
+
+    #[test]
+    fn powershell() {
+        let code = "# list the trails\n$trails = Get-ChildItem -Path .\\trails | Where-Object { $_.Length -gt 10 }\nif ($trails -match 'Cedar') { Write-Host \"Found $($trails.Count)\" }\n";
+        let expected = tokens("powershell", code);
+        assert!(expected.contains("comment:# list the trails") && expected.contains("function:Get-ChildItem") && expected.contains("parameter:-Path") && expected.contains("string:'Cedar'"), "{}", expected);
+        // Every name a fence can give it is the same grammar.
+        for lang in ["PowerShell", "pwsh", "posh", "ps", "ps1", "psm1", "psd1"] {
+            assert_eq!(tokens(lang, code), expected, "{}", lang);
+            assert!(supports(lang), "{}", lang);
+        }
     }
 
     #[test]

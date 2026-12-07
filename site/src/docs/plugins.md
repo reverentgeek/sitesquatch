@@ -1,149 +1,279 @@
 ---
 title: "The gear shed: built-in plugins"
 ---
-- **`ssqch/image`:** responsive images, each local `<img>` a `<picture>` in modern formats and several widths, and copies for templates and data files: [Images](#images), below.
-- **`ssqch/minify`:** `minifyPlugin(options)` minifies HTML output, after the image transform. `minify(html, options)` does the same for a string. Options: `collapseWhitespace`, `removeComments`, `shortDoctype` (any doctype becomes `<!doctype html>`, lowercase, which is valid HTML; a linter's `doctype-style` rule may want it uppercase: `shortDoctype: false` keeps it as written) and `shortenAttributes` (all `true` by default), and, off by default as html-minifier's are, `css` (each page's `<style>` elements compressed, as `minifyCss` does), `xml` (the whitespace between tags out of `.xml`, `.rss` and `.atom` files, such as feeds and sitemaps, but not inside text, CDATA or comments) and `json` (`.json` and `.webmanifest` files without spaces). `minifyCss(css)` compresses CSS text with ssqch's Sass, as a compressed stylesheet is written (`.a { color: #ffffff; }` becomes `.a{color:#fff}`), for CSS a template inlines: `filters: { minifyCss }`. It reads the text as plain CSS, so Sass's own syntax, and CSS it can't read (native CSS nesting among it), is an error naming the line; with `css: true`, such a `<style>` stays as it is and the build warns once for the page. Each text is compressed once and kept, so a stylesheet inlined in every page costs one compression. `shortenAttributes` drops the values of boolean attributes (`defer="defer"` becomes `defer`) and whitespace that doesn't matter in `class`, `srcset`, `sizes`, URL attributes and the viewport `<meta>`, whose numbers it writes as html-minifier-terser does (`initial-scale=1.0` becomes `initial-scale=1`). The minifier is ssqch's own, built into the package as WebAssembly, and it minifies the ReverentGeek blog's 169 pages in about 0.1 s. Its output isn't byte for byte [html-minifier-terser](https://github.com/terser/html-minifier-terser)'s with `collapseWhitespace`, `removeComments`, `useShortDoctype` and `collapseBooleanAttributes`, in two ways: it keeps each attribute's quotes as written (`class='a'`, `href=x`), where html-minifier-terser writes every value in double quotes, and it leaves an unclosed element as it is (`<p>one<p>two`), where html-minifier-terser closes it. It has none of html-minifier-terser's other options (`removeOptionalTags`, `removeAttributeQuotes`, `sortAttributes`, `decodeEntities`, `minifyCSS`, `minifyJS`): a site that needs those bytes runs that package as a transform instead, and `ssqch diff` (not `--exact`) reads the two minifiers' output as the same where only quotes differ.
-- **`ssqch/rss`:** `rssPlugin()` adds the filters `getNewestCollectionItemDate`, `dateToRfc3339`, `dateToRfc822`, `rssDate` and `rssLastUpdatedDate` (the Eleventy RSS plugin's first names, as aliases: they work, and say once that they're `dateToRfc3339` and `getNewestCollectionItemDate | dateToRfc3339`), `htmlToAbsoluteUrls` and `feedHtml`, and its feeds use `absoluteUrl`, which every site has (a template function, and an export of `ssqch` and of `ssqch/rss`). They're also named exports, for your own code. Under a [`base`](deploying.md#serving-a-site-under-a-path), they put it in front of a URL from the site's root that doesn't have it yet (`absoluteUrl(post.url, site.url)` is `https://example.com/repo/posts/pine/`), and so do `htmlToAbsoluteUrls` and `feedHtml` for every URL in the HTML, called as a template function or from code, with the build's base. `feedHtml(post.templateContent, absolutePostUrl)` is a post's HTML ready for a feed: a feed's HTML never goes through the image plugin, so each local `<img src>` is pointed at one generated copy (a single URL, not a `<picture>` or `srcset`, which many readers drop), a `<picture>`'s `<source srcset>` goes (the `<img>` is the copy every reader shows; add `ssqch:ignore` to keep one as written), a link to a local image at the copy a page's link gets, `loading`, `decoding`, `sizes`, `srcset`, `fetchpriority` and `ssqch:*` attributes go, and every URL is made absolute. Options, as a third argument: `width` (default 1200, never wider than the original; an `<img width>` that's smaller wins) and `format` (default `"auto"`, the source's). `feedHtml` makes the copies with the image plugin, so the config needs `imagePlugin()` as well; without it the build fails with `the image processor isn't set up`. A feed of your own in a template uses them: a `permalink: /feed.xml` template that loops over the newest posts, with `absoluteUrl(post.url, site.url)` for each entry's link and id, `post.date | dateToRfc3339` for `<updated>`, and `feedHtml(post.templateContent, url)` for `<content type="html">`, which Jinja escapes as the XML needs (in Liquid, add `| escape`). Or `feedPlugin()` writes it for you:
-- **`feedPlugin`:** `feedPlugin({ url: "https://example.com" })`, from `ssqch/rss`, writes `/feed.xml`: an Atom feed of the `posts` collection's newest 20 entries, newest first, each with its `title`, its whole address as its link and id (or `feedId` from its front matter as the id, below), its `date`, its `description` as the summary, and its content as `feedHtml()` makes it (a picture as one generated copy, every URL whole, under `base` too). The feed's title and subtitle are `title` and `description` in the site's data (`src/_data/site.json`). Options: `url` (required: the site's address), `collection` (a tag or a collection of the config's; default `"posts"`), `limit` (default 20; 0 for all), `format` (`"atom"`, the default, or `"rss"`), `output` (default `"/feed.xml"`), `title`, `description`, and `author` (a name, or `{ name, email, url }`, where `url` is the author's page, Atom's `<uri>`, which an RSS feed has no place for; default the title). Your layout links it: `<link rel="alternate" type="application/atom+xml" href="/feed.xml">`. A collection that isn't there is an error that lists the ones that are; so is a missing `url`, a `format` it doesn't write, and a page of your own at the same address. The blog starter (`ssqch init`) uses it, and [A feed for a blog](#a-feed-for-a-blog), below, builds one from the start, with the feed it writes. Eleventy's RSS plugin calls its own `feedPlugin` too; ssqch's options are these.
+Each plugin is a module of the `ssqch` package: import it in `ssqch.config.js` and add it to `plugins`. Most have a section below, with their options as a table. Three in short, with where to read more:
 
-- **`ssqch/assets`:** `assetsPlugin({ files })` fingerprints CSS and JS for long-lived caching. Templates link the plain paths (`<link rel="stylesheet" href="/assets/index.css">`). In a production build, each listed file in the output folder (written there by your CSS or JS tool before `ssqch build`) is renamed to `index.<hash>.css`, older fingerprinted copies are deleted, and every `href` and `src` in the HTML that points at it is rewritten, keeping any query string. `ssqch serve` leaves the plain paths alone, unless the plain file isn't there but the last production build left a fingerprinted copy: then pages link to that copy (with a warning), so serving after a build without running your CSS and JS watchers still has styles. A listed file that's missing fails a production build. `assetUrl("/assets/index.css")` returns the URL to use, for places outside an `href` or `src`. Imports in inline module scripts are rewritten too (`<script type="module">import { setup } from "/assets/pco.js"</script>`, and `import("/assets/pco.js")` with a plain string), and a listed file can be a passthrough copy: it's copied into the output before it's fingerprinted. A listed stylesheet's `url()`s, its fonts and background pictures, point at fingerprinted copies of those files, made beside them (`url(fonts/lora.woff2)` becomes `url(fonts/lora.1a2b3c4d.woff2)`, relative as it was, with its query and fragment, and a URL with the site's `base` works too): the stylesheet is rewritten before its own hash is taken, so a new font gives it a new name as well. The files themselves stay where they were, for anything else that names them, and a page's `<link rel="preload">` of a font goes to the copy. A file that isn't in the output or a passthrough copy, a `data:` URL and another site's are left as they are. Imports inside JavaScript files aren't rewritten. Options: `files` (URL paths, required), `fingerprint` (`true` or `false`; on for production builds by default) and `integrity` (add `integrity="sha384-..."` to the `<link>` and `<script>` elements that load a fingerprinted file; default `false`). With `elementsPlugin()`, list `elementsPlugin()` first: listed after `assetsPlugin()`, it writes the tag's `<script>` with the old name after the file was renamed, and the link checker fails the build.
-- **`ssqch/links`:** `linksPlugin(options)` checks the built site's internal links after each build. Every `href` (on `a`, `link` and `area`), `src` (images, scripts, iframes, media), `srcset` and `imagesrcset` URL has to point at something in the output, and a `#fragment` has to match an `id` on the page it points to. URLs outside attributes are checked too, when they're on the site (from its root, or absolute on its address): `<meta>` values that are URLs (`og:image`, `og:url`, `twitter:image`), strings in `application/ld+json` blocks (without their `#fragment`, which names a thing there), and in `.xml` output (feeds, the sitemap), URLs in attributes and in elements like `<loc>` and `<id>`, including the escaped HTML of a feed entry's content. That's where an image URL the image plugin never saw shows up: a feed's `<img>` pointing at a source file that isn't published. The site's address is the `url` option, or the one `sitemap.xml` uses; links to it (`https://example.com/about/`, `http` or `https`) are checked like links from the root. Other external links aren't checked, and neither are paths a `_redirects` file in the output covers, read as Netlify reads it: the first line that matches, a line that isn't forced (`301`, not `301!`) only for an address with no file, and a `4xx` line (a catch-all `/*  /404.html  404`, a `410` for a page that's gone) not a redirect, so a link it answers is still broken. A link that works through a redirect (a `_redirects` line, or a redirect page `redirectsPlugin()` wrote) is a note after the build, not a warning: `note: 1 link goes through a redirect` and each link, where it ends up, and the pages it's on, so you can point it at the page after a move (`-q` leaves it out; a page's link to its own old address, showing off the move, isn't one). Broken links fail production builds, listing each link and the pages it's on (`/about/ -> /team/ (not found)`, or `/a/, /b/, /c/ and 5 more -> /team/ (not found)` for a link broken on many pages; the first 20 links, then `... and N more (--verbose lists them all)`; `--verbose` lists every one and every page), and are warnings in `ssqch serve`. `--format json` has one entry for each page and link. One that's nearly right says what it probably meant: `/about/ -> /contactt/ (not found; did you mean /contact/?)`, and the same for an `id`. Options: `anchors` (check `#fragments`; default `true`), `ignore` (URL path prefixes to skip, like `["/downloads/"]`), `fail` (`true` or `false`; production builds only by default) and `url` (the site's address, like `"https://example.com"`; default: the address in `sitemap.xml`). A build with no config file (no `ssqch.config.js` and no `sitesquatch.toml`) checks its links without being asked, since a folder of HTML or a downloaded template is where they're likeliest broken (each `about.html` is built as `/about/`, so its relative links move one folder down), [Starting from an HTML template](html-templates.md): broken links are warnings there, never a failed build, with a line saying why it checked, and a build whose links all work says nothing about them. Once the site has a config, add `linksPlugin()` to its plugins to keep checking. A folder with another generator's config isn't checked: its message comes first.
-
-- **`ssqch/sass`:** `sassPlugin({ files: { "src/scss": "/css" } })` compiles Sass with [grass](https://github.com/connorskees/grass), built into the package as WebAssembly, so there's no Dart Sass to install. grass writes a few things differently from Dart Sass; a site that needs Dart Sass's exact output can run the `sass` package from `beforeBuild` instead (`{ run: "sass src/scss:dist/css" }`). A folder compiles every `.scss` and `.sass` file in it that doesn't start with `_`, keeping their paths; a file (`{ "src/app.scss": "/app.css" }`) compiles to the path given. The CSS is written at the start of each build, so `ssqch/assets` can fingerprint it and the link checker sees it, and `ssqch serve` rebuilds when a source changes. Options: `files` (required), `style` (`"compressed"` for production builds and `"expanded"` otherwise, by default), `loadPaths`, and `charset`: `false` leaves out what grass (as Dart Sass) starts CSS with when it has a character outside ASCII, a byte order mark when compressed and `@charset "UTF-8";` when expanded, so the file starts as a Jekyll site's did (jekyll-sass-converter takes the mark out). An import that names its extension (`@import "primer-core/index.scss"`) is found in the load paths too, as Dart Sass finds it, and a stylesheet that starts with Jekyll's front matter (`---` lines) compiles, the lines left blank. (Yes, that makes it Sassquatch.)
-- **`ssqch/sitemap`:** `sitemapPlugin({ url: "https://example.com" })` writes `sitemap.xml` listing every HTML page with its absolute URL and, as `<lastmod>`, its `page.lastModified` when the site has the [`lastModified`](configuring.md) setting, or its date otherwise. Left out: pages with `sitemap: false` in their data, 404 pages, pages 2 and on of a list split into pages (pagination with a `size` over 1; a page per tag is still listed), and URLs matching `exclude` globs (`["/tags/**"]`). Options: `url` (the site's address, required: a sitemap lists whole addresses, and search engines read only those, so a build without one stops and asks for it; jekyll-sitemap wrote paths from the root instead), `exclude`, `lastmod` (default `true`), `output` (default `"/sitemap.xml"`), `paginated` (list every page of a split list) and `alternates`, a page's translations as hreflang links: a function that gets each page (`url`, `inputPath`, `outputPath`, `date`, `data`) and returns `[{ hreflang: "fr", href: "/fr/guide/" }]`, the page itself included (`x-default` too, if you have one), or nothing. An `href` from the site's root gets the address and `base` in front, after its `<lastmod>` (the order the sitemap schema checks), and the sitemap gets the `xhtml` namespace only when a page has some: `alternates: (page) => page.data.translations?.map((t) => ({ hreflang: t.lang, href: t.url }))`. It's called at once, so work the translations out in data or a collection first. To check a sitemap with alternates against sitemaps.org's `sitemap.xsd` (`xmllint --schema`), import W3C's XHTML schema beside it: the sitemap schema takes another namespace's elements only when their schema is known (`No matching global element declaration available, but demanded by the strict wildcard`, otherwise).
-- **`ssqch/elements`:** `elementsPlugin()` is interactivity without a framework. A custom element is a tag with a hyphen (`<like-button>`) and a script that defines it. Put `like-button.js` in `src/elements/` (and `like-button.css` next to it, if it has styles), write the tag in any page or layout, and that page gets the script and the stylesheet; pages without the tag get neither, so a page with no elements loads no JavaScript. What's inside the tag is the fallback a visitor sees before the script runs, or without JavaScript: `<like-button><a href="/likes/">3 likes</a></like-button>`. `ssqch:load` on a tag says when its script loads: `eager` (with the page, the default), `idle` (when the browser has a quiet moment) or `visible` (when the element scrolls into view), which is the "islands" idea without a framework to run it. The whole folder is copied to `/elements/`, so elements can import shared modules (a file without a hyphen in its name isn't an element). To fingerprint an element's script with `assetsPlugin({ files: ["/elements/like-button.js"] })`, list `elementsPlugin()` before it, so the page's `<script>` is written before the file is renamed. Options: `dir` (default: `elements` in the input folder, which has to exist), `url` (default `/elements/`) and `load` (`eager`, `idle` or `visible`: the default for tags without `ssqch:load`; any other value is an error that says so). The [`islands` example](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/islands/) has three small elements.
-- **`ssqch/llms`:** `llmsPlugin({ url: "https://example.com", description: "Hikes and the gear for them." })` writes the site for language models, as [llmstxt.org](https://llmstxt.org) describes it: `/llms.txt` lists the site's pages (each one's title, a link to its Markdown and its `description`), under a `##` heading for each of the site's top folders (`/guide/...` is "Guide"; the top's pages are "Pages"), and each of those pages gets a Markdown copy beside its URL as llms.txt's v2 proposal has it (`/guide/intro.html` is `/guide/intro.md`; a URL without a file name gets `index.md`, so `/guide/intro/` is `/guide/intro/index.md` and `/` is `/index.md`). A copy is what the page says: a Markdown page's copy is its Markdown after its template engine ran (`{{ site.title }}` is the title, a `{% for %}` is the list it wrote), without its front matter, its `<script>` and `<style>` blocks, or pictures with `alt=""` (decoration), and with its title on top when only the front matter had it, and its pictures (and links to them) at the addresses the page shows, so a picture `imagePlugin()` published under another name links the published file; any other page's copy (a home page in Jinja) is its `<article>` (or its `<main>` when it has several, a list of cards), or else its `<main>` or `<body>`, as Markdown (headings, paragraphs, lists, links, code, quotes, tables and described pictures; navigation, forms, scripts and anything `hidden` are left out, and any element around headings, lists or paragraphs, such as one of `elementsPlugin()`'s, a `<search>` or a `<span>`, is read as a `<div>` is; a link around them, a card, makes its first heading or paragraph the link). Links in a copy are whole addresses (with `url`), and a link to a page that has a copy goes to the copy (one with a query, `/contact/?plan=day-hike`, goes to the page, which reads it), a relative `.md` link to another page's file included (`[Install](install.md)`). `/llms-full.txt` has the heading, then every copy in one file, each after a `url:` line. A page whose front matter says `llms: false` is left out. The plugin adds one template function, `markdownCopy(page.url)`: the URL of the page's copy, or `""` when it has none, for the layout to link it (a build adds no markup of its own): `{% if markdownCopy(page.url) %}<link rel="alternate" type="text/markdown" href="{{ markdownCopy(page.url) }}">{% endif %}`. Options: `title` (the `#` heading; default `site.title` in the site's data, or the home page's title), `description` (a `>` line under it), `details` (Markdown after that, in both files: what a model should know first), `url` (the site's address, for whole links; without it, links are from the site's root), `exclude` (URL globs, like `["/drafts/**"]`; 404 pages are always left out), `copies` (default `true`; `false` links `llms.txt` to the pages instead), `full` (default `true`), `section` (a function that gets each listed page and returns its section's name, or nothing for the default; sections come in the order of their first page, with "Optional" last) and `sort` (a function that compares two pages, as `Array.prototype.sort` takes it; default by URL). Each page they get is `{ url, inputPath, outputPath, date, data }`: `data` is the page's data after the cascade, its front matter included (`section: (page) => page.data.category`, `sort: (a, b) => (a.data.order ?? 99) - (b.data.order ?? 99)`), `inputPath` and `outputPath` are absolute paths (`/home/ranger/site/src/guide/intro.md`), and `date` is a `Date`. One that throws stops the build, naming the page (`section(), for /guide/intro/: ...`). `paths` (parts of the site with an `llms.txt` of their own, like `["/docs/"]`), `budget` (the most characters an `llms.txt` has before pages move into "Optional"; default 50,000) and the template function `llmsTxt(page.url)`, in [A big site's llms.txt](robots.md#a-big-sites-llmstxt). vitepress-plugin-llms does this for VitePress sites.
+- **`ssqch/image`:** responsive images, each local `<img>` a `<picture>` in modern formats and several widths, and copies for templates and data files: [Images](images.md), below.
 - **`ssqch/robots`:** `robotsPlugin({ ai: { training: false } })` writes `/robots.txt`: everyone's group (`disallow`, URL paths no crawler should read), a group with `Disallow: /` for each kind of AI crawler that's turned off (`ai`: `training`, `search` and `fetch`, each `true` by default), and the `Sitemap:` line with `sitemapPlugin()`'s address (`sitemap: false` leaves it out, a string is another address). [Posted signs](robots.md) lists the crawlers of each kind and the links a layout writes for agents.
-- **`ssqch/vue`:** `vuePlugin(options)` renders the Vue components a site's pages use, at build time, with the site's own Vite, `@vitejs/plugin-vue` and Vue (`npm install -D vite @vitejs/plugin-vue vue`; ssqch doesn't bundle them, and says so if they're missing). With pnpm, which keeps a VitePress site's vite and @vitejs/plugin-vue beside `vitepress` rather than in the site's `node_modules`, they're found there. Vue renders with its production build in a production build and its development build while serving (`NODE_ENV` follows ssqch's env unless you set it). A page's `<script setup>` imports name them, as VitePress's pages do (`import ApiIndex from './ApiIndex.vue'`, then `<ApiIndex />` in the page), and `components` names the ones every page can use (`{ TrailSchoolLink: ".vitepress/theme/components/TrailSchoolLink.vue" }`, VitePress's `app.component()`). Each tag a page has (and no template in `_includes/components/`, which comes first) becomes the HTML Vue's server renderer writes for it: its attributes are its props, and a binding is read as Vue reads it in the page, with the page's front matter (`frontmatter`, `$frontmatter`), `params` (a dynamic route's, from its URL: `[partnerId].md` written as `/partners/vehikl.html`), `page` (VitePress's `useData().page`) and the `data` of each VitePress loader its `<script setup>` imports (`import { data } from './errors.data'`; the loader's `load()` runs once a build, through Vite, with `__dirname`), and what's between its tags is its default slot, with the components inside it rendered first (a layout component that holds the page works). With `fromVitepress()` from `ssqch/from-vitepress` (a site moving from VitePress), components that import from `"vitepress"` get a stand-in (with `current`, its page's state, for a wrapper that renders the site's theme: the VitePress trailhead's "Keeping your VitePress theme") for `useData()` (the page's front matter, title and route, and the config's `themeConfig`), `useRoute()`, `withBase()` and `inBrowser`, and `@theme/` is the theme's folder. `hydrate` runs each component in the browser too, as an island: `"load"`, `"idle"` or `"visible"` (when it scrolls into view) wraps its HTML in `<ssqch-vue>` and adds one script to the pages that have one, `/assets/vue/islands.js`, which loads only the components on the page; default `false`, HTML only. `css` is where the components' styles go (default `"/assets/vue.css"`, for your layout to link; `false` for none), and the fonts and images they point at go where Vite put them (`/assets/inter-x.woff2`, after `base`); the site's `public/` isn't copied (that's `passthrough`'s), `root` is Vite's root (default the input folder, so scope ids are VitePress's), and `vite` adds Vite options (`resolve.alias`, `plugins`). The components build in `.cache/ssqch/vue/` before each build; while serving, an edit that's only to pages keeps the last one. A VitePress loader named like ssqch's data (`api/api.data.ts`) goes in `ignore`, which `ssqch scout` drafts.
 - **`ssqch/react`:** React components in a site's pages and layouts, rendered at build time with the site's own React, react-dom and esbuild, and with `hydrate` run in the browser as islands: [React components](#react-components), below.
-- **`ssqch/redirects`:** `redirectsPlugin(options)` keeps old URLs working. A page lists its old URLs in front matter (`aliases: [/2019/pine-cones/, /pine.html]`), and the `redirects` option adds others (`{ "/feed/": "/feed.xml" }`, where the new URL can be on another site). Each old URL gets a small page that sends visitors on (a meta refresh, a canonical link and `noindex`), and with `hostFile: true`, a `/old  /new  301` line is appended to `_redirects` instead, after any lines your own `_redirects` template writes, and [`linksPlugin()`](#) honors those lines. `_redirects` is the file Netlify and Cloudflare read. With `hostFile` on, `pages` defaults to `false`: a host serves a file that exists before it reads `_redirects`, so with both, an old address would answer 200 with the redirect page and never the 301 (set `pages: true` to write both anyway). An old URL with a `*` or a `:name` segment is a pattern, as a host's `_redirects` file reads one (`redirects: { "/news/*": "/blog/:splat", "/:year/:slug/": "/posts/:slug/" }`): only a host can match it, so it's a line and never a page, it needs `hostFile: true` (without it the build stops and says so), and its line comes after the exact addresses, the pattern with the most fixed in front first (`/news/2019/*` before `/news/*`), because a host takes the first line that matches. `linksPlugin()` follows both kinds of line: a link that a pattern covers isn't reported. A colon inside a name (`/wiki/Help:Contents`) is part of the name. An old URL that's another page's URL is an error. For redirect pages in your own markup, add `_includes/hooks/redirect.*` (any engine): it gets `redirect.from` and `redirect.to` with the site's global data. A redirect page sends visitors on with a meta refresh and an inline `location.replace` (which keeps the `#` part); a strict Content-Security-Policy, one without `'unsafe-inline'` for scripts, blocks the script, and the meta refresh still works without the `#`. To keep both, write the page with a hook whose script is a file the policy allows (`<script src="/redirect.js"></script>`, with `location.replace(document.querySelector("link[rel=canonical]").href + location.hash)` in it), or use `hostFile: true`, where a host answers with the redirect and no page is needed. On Netlify, a site served under a path needs a catch-all line to its 404 page, since Netlify answers a miss with it by itself only at the domain's root, and the line has to come after every other (Cloudflare's `not_found_handling: "404-page"` finds the nearest `404.html` by itself): `notFound: "/404.html"` (with `hostFile: true`) writes `/*  /404.html  404`, with the base in front of both, as the file's last line. Options: `pages` (default `true`, and `false` with `hostFile`), `hostFile` (default `false`; called `netlify` before 0.14, which now stops the build and names `hostFile`), `redirects` and `notFound`.
 
-## Images
+## Minifying
 
-`imagePlugin(options)`, from `ssqch/image`, turns every local `<img>` in HTML output into a `<picture>`: a `<source>` for each format, each at several widths, with the `<img>` as the fallback. Images are encoded with [sharp](https://sharp.pixelplumbing.com) and kept in a cache, so a later build encodes only what's new. `[ssqch] Encoded ...` lines come as each image's files are done, while pages go on rendering; the build waits for every file before the link checker, the other plugins' files, `afterBuild` hooks and the summary.
+`minifyPlugin(options)`, from `ssqch/minify`, minifies HTML output, after the image transform. `minify(html, options)` does the same for a string. The minifier is ssqch's own, built into the package as WebAssembly, and it minifies the ReverentGeek blog's 169 pages in about 0.1 s.
 
-```js
-// ssqch.config.js
-import { imagePlugin } from "ssqch/image";
-
-export default {
-  plugins: [imagePlugin({ formats: ["avif", "webp", "auto"], widths: [400, 800, 1600] })],
-};
-```
-
-A page then writes a plain `<img src="/img/ridge.jpg" alt="The ridge">`, and gets AVIF and WebP copies at 400, 800 and 1600 pixels wide (never wider than the original), with a JPEG `<img>` for the browsers that take neither.
+The first four options are on by default. The last three are off by default, as html-minifier's are.
 
 | Option | Default | What it does |
 |---|---|---|
-| `formats` | `["webp", "auto"]` | The formats to write, as `<source>`s in this order; the last is the `<img>`'s. `avif`, `webp`, `jpeg`, `png`, and `auto`, the source's own format (a GIF keeps its animation, and an SVG is copied as it is). |
-| `widths` | `[300, 600, 900, 1200, 1500]` | The widths to make, never wider than the original; `"auto"` is the original's own width. |
-| `defaultAttributes` | `{ loading: "lazy", decoding: "async", sizes: "auto" }` | The attributes every `<img>` gets unless it has its own. An image above the fold (a banner, the first row of a grid) needs `loading="eager"` written on it, or `ssqch:preload` on the largest one (below). |
-| `outputDir` | `"img"` | The folder in the output for the copies. |
-| `urlPath` | `"/img/"` | The URL path they're served from. |
-| `webpQuality` | `75` | sharp's WebP quality, a whole number from 1 to 100. |
-| `avifQuality` | `41` | sharp's AVIF quality, from 1 to 100. |
-| `avifEffort` | `2` | sharp's AVIF effort, from 0 (fastest) to 9 (slowest, with the smallest files). |
-| `jpegQuality` | `89` | sharp's JPEG quality (mozjpeg), from 1 to 100. |
-| `minimumThreshold` | `1.25` | A width larger than the original is clamped to it only when the width before it is this many times smaller. |
-| `prune` | `false` | After a full build, delete every file in the image folder the build didn't use (below). |
-| `hashCache` | `true` | Remember image ids between builds, in `.cache/ssqch`. |
-| `linkedImages` | `true` | Point a link to a local image at a generated copy (below). |
-| `cacheDir` | `".cache/ssqch/img"` | Where images are encoded and kept between builds, from the project root, with links to them in the output; `false` encodes straight into the output. See [Keep the image cache between builds](deploying.md#keep-the-image-cache-between-builds). |
+| `collapseWhitespace` | `true` | Collapses the whitespace in the HTML (`<p>a  b</p>` is `<p>a b</p>`). |
+| `removeComments` | `true` | Takes out HTML comments. |
+| `shortDoctype` | `true` | Any doctype becomes `<!doctype html>`, lowercase, which is valid HTML. A linter's `doctype-style` rule may want it uppercase: `shortDoctype: false` keeps it as written. |
+| `shortenAttributes` | `true` | Drops the values of boolean attributes (`defer="defer"` becomes `defer`) and whitespace that doesn't matter in `class`, `srcset`, `sizes`, URL attributes and the viewport `<meta>`, whose numbers it writes as html-minifier-terser does (`initial-scale=1.0` becomes `initial-scale=1`). |
+| `css` | `false` | Each page's `<style>` elements compressed, as `minifyCss` does. One it can't read stays as it is, and the build warns once for the page. |
+| `xml` | `false` | The whitespace between tags out of `.xml`, `.rss` and `.atom` files, such as feeds and sitemaps, but not inside text, CDATA or comments. |
+| `json` | `false` | `.json` and `.webmanifest` files without spaces. |
 
-**Quality:** the quality options are sharp's own numbers, so `webpQuality` 75, `avifQuality` 41 and `jpegQuality` 89 are what sharp means by them, and `avifEffort` 2 trades a little size for speed ([what it costs](#what-avif-effort-costs); a site from 0.7 [converts its numbers](#quality-numbers-from-07)). A number out of range fails the build and says what to use. PNGs are written at zlib's level 6. A copy's name is a hash of its source and its format's own settings, so changing `jpegQuality` renames the JPEG copies (browsers download them again once) and leaves the AVIF and WebP ones as they were. Whatever renames a copy (a changed setting, or a release that changes how copies are named, as 0.15.0 did for every one) encodes it again on the next build, so that build takes as long as a build with no cache: the blog's first build on 0.15.0 took 5 minutes on Netlify, where it usually takes 37 seconds, and the builds after it were fast again.
+`minify(html, options)` takes the first four; the last three are the plugin's.
 
-**Old copies:** the config's `leaveNoTrace` removes the copies an earlier build used and this one didn't (a picture taken off its page, a width you dropped), as it does a deleted page: they're on its list. `prune: true` goes further, after a full build: it deletes every file in the image folder the build didn't use, copies from before an ssqch that listed them and files no build of ssqch wrote included, so don't keep files of your own there.
+**CSS a template inlines:** `minifyCss(css)` compresses CSS text with ssqch's Sass, as a compressed stylesheet is written (`.a { color: #ffffff; }` becomes `.a{color:#fff}`): `filters: { minifyCss }`. It reads the text as plain CSS, so Sass's own syntax, and CSS it can't read (native CSS nesting among it), is an error naming the line; with `css: true`, such a `<style>` stays as it is and the build warns once for the page. Each text is compressed once and kept, so a stylesheet inlined in every page costs one compression.
 
-**One image's own settings:** on an `<img>`, `ssqch:widths="300,600"` picks that image's widths, a plain `width` attribute pins it to one width, and `ssqch:ignore` leaves it alone. Watch for that `width`: written to reserve the picture's space (`<img width="800" height="600">`, as speed guides advise), it gets one 800-pixel copy and the config's `widths` aren't used for it, so a phone fetches the big one; add `ssqch:widths` to keep `width` and `height` as the space it takes and still get the copies. With `ssqch:widths`, the `<img>`'s own `width` and `height` stay as written, as the size it's shown at (`<img src="/img/logo.png" width="36" height="36" ssqch:widths="36,72" sizes="36px">`, a logo with a copy for sharp screens, stays 36 by 36); with only one of them, the other follows the picture's shape, and with neither, they're the largest copy's.
+**Next to html-minifier-terser:** the output isn't byte for byte [html-minifier-terser](https://github.com/terser/html-minifier-terser)'s with `collapseWhitespace`, `removeComments`, `useShortDoctype` and `collapseBooleanAttributes`, in two ways: it keeps each attribute's quotes as written (`class='a'`, `href=x`), where html-minifier-terser writes every value in double quotes, and it leaves an unclosed element as it is (`<p>one<p>two`), where html-minifier-terser closes it. It has none of html-minifier-terser's other options (`removeOptionalTags`, `removeAttributeQuotes`, `sortAttributes`, `decodeEntities`, `minifyCSS`, `minifyJS`): a site that needs those bytes runs that package as a transform instead, and `ssqch diff` (not `--exact`) reads the two minifiers' output as the same where only quotes differ.
 
-**The largest paint:** `ssqch:preload` is for the image that's the page's largest paint (a banner): a `<link rel="preload" as="image">` with its `imagesrcset` and `imagesizes` goes in `<head>` before the first stylesheet, for the first of `formats`, and the image loads eagerly with `fetchpriority="high"` (`sizes="auto"` only works for lazy images, so `auto` is left out of its `sizes`). The preload is for the `<img>`'s picture on every screen, so leave it off an `<img>` whose `<picture>` has a `<source media>`.
+## Filters for a feed template
 
-**A `<picture>` of your own:** one the page wrote itself, for another crop on a phone (art direction: `<picture><source media="(max-width: 40rem)" srcset="/img/tall.jpg"><img src="/img/wide.jpg" alt="The ridge"></picture>`), stays the page's: its `<img>` gets its formats as `<source>`s after the page's own, with no second `<picture>` around them, and each local picture a `<source srcset>` names is published as one copy in its own format and at its own size, with its descriptor (`2x`, `800w`) as written. A candidate that isn't a picture in the input folder stays as it is. For the phone's crop in modern formats and several widths too, write its `<source>`s with `image()`: [Another crop on a phone](#another-crop-on-a-phone), below, has the filter. `ssqch:ignore` is for the tag it's on, so to leave a whole `<picture>` alone, put it on each `<source>` and on the `<img>`.
+`rssPlugin()`, from `ssqch/rss`, adds the filters `getNewestCollectionItemDate`, `dateToRfc3339`, `dateToRfc822`, `rssDate` and `rssLastUpdatedDate` (the Eleventy RSS plugin's first names, as aliases: they work, and say once that they're `dateToRfc3339` and `getNewestCollectionItemDate | dateToRfc3339`), `htmlToAbsoluteUrls` and `feedHtml`, and its feeds use `absoluteUrl`, which every site has (a template function, and an export of `ssqch` and of `ssqch/rss`). They're also named exports, for your own code.
 
-**Colors:** images with a color profile other than sRGB (Display P3, Adobe RGB) are converted to sRGB first, so their colors stay true. HDR photos can't be yet ([known gaps](known-gaps.md)).
+**Under a [`base`](deploying.md#serving-a-site-under-a-path),** they put it in front of a URL from the site's root that doesn't have it yet (`absoluteUrl(post.url, site.url)` is `https://example.com/repo/posts/pine/`), and so do `htmlToAbsoluteUrls` and `feedHtml` for every URL in the HTML, called as a template function or from code, with the build's base.
 
-**Linked images:** a link to a local image (`<a href="/photos/big.jpg">`, the click-to-enlarge pattern) is pointed at a generated copy in the image's own format, at its own width capped at the largest of `widths`, so the link works without publishing the source file; `ssqch:ignore` on the `<a>`, or `linkedImages: false`, leaves links alone.
+`feedHtml(post.templateContent, absolutePostUrl)` is a post's HTML ready for a feed. A feed's HTML never goes through the image plugin, so:
 
-**In templates and data files:** `image()` and `imageUrl()` make copies with the same settings and cache, for what isn't an `<img>`. They take different paths: `image()` a file from the project (`image("src/img/hero.jpg")`, as code reads files), and `imageUrl()` the image's address on the site (`imageUrl("/img/hero.jpg")`, as a page links it). Given the other kind, each says so and names the path it meant (`image(): file not found: /img/hero.jpg (looked for /img/hero.jpg; that's a path from the site's root, which imageUrl() takes: image() takes one from the project, "src/img/hero.jpg")`).
+- each local `<img src>` is pointed at one generated copy (a single URL, not a `<picture>` or `srcset`, which many readers drop);
+- a `<picture>`'s `<source srcset>` goes (the `<img>` is the copy every reader shows; add `ssqch:ignore` to keep one as written);
+- a link to a local image goes to the copy a page's link gets;
+- `loading`, `decoding`, `sizes`, `srcset`, `fetchpriority` and `ssqch:*` attributes go;
+- and every URL is made absolute.
 
-- `image(src, { widths, formats })` makes one image's files, returning `{ webp: [{ url, width, height, srcset, sourceType, ... }] }`; with `"auto"` in `formats`, the files are under `auto` too, next to the format it became (`png`). Its files are named after a hash of the source; `name` gives them a name and folder of your own, for URLs other things link to (`image("logos/acme.png", { widths: [200], name: "/assets/sponsors/acme" })` writes `/assets/sponsors/acme-200.webp`, and a name without a leading `/` is inside the image folder). Data files can call it even without the plugin.
-- `imageUrl(src, { width, format })` is one generated copy, for URLs outside an `<img>` (`og:image`, JSON-LD, a feed): `{{ imageUrl(site.logo, { width: 1200 }).url }}` gives `{ url, width, height, type, format }`, at most `width` pixels wide (`"auto"`, the default, is the original's) in `format` (default `"auto"`, the source's own, which every reader can show). `src` is a site path, from the input folder, the way an `<img src>` starting with `/` is, and a remote URL comes back as `{ url }`. It's a template function on every site, and a named export of `ssqch/image` for data files.
+Its options come as a third argument:
 
-**When an image fails:** images are encoded as many at once as there are cores, each on one thread, so a file's bytes don't depend on the machine (set `UV_THREADPOOL_SIZE` to change how many threads the pool has). A file that can't be made after a page that points at it was written (sharp failing on a source that read well, a full disk) fails the build with an `images` error that names the source and the pages, rather than publish markup for a file that isn't there; a source ssqch can't decode is found before any page points at it, and is a warning that leaves its tag as written.
+| Option | Default | What it does |
+|---|---|---|
+| `width` | `1200` | The copy's width, never wider than the original; an `<img width>` that's smaller wins. |
+| `format` | `"auto"` | The copy's format; `"auto"` is the source's. |
 
-### Another crop on a phone
+`feedHtml` makes the copies with the image plugin, so the config needs `imagePlugin()` as well; without it the build fails with `the image processor isn't set up`.
 
-A hand-written `<picture>` keeps its crop, and the image plugin publishes each picture a `<source srcset>` names as one copy, in its own format. For the phone's crop in modern formats and several widths too, write its `<source>`s with `image()`, in a filter of the config's (an async filter is waited for), and the plugin adds the `<img>`'s formats after them:
+**A feed of your own** in a template uses them: a `permalink: /feed.xml` template that loops over the newest posts, with `absoluteUrl(post.url, site.url)` for each entry's link and id, `post.date | dateToRfc3339` for `<updated>`, and `feedHtml(post.templateContent, url)` for `<content type="html">`, which Jinja escapes as the XML needs (in Liquid, add `| escape`). Or `feedPlugin()` writes it for you: [A feed with no template](#a-feed-with-no-template), next.
+
+## A feed with no template
+
+`feedPlugin({ url: "https://example.com" })`, from `ssqch/rss`, writes `/feed.xml`: an Atom feed of the `posts` collection's newest 20 entries, newest first, each with its `title`, its whole address as its link and id (or `feedId` from its front matter as the id: [A feed for a blog](#a-feed-for-a-blog)), its `date`, its `description` as the summary, and its content as `feedHtml()` makes it (a picture as one generated copy, every URL whole, under `base` too). The feed's title and subtitle are `title` and `description` in the site's data (`src/_data/site.json`). Eleventy's RSS plugin calls its own `feedPlugin` too; ssqch's options are these.
+
+Your layout links it: `<link rel="alternate" type="application/atom+xml" href="/feed.xml">`.
+
+| Option | Default | What it does |
+|---|---|---|
+| `url` | none: required | The site's address. |
+| `collection` | `"posts"` | A tag or a collection of the config's. |
+| `limit` | `20` | How many of the newest entries; `0` for all. |
+| `format` | `"atom"` | `"atom"` or `"rss"`. |
+| `output` | `"/feed.xml"` | Where it's written. |
+| `title` | `title` in the site's data | The feed's title. |
+| `description` | `description` in the site's data | The feed's subtitle. |
+| `author` | the title | A name, or `{ name, email, url }`, where `url` is the author's page, Atom's `<uri>`, which an RSS feed has no place for. |
+
+A collection that isn't there is an error that lists the ones that are; so is a missing `url`, a `format` it doesn't write, and a page of your own at the same address.
+
+The blog starter (`ssqch init`) uses it, and [A feed for a blog](#a-feed-for-a-blog), below, builds one from the start, with the feed it writes.
+
+## Fingerprinting CSS and JS
+
+`assetsPlugin({ files })`, from `ssqch/assets`, fingerprints CSS and JS for long-lived caching. With `assetsPlugin({ files: ["/assets/index.css"] })`, templates link the plain paths (`<link rel="stylesheet" href="/assets/index.css">`). In a production build, each listed file in the output folder (written there by your CSS or JS tool before `ssqch build`) is renamed to `index.<hash>.css`, older fingerprinted copies are deleted, and every `href` and `src` in the HTML that points at it is rewritten, keeping any query string.
+
+| Option | Default | What it does |
+|---|---|---|
+| `files` | none: required | URL paths of the files to fingerprint. A listed file that's missing fails a production build. |
+| `fingerprint` | on for production builds | `true` or `false`. |
+| `integrity` | `false` | Adds `integrity="sha384-..."` to the `<link>` and `<script>` elements that load a fingerprinted file. |
+
+`assetUrl("/assets/index.css")` returns the URL to use, for places outside an `href` or `src`.
+
+**While serving:** `ssqch serve` leaves the plain paths alone, unless the plain file isn't there but the last production build left a fingerprinted copy: then pages link to that copy (with a warning), so serving after a build without running your CSS and JS watchers still has styles.
+
+**What else is rewritten:**
+
+- Imports in inline module scripts (`<script type="module">import { setup } from "/assets/pco.js"</script>`, and `import("/assets/pco.js")` with a plain string). Imports inside JavaScript files aren't rewritten.
+- A listed stylesheet's `url()`s, its fonts and background pictures, point at fingerprinted copies of those files, made beside them (`url(fonts/lora.woff2)` becomes `url(fonts/lora.1a2b3c4d.woff2)`, relative as it was, with its query and fragment, and a URL with the site's `base` works too). The stylesheet is rewritten before its own hash is taken, so a new font gives it a new name as well. The files themselves stay where they were, for anything else that names them, and a page's `<link rel="preload">` of a font goes to the copy.
+- A file that isn't in the output or a passthrough copy, a `data:` URL and another site's are left as they are.
+
+A listed file can be a passthrough copy: it's copied into the output before it's fingerprinted.
+
+**Beside custom elements:** a page's `<script>` for a custom element has to be written before its file is renamed, so list `elementsPlugin()` first: listed after `assetsPlugin()`, it writes the tag's `<script>` with the old name after the file was renamed, and the link checker fails the build.
+
+## Checking links
+
+`linksPlugin(options)`, from `ssqch/links`, checks the built site's internal links after each build. Every `href` (on `a`, `link` and `area`), `src` (images, scripts, iframes, media), `srcset` and `imagesrcset` URL has to point at something in the output, and a `#fragment` has to match an `id` on the page it points to.
+
+| Option | Default | What it does |
+|---|---|---|
+| `anchors` | `true` | Checks `#fragments`. |
+| `ignore` | none | URL path prefixes to skip, like `["/downloads/"]`. |
+| `fail` | production builds only | `true` or `false`: whether broken links fail the build. |
+| `url` | the address the sitemap uses | The site's address, like `"https://example.com"`. |
+
+**Beyond attributes:** URLs outside attributes are checked too, when they're on the site (from its root, or absolute on its address): `<meta>` values that are URLs (`og:image`, `og:url`, `twitter:image`), strings in `application/ld+json` blocks (without their `#fragment`, which names a thing there), and in `.xml` output (feeds, the sitemap), URLs in attributes and in elements like `<loc>` and `<id>`, including the escaped HTML of a feed entry's content. That's where an image URL the image plugin never saw shows up: a feed's `<img>` pointing at a source file that isn't published.
+
+**The site's address** is the `url` option, or else the address that the site's `sitemap.xml` uses; links to it (`https://example.com/about/`, `http` or `https`) are checked like links from the root. Other external links aren't checked.
+
+**Redirects:** paths a `_redirects` file in the output covers aren't checked, read as Netlify reads it: the first line that matches, a line that isn't forced (`301`, not `301!`) only for an address with no file, and a `4xx` line (a catch-all `/*  /404.html  404`, a `410` for a page that's gone) not a redirect, so a link it answers is still broken. A link that works through a redirect (a `_redirects` line, or a redirect page `redirectsPlugin()` wrote) is a note after the build, not a warning: `note: 1 link goes through a redirect` and each link, where it ends up, and the pages it's on, so you can point it at the page after a move (`-q` leaves it out; a page's link to its own old address, showing off the move, isn't one).
+
+**Broken links** fail production builds, listing each link and the pages it's on (`/about/ -> /team/ (not found)`, or `/a/, /b/, /c/ and 5 more -> /team/ (not found)` for a link broken on many pages; the first 20 links, then `... and N more (--verbose lists them all)`; `--verbose` lists every one and every page), and are warnings in `ssqch serve`. `--format json` has one entry for each page and link. One that's nearly right says what it probably meant: `/about/ -> /contactt/ (not found; did you mean /contact/?)`, and the same for an `id`.
+
+**A build with no config file** (no `ssqch.config.js` and no `sitesquatch.toml`) checks its links without being asked, since a folder of HTML or a downloaded template is where they're likeliest broken (each `about.html` is built as `/about/`, so its relative links move one folder down), [Starting from an HTML template](html-templates.md): broken links are warnings there, never a failed build, with a line saying why it checked, and a build whose links all work says nothing about them. Once the site has a config, add `linksPlugin()` to its plugins to keep checking. A folder with another generator's config isn't checked: its message comes first.
+
+## Compiling Sass
+
+`sassPlugin(options)`, from `ssqch/sass`, compiles Sass with [grass](https://github.com/connorskees/grass), built into the package as WebAssembly, so there's no Dart Sass to install. The CSS is written at the start of each build, so `ssqch/assets` can fingerprint it and the link checker sees it, and `ssqch serve` rebuilds when a source changes. (Yes, that makes it Sassquatch.)
 
 ```js
 // ssqch.config.js
-import { safe } from "ssqch";
-import { image, imagePlugin } from "ssqch/image";
+import { sassPlugin } from "ssqch/sass";
 
 export default {
-  plugins: [imagePlugin({ formats: ["avif", "webp", "auto"] })],
-  filters: {
-    // The <source>s for another crop of a picture, in every format, at two widths.
-    crop: async (src, media, sizes) => {
-      const files = await image(src, { widths: [450, 900], formats: ["avif", "webp", "jpeg"] });
-      return safe(Object.values(files).map((copies) => `<source media="${media}" type="${copies[0].sourceType}" srcset="${copies.map((c) => c.srcset).join(", ")}" sizes="${sizes}">`).join(""));
-    },
-  },
+  plugins: [sassPlugin({ files: { "src/scss": "/css" } })],
 };
 ```
 
-```jinja
-<picture>{{ "src/img/ridge-tall.jpg" | crop("(max-width: 40rem)", "100vw") }}<img src="/img/ridge-wide.jpg" alt="The ridge"></picture>
+| Option | Default | What it does |
+|---|---|---|
+| `files` | none: required | Sources to output URL paths. A folder (`{ "src/scss": "/css" }`) compiles every `.scss` and `.sass` file in it that doesn't start with `_`, keeping their paths; a file (`{ "src/app.scss": "/app.css" }`) compiles to the path given. |
+| `style` | `"compressed"` for production builds and `"expanded"` otherwise | The CSS's style. |
+| `loadPaths` | none | More folders `@use` and `@import` look in, relative to the project root. |
+| `charset` | `true` | `charset`: `false` leaves out what grass (as Dart Sass) starts CSS with when it has a character outside ASCII, a byte order mark when compressed and `@charset "UTF-8";` when expanded, so the file starts as a Jekyll site's did (jekyll-sass-converter takes the mark out). |
+
+An import that names its extension (`@import "primer-core/index.scss"`) is found in the load paths too, as Dart Sass finds it, and a stylesheet that starts with Jekyll's front matter (`---` lines) compiles, the lines left blank.
+
+grass writes a few things differently from Dart Sass; a site that needs Dart Sass's exact output can run the `sass` package from `beforeBuild` instead (`{ run: "sass src/scss:dist/css" }`).
+
+## A sitemap
+
+`sitemapPlugin({ url: "https://example.com" })`, from `ssqch/sitemap`, writes `sitemap.xml` listing every HTML page with its absolute URL and, as `<lastmod>`, its `page.lastModified` when the site has the [`lastModified`](configuring.md) setting, or its date otherwise. The `url` (the site's address) is required: a sitemap lists whole addresses, and search engines read only those, so a build without one stops and asks for it; jekyll-sitemap wrote paths from the root instead.
+
+| Option | Default | What it does |
+|---|---|---|
+| `url` | none: required | The site's address. |
+| `exclude` | none | URL globs to leave out, like `["/tags/**"]`. |
+| `lastmod` | `true` | Each page's `<lastmod>`: its `page.lastModified` with the `lastModified` setting, or its date. |
+| `output` | `"/sitemap.xml"` | Where it's written. |
+| `paginated` | `false` | Lists every page of a list split into pages. |
+| `alternates` | none | A page's translations as hreflang links (below). |
+
+**Left out:** pages with `sitemap: false` in their data, 404 pages, pages 2 and on of a list split into pages (pagination with a `size` over 1; a page per tag is still listed), and URLs matching `exclude` globs.
+
+**Translations:** `alternates` is a function that gets each page (`url`, `inputPath`, `outputPath`, `date`, `data`) and returns `[{ hreflang: "fr", href: "/fr/guide/" }]`, the page itself included (`x-default` too, if you have one), or nothing. An `href` from the site's root gets the address and `base` in front, after its `<lastmod>` (the order the sitemap schema checks), and the sitemap gets the `xhtml` namespace only when a page has some: `alternates: (page) => page.data.translations?.map((t) => ({ hreflang: t.lang, href: t.url }))`. It's called at once, so work the translations out in data or a collection first.
+
+**Checking it against the schema:** to check a sitemap with alternates against sitemaps.org's `sitemap.xsd` (`xmllint --schema`), import W3C's XHTML schema beside it: the sitemap schema takes another namespace's elements only when their schema is known (`No matching global element declaration available, but demanded by the strict wildcard`, otherwise).
+
+## Custom elements
+
+`elementsPlugin()`, from `ssqch/elements`, is interactivity without a framework. A custom element is a tag with a hyphen (`<like-button>`) and a script that defines it. Put `like-button.js` in `src/elements/` (and `like-button.css` next to it, if it has styles), write the tag in any page or layout, and that page gets the script and the stylesheet; pages without the tag get neither, so a page with no elements loads no JavaScript. What's inside the tag is the fallback a visitor sees before the script runs, or without JavaScript:
+
+```html
+<like-button><a href="/likes/">3 likes</a></like-button>
 ```
 
-The `<source>`s point at files `image()` wrote, so the plugin leaves them as they are. `image()` takes a path from the project (`src/img/...`), and the `<img>` a path on the site (`/img/...`). Call it from a filter, a data function or a hook, which run during the build: called while the config file itself loads (at its top level), the build hasn't started, and it's an error.
+| Option | Default | What it does |
+|---|---|---|
+| `dir` | `elements` in the input folder | The folder with the elements' files, which has to exist. |
+| `url` | `/elements/` | Where that folder goes in the output. |
+| `load` | `eager` | When scripts load for tags without `ssqch:load`: `eager`, `idle` or `visible`; any other value is an error that says so. |
 
-### What AVIF effort costs
+`ssqch:load` on a tag says when its script loads: `eager` (with the page, the default), `idle` (when the browser has a quiet moment) or `visible` (when the element scrolls into view), which is the "islands" idea without a framework to run it.
 
-`avifEffort` matters on a cold build, the one that encodes everything; a later build takes the copies from the cache. Against the default of `2`, `0` builds in a little over half the time and writes AVIF files 17 to 47% bigger, `3` takes 1.5 times as long to save 2 to 3%, and `4` takes 4 to 5 times as long to save 6%. Above the default, each step costs much more time than it saves bytes, and `4` is where the time jumps.
+The whole folder is copied to `/elements/`, so elements can import shared modules (a file without a hyphen in its name isn't an element). To fingerprint an element's script with `assetsPlugin({ files: ["/elements/like-button.js"] })`, list `elementsPlugin()` before it, so the page's `<script>` is written before the file is renamed.
 
-Measured on an Apple M5 Pro (15 cores) with `formats: ["avif"]`, `avifQuality` left at 41 and the default widths, no output folder and no `.cache`, the median of three builds: 11 JPEG photos (53 AVIF files) and 25 PNG pictures (124 files).
+The [`islands` example](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/islands/) has three small elements.
 
-| `avifEffort` | JPEG: build time | JPEG: AVIF bytes | PNG: build time | PNG: AVIF bytes |
-| --- | --- | --- | --- | --- |
-| `0` | 0.40 s | 1,553 KB (17% more) | 0.93 s | 3,094 KB (47% more) |
-| `2` (the default) | 0.72 s | 1,329 KB | 1.65 s | 2,104 KB |
-| `3` | 1.09 s | 1,287 KB (3% less) | 2.45 s | 2,072 KB (2% less) |
-| `4` | 3.73 s | 1,246 KB (6% less) | 6.84 s | 1,978 KB (6% less) |
-| `6` | 10.1 s | 1,219 KB (8% less) | not measured | not measured |
-| `9` | 34.7 s | 1,210 KB (9% less) | not measured | not measured |
+## A site for language models
 
-Your pictures and machine will give other numbers, so to choose for a site, build it cold with each value and compare the time and [`ssqch footprint`](footprint.md). The sizes are compared at the same `avifQuality`, not at the same measured picture quality. Changing `avifEffort` renames the AVIF copies, so the next build encodes them again.
+`llmsPlugin(options)`, from `ssqch/llms`, writes the site for language models, as [llmstxt.org](https://llmstxt.org) describes it:
 
-### Quality numbers from 0.7
+- `/llms.txt` lists the site's pages (each one's title, a link to its Markdown and its `description`), under a `##` heading for each of the site's top folders (`/guide/...` is "Guide"; the top's pages are "Pages").
+- Each of those pages gets a Markdown copy beside its URL as llms.txt's v2 proposal has it (`/guide/intro.html` is `/guide/intro.md`; a URL without a file name gets `index.md`, so `/guide/intro/` is `/guide/intro/index.md` and `/` is `/index.md`).
+- `/llms-full.txt` has the heading, then every copy in one file, each after a `url:` line.
 
-0.7's numbers were its own encoders', and sharp reads them differently. A site that set `avifQuality`, `jpegQuality` or `avifSpeed` converts them, to keep its pictures looking as they did.
+A page whose front matter says `llms: false` is left out. vitepress-plugin-llms does this for VitePress sites.
 
-**The speed setting:** 0.7's `avifSpeed` 7 or 8 (its default) becomes `avifEffort: 2`; 4, 5 or 6 becomes 3; 2 or 3 becomes 4; 1 becomes 5; 9 becomes 1; and 10 becomes 0. A build with `avifSpeed` stops and says what to use.
+```js
+// ssqch.config.js
+import { llmsPlugin } from "ssqch/llms";
 
-**The quality numbers** convert with this table, `avifQuality` and `jpegQuality` each by its own column, reading between rows along the line and rounding to a whole number. `webpQuality` stays as it is. Nothing warns about a number you leave as it was: it's in range, and now means sharp's (an AVIF quality of 60 written for 0.7 is now a higher quality than it was, and a JPEG quality of 70 a lower one).
+export default {
+  plugins: [llmsPlugin({ url: "https://example.com", description: "Hikes and the gear for them." })],
+};
+```
 
-| 0.7's number | `avifQuality` | `jpegQuality` |
-| --- | --- | --- |
-| 30 | `28` | `54` |
-| 40 | `34` | `60` |
-| 45 | `38` | `63` |
-| 50 | `41` (the default) | `66` |
-| 55 | `45` | `69` |
-| 60 | `48` | `72` |
-| 65 | `52` | `76` |
-| 70 | `55` | `80` |
-| 75 | `58` | `85` |
-| 80 | `61` | `89` (the default) |
-| 85 | `74` | `93` |
-| 90 | `86` | `97` |
-| 92 | `90` | `100` |
-| 95 | `96` | `100` |
-| 98 and up | `100` | `100` |
+| Option | Default | What it does |
+|---|---|---|
+| `title` | `site.title` in the site's data, or the home page's title | The `#` heading. |
+| `description` | none | A `>` line under it. |
+| `details` | none | Markdown after that, in both files: what a model should know first. |
+| `url` | none: links are from the site's root | The site's address, for whole links. |
+| `exclude` | none | URL globs, like `["/drafts/**"]`; 404 pages are always left out. |
+| `copies` | `true` | The Markdown copies; `false` links `llms.txt` to the pages instead. |
+| `full` | `true` | `/llms-full.txt`. |
+| `section` | the page's top folder | A function that gets each listed page and returns its section's name, or nothing for the default. Sections come in the order of their first page, with "Optional" last. |
+| `sort` | by URL | A function that compares two pages, as `Array.prototype.sort` takes it. |
+| `paths` | none | Parts of the site with an `llms.txt` of their own: `["/docs/"]` writes `/docs/llms.txt` with the pages under `/docs/`, and `/llms.txt` lists that file in their place. An item is a URL path that starts and ends with `/`, or `{ path, title, description, details }`. All of it: [A big site's llms.txt](robots.md#a-big-sites-llmstxt). |
+| `budget` | 50,000 | The most characters an `llms.txt` has before pages move into "Optional": past it, pages from the end move there without their descriptions until it fits; `false` for no limit. All of it: [A big site's llms.txt](robots.md#a-big-sites-llmstxt). |
 
-So 0.7's `imagePlugin({ avifQuality: 60, avifSpeed: 4, jpegQuality: 70 })` is now `imagePlugin({ avifQuality: 48, avifEffort: 3, jpegQuality: 80 })`. Look at a few pictures afterwards. At the top of the scale (JPEG 92 and AVIF 98 up) sharp's best is a little below what 0.7 made.
+**What a copy is:** what the page says.
 
-**The cache:** expect the first build to encode every image again, converted or not. 0.15.0 changed how every copy is named, so 0.7's cache doesn't carry over. Add `prune: true` for one full build afterwards to delete 0.7's copies from the cache and the output, which nothing uses now.
+- A Markdown page's copy is its Markdown after its template engine ran (`{{ site.title }}` is the title, a `{% for %}` is the list it wrote), without its front matter, its `<script>` and `<style>` blocks, or pictures with `alt=""` (decoration), and with its title on top when only the front matter had it, and its pictures (and links to them) at the addresses the page shows, so a picture `imagePlugin()` published under another name links the published file.
+- Any other page's copy (a home page in Jinja) is its `<article>` (or its `<main>` when it has several, a list of cards), or else its `<main>` or `<body>`, as Markdown (headings, paragraphs, lists, links, code, quotes, tables and described pictures; navigation, forms, scripts and anything `hidden` are left out, and any element around headings, lists or paragraphs, such as one of `elementsPlugin()`'s, a `<search>` or a `<span>`, is read as a `<div>` is; a link around them, a card, makes its first heading or paragraph the link).
+- Links in a copy are whole addresses (with `url`), and a link to a page that has a copy goes to the copy (one with a query, `/contact/?plan=day-hike`, goes to the page, which reads it), a relative `.md` link to another page's file included (`[Install](install.md)`).
+
+**What `section` and `sort` get:** each page is `{ url, inputPath, outputPath, date, data }`: `data` is the page's data after the cascade, its front matter included (`section: (page) => page.data.category`, `sort: (a, b) => (a.data.order ?? 99) - (b.data.order ?? 99)`), `inputPath` and `outputPath` are absolute paths (`/home/ranger/site/src/guide/intro.md`), and `date` is a `Date`. One that throws stops the build, naming the page (`section(), for /guide/intro/: ...`).
+
+`markdownCopy(page.url)` is a template function the plugin adds: the URL of the page's copy, or `""` when it has none, for the layout to link it (a build adds no markup of its own):
+
+```njk
+{% if markdownCopy(page.url) %}<link rel="alternate" type="text/markdown" href="{{ markdownCopy(page.url) }}">{% endif %}
+```
+
+`llmsTxt(page.url)`, the plugin's other template function, and the `paths` and `budget` options are in [A big site's llms.txt](robots.md#a-big-sites-llmstxt).
+
+## Rendering Vue components
+
+`vuePlugin(options)`, from `ssqch/vue`, renders the Vue components a site's pages use, at build time, with the site's own Vite, `@vitejs/plugin-vue` and Vue (`npm install -D vite @vitejs/plugin-vue vue`; ssqch doesn't bundle them, and says so if they're missing). With pnpm, which keeps a VitePress site's vite and @vitejs/plugin-vue beside `vitepress` rather than in the site's `node_modules`, they're found there. Vue renders with its production build in a production build and its development build while serving (`NODE_ENV` follows ssqch's env unless you set it).
+
+A page's `<script setup>` imports name them, as VitePress's pages do (`import ApiIndex from './ApiIndex.vue'`, then `<ApiIndex />` in the page), and `components` names the ones every page can use.
+
+| Option | Default | What it does |
+|---|---|---|
+| `components` | none | The components every page can use, by name: `{ TrailSchoolLink: ".vitepress/theme/components/TrailSchoolLink.vue" }`, VitePress's `app.component()`. |
+| `hydrate` | `false`: HTML only | Runs each component in the browser too, as an island: `"load"`, `"idle"` or `"visible"` (when it scrolls into view) wraps its HTML in `<ssqch-vue>` and adds one script to the pages that have one, `/assets/vue/islands.js`, which loads only the components on the page. |
+| `css` | `"/assets/vue.css"` | Where the components' styles go, for your layout to link; `false` for none. |
+| `root` | the input folder | Vite's root, so scope ids are VitePress's. |
+| `vite` | none | Vite options to add (`resolve.alias`, `plugins`). |
+
+**What a tag becomes:** each tag a page has (and no template in `_includes/components/`, which comes first) becomes the HTML Vue's server renderer writes for it. Its attributes are its props, and a binding is read as Vue reads it in the page, with the page's front matter (`frontmatter`, `$frontmatter`), `params` (a dynamic route's, from its URL: `[partnerId].md` written as `/partners/vehikl.html`), `page` (VitePress's `useData().page`) and the `data` of each VitePress loader its `<script setup>` imports (`import { data } from './errors.data'`; the loader's `load()` runs once a build, through Vite, with `__dirname`). What's between its tags is its default slot, with the components inside it rendered first (a layout component that holds the page works).
+
+**Moving from VitePress:** with `fromVitepress()` from `ssqch/from-vitepress`, components that import from `"vitepress"` get a stand-in (with `current`, its page's state, for a wrapper that renders the site's theme: the VitePress trailhead's "Keeping your VitePress theme") for `useData()` (the page's front matter, title and route, and the config's `themeConfig`), `useRoute()`, `withBase()` and `inBrowser`, and `@theme/` is the theme's folder.
+
+**Fonts and images** the components point at go where Vite put them (`/assets/inter-x.woff2`, after `base`); the site's `public/` isn't copied (that's `passthrough`'s).
+
+**The components' build** is in `.cache/ssqch/vue/`, before each build; while serving, an edit that's only to pages keeps the last one. A VitePress loader named like ssqch's data (`api/api.data.ts`) goes in the config's `ignore`, which `ssqch scout` drafts.
+
+## Redirects for old URLs
+
+`redirectsPlugin(options)`, from `ssqch/redirects`, keeps old URLs working. A page lists its old URLs in front matter (`aliases: [/2019/pine-cones/, /pine.html]`), and the `redirects` option adds others (`{ "/feed/": "/feed.xml" }`, where the new URL can be on another site). Each old URL gets a small page that sends visitors on (a meta refresh, a canonical link and `noindex`), and with `hostFile: true`, a `/old  /new  301` line is appended to `_redirects` instead, after any lines your own `_redirects` template writes, and [`linksPlugin()`](#checking-links) honors those lines. `_redirects` is the file Netlify and Cloudflare read.
+
+| Option | Default | What it does |
+|---|---|---|
+| `hostFile` | `false` | A `/old  /new  301` line in `_redirects` for each old URL. Called `netlify` before 0.14, which now stops the build and names `hostFile`. |
+| `pages` | `true`, and `false` with `hostFile` | A redirect page at each old URL. A host serves a file that exists before it reads `_redirects`, so with both, an old address would answer 200 with the redirect page and never the 301 (set `pages: true` to write both anyway). |
+| `redirects` | none | Old URLs that aren't a page's `aliases`, and where each goes: `{ "/feed/": "/feed.xml" }`. |
+| `notFound` | none | `notFound: "/404.html"` (with `hostFile: true`) writes `/*  /404.html  404`, with the base in front of both, as the file's last line. |
+
+**Patterns:** an old URL with a `*` or a `:name` segment is a pattern, as a host's `_redirects` file reads one (`redirects: { "/news/*": "/blog/:splat", "/:year/:slug/": "/posts/:slug/" }`). Only a host can match it, so it's a line and never a page, it needs `hostFile: true` (without it the build stops and says so), and its line comes after the exact addresses, the pattern with the most fixed in front first (`/news/2019/*` before `/news/*`), because a host takes the first line that matches. `linksPlugin()` follows both kinds of line: a link that a pattern covers isn't reported. A colon inside a name (`/wiki/Help:Contents`) is part of the name.
+
+An old URL that's another page's URL is an error.
+
+**Your own markup:** for redirect pages in your own markup, add `_includes/hooks/redirect.*` (any engine): it gets `redirect.from` and `redirect.to` with the site's global data.
+
+**A strict Content-Security-Policy:** a redirect page sends visitors on with a meta refresh and an inline `location.replace` (which keeps the `#` part); a strict Content-Security-Policy, one without `'unsafe-inline'` for scripts, blocks the script, and the meta refresh still works without the `#`. To keep both, write the page with a hook whose script is a file the policy allows (`<script src="/redirect.js"></script>`, with `location.replace(document.querySelector("link[rel=canonical]").href + location.hash)` in it), or use `hostFile: true`, where a host answers with the redirect and no page is needed.
+
+**A site under a path on Netlify** needs a catch-all line to its 404 page, since Netlify answers a miss with it by itself only at the domain's root, and the line has to come after every other (Cloudflare's `not_found_handling: "404-page"` finds the nearest `404.html` by itself): that's `notFound`.
 
 ## A feed for a blog
 

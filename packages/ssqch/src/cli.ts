@@ -64,7 +64,7 @@ const COMMANDS: Array<Command & { stage?: number; own?: boolean }> = [
 			{ long: "ready-file", value: "FILE", path: true, help: "Write this file once the first build is done: JSON with the url, port and output folder" },
 		],
 		positionals: [],
-		afterHelp: "It builds into the output folder, in development mode (--env), over what `ssqch build` left there:\nrun `ssqch build` again before you deploy the folder or check it.\n\nWith --built, it serves the output folder as the last build left it, the way a host would: no build, no\nwatching, no reload script, and text compressed with gzip. For checking a production build (Lighthouse,\na deploy's files) before it goes out:\n\n  ssqch build\n  ssqch serve --built\n\nA host's own rules (_redirects, _headers) aren't applied: the host's CLI serves with them (netlify dev,\nwrangler dev).",
+		afterHelp: "It builds into the output folder, in development mode (--env), over what `ssqch build` left there:\nrun `ssqch build` again before you deploy the folder or check it.\n\nIn the background (a script, a coding agent), --ready-file writes the server's pid once it's\nserving: stop it with kill <pid> (taskkill /PID <pid> on Windows). In a terminal, Ctrl+C stops it.\n\nWith --built, it serves the output folder as the last build left it, the way a host would: no build, no\nwatching, no reload script, and text compressed with gzip. For checking a production build (Lighthouse,\na deploy's files) before it goes out:\n\n  ssqch build\n  ssqch serve --built\n\nA host's own rules (_redirects, _headers) aren't applied: the host's CLI serves with them (netlify dev,\nwrangler dev).",
 	},
 	{
 		name: "new",

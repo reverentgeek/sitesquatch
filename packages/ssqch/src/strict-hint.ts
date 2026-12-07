@@ -34,16 +34,27 @@ function keysOf(value: unknown): string[] {
 	return [...out];
 }
 
+/**
+ * The closest of `keys` to `key`, with two letters swapped first: `titel` is `title`, which counts
+ * as two edits, as `site` does, and the order of the data's keys would decide.
+ */
+function nearest(key: string, keys: string[]): string | undefined {
+	const letters = (word: string) => [...word].sort().join("");
+	return closest(key, keys.filter((k) => k.length === key.length && letters(k) === letters(key))) ?? closest(key, keys);
+}
+
 /** The render's data, if a page is rendering. */
 export const renderData = (): Data | undefined => currentRendering()?.data;
 
 /**
  * `; did you mean `t.buttons.allSnacks`?` for an undefined `name`, to go inside "(strict is on)":
  * the first part that isn't there, swapped for the closest name its parent has. Nothing when no
- * name is close, when nothing is rendering, or when the name's start isn't in the data (a loop's
- * variable).
+ * name is close, or when nothing is rendering. A name that starts with a loop's variable (`post`
+ * in `{% for post in collections.posts %}`) is read against the list's first item, when `before`
+ * (the template up to the line) has the loop and the list is in the data; otherwise nothing, as
+ * `posts` for `post` would mislead.
  */
-export function didYouMean(name: string, data: Data | undefined = renderData()): string {
+export function didYouMean(name: string, data: Data | undefined = renderData(), before?: string): string {
 	if (data === undefined) return "";
 	const parts = partsOf(name);
 	let at: unknown = data;
@@ -51,8 +62,11 @@ export function didYouMean(name: string, data: Data | undefined = renderData()):
 		const next = get(at, parts[i]);
 		if (next === undefined) {
 			// `item.nme` in a loop: `item` is the loop's, not the data's, and `items` would mislead.
-			if (i === 0 && parts.length > 1) return "";
-			const near = closest(parts[i], keysOf(at));
+			if (i === 0 && parts.length > 1) {
+				const item = before === undefined ? undefined : loopItem(parts[0], before, data);
+				return item === undefined ? "" : didYouMean(name, { [parts[0]]: item } as unknown as Data);
+			}
+			const near = nearest(parts[i], keysOf(at));
 			return near === undefined ? "" : `; did you mean \`${written(name, i)}${near}\`?`;
 		}
 		at = next;
@@ -61,8 +75,32 @@ export function didYouMean(name: string, data: Data | undefined = renderData()):
 }
 
 /** `` `name` is undefined (strict is on) ``, with the nearest name when one is close. */
-export function undefinedMessage(name: string, data?: Data): string {
-	return `\`${name}\` is undefined (strict is on${didYouMean(name, data ?? renderData())})`;
+export function undefinedMessage(name: string, data?: Data, before?: string): string {
+	return `\`${name}\` is undefined (strict is on${didYouMean(name, data ?? renderData(), before)})`;
+}
+
+/**
+ * The first item of the list the innermost loop over `variable` in `before` goes through: `{% for
+ * post in collections.posts %}` (Jinja, Nunjucks, Liquid; `for key, value in` takes the first
+ * value) and `@each(post in posts)` (Edge). `undefined` when there's no such loop, its list isn't
+ * a name in the data, or it's empty.
+ */
+export function loopItem(variable: string, before: string, data: Data | undefined): unknown {
+	const loops = [...before.matchAll(/\{%-?\s*for\s+([A-Za-z_$][\w$]*)(?:\s*,\s*([A-Za-z_$][\w$]*))?\s+in\s+([^\s%|]+)|@each\(\s*\(?\s*([A-Za-z_$][\w$]*)(?:\s*,\s*[A-Za-z_$][\w$]*)?\s*\)?\s+in\s+([^\s)]+)/g)];
+	for (const loop of loops.reverse()) {
+		const [, first, second, list = loop[5]] = loop;
+		const pair = second !== undefined;
+		if ((pair ? second : first ?? loop[4]) !== variable) continue;
+		let value: unknown = data;
+		for (const part of partsOf(list)) value = get(value, part);
+		if (Array.isArray(value)) return pair ? undefined : value[0];
+		if (value !== null && typeof value === "object") {
+			const key = keysOf(value)[0];
+			return key === undefined ? undefined : pair ? get(value, key) : undefined;
+		}
+		return undefined;
+	}
+	return undefined;
 }
 
 /**
@@ -71,15 +109,21 @@ export function undefinedMessage(name: string, data?: Data): string {
  * on the line is read for the name at its start, and the ones the data has are passed over. More
  * than one left, or none, is `undefined`: the message stays general rather than name the wrong one.
  */
-export function undefinedOnLine(line: string, open: string, close: string, data: Data | undefined = renderData()): string | undefined {
+export function undefinedOnLine(line: string, open: string, close: string, data: Data | undefined = renderData(), before?: string): string | undefined {
 	const names: string[] = [];
 	for (let at = line.indexOf(open); at !== -1; at = line.indexOf(open, at + open.length)) {
 		const end = line.indexOf(close, at + open.length);
 		const inside = line.slice(at + open.length, end === -1 ? undefined : end).replace(/^[-~=]/, "");
-		const name = PATH.exec(inside)?.[1];
+		const found = PATH.exec(inside);
+		const name = found?.[1];
+		// A call is a function's name, not data's: one that isn't there is the engine's own error.
+		if (found && /^\s*\(/.test(inside.slice(found[0].length))) continue;
 		if (name === undefined || ["true", "false", "none", "null", "loop", "super"].includes(name)) continue;
-		let value: unknown = data;
-		for (const part of partsOf(name)) value = get(value, part);
+		const parts = partsOf(name);
+		// A loop's variable is read against its list's first item, so the loop's other names pass.
+		const item = before !== undefined && parts.length > 1 && get(data, parts[0]) === undefined ? loopItem(parts[0], before, data) : undefined;
+		let value: unknown = item === undefined ? data : { [parts[0]]: item };
+		for (const part of parts) value = get(value, part);
 		if (data === undefined || value === undefined || value === null) names.push(name.replace(/\s+/g, ""));
 	}
 	const distinct = [...new Set(names)];

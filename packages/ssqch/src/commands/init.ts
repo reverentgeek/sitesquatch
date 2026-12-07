@@ -59,7 +59,7 @@ const DOCS_STARTER: Array<[string, string]> = [
  * to the starter's config.
  */
 // `title` is a rule (a title with words in it), which `ssqch types` writes as `any`.
-export const DOCS_SCHEMAS: Array<[name: string, typescript: string]> = [["docs", "{\n\t\t\ttitle: any;\n\t\t\tdescription?: string;\n\t\t}"]];
+export const DOCS_SCHEMAS: Array<[name: string, typescript: string]> = [["docs", "{\n\t\t\ttitle: any;\n\t\t\tdescription?: string;\n\t\t\tdate?: Date | string;\n\t\t}"]];
 
 /** What `ssqch init --starter` can create. */
 export const STARTERS = ["site", "docs"];

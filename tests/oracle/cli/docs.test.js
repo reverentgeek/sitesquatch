@@ -120,7 +120,9 @@ test("docs_answer_for_every_name", () => {
 	r = ssqch(["docs", "images"]);
 	// DELIBERATE (0.18.0): a section inside a page names the page first, as a passage does: "The
 	// build" on its own read as any site's, and it's Netlify's (the 2026-12-02 runs).
-	assert.ok(r.ok && r.log.startsWith("From \"The gear shed: built-in plugins\" (ssqch docs \"built-in plugins\"):\n\n### Images\n") && r.log.includes("| `formats` | `[\"webp\", \"auto\"]` |"), r.log);
+	// DELIBERATE (0.18.2): Images is a page of its own, since the gear shed's options as tables
+	// outgrew the site's 100 KB page budget; the page answers whole.
+	assert.ok(r.ok && r.log.startsWith("## Images\n") && r.log.includes("| `formats` | `[\"webp\", \"auto\"]` |"), r.log);
 	r = ssqch(["docs"]);
 	assert.ok(r.ok && r.log.includes("\n  leaveNoTrace ") && r.log.includes("\n    imagePlugin ") && r.log.includes("\nTopics\n  Gear up: install, "), r.log); // DELIBERATE (0.13): display titles (the audit's plan, step 5).
 	r = ssqch(["docs", "pinecone", "crunch", "sightings"]);

@@ -149,7 +149,7 @@ export default async function () {
 
 - **Options:** `widths`, `formats` and `name` (a name of your own for the files). The original's width is `"auto"`; eleventy-img's `null` is an error. Quality settings go on `imagePlugin()`, and `outputDir` and `urlPath` too: given to `image()`, they're errors.
 - **`formats: ["auto"]`** puts the files under the format they became and under `auto` as well, so a loop over `Object.values(files)` sees them twice.
-- **No `generateHTML()`:** write an `<img>` and let the plugin make the `<picture>`, or build the tags from the result ([Another crop on a phone](../plugins.md#another-crop-on-a-phone) does). Remote URLs aren't taken.
+- **No `generateHTML()`:** write an `<img>` and let the plugin make the `<picture>`, or build the tags from the result ([Another crop on a phone](../images.md#another-crop-on-a-phone) does). Remote URLs aren't taken.
 
 **An `Image()`-made social card** is `imageUrl()`, a template function on every site. It takes the image's address on the site, not its file, and gives one copy, `{ url, width, height, type, format }`:
 

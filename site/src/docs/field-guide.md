@@ -175,6 +175,18 @@ Open the second address on the phone, on the same Wi-Fi as the machine. It's the
 
 The ready file's `url` stays `localhost`'s, for the tools on this machine that read it.
 
+### Stopping a server in the background
+
+In a terminal, Ctrl+C stops `ssqch serve`. One that a script or a coding agent started in the background has no terminal to press it in: start it with `--ready-file`, and stop it with the `pid` the file holds.
+
+```sh
+ssqch serve --port 0 --ready-file .cache/ready.json &
+# ... read the url from .cache/ready.json, look at the site ...
+kill $(node -p 'require("./.cache/ready.json").pid')
+```
+
+On Windows, `taskkill /PID <pid>` stops it, and a server whose starting process is gone (`npx`, a closed terminal) stops by itself within a couple of seconds. The ready file's other fields are in [Scripts and coding agents](agents.md). `serve --help` says the same.
+
 ### A build that stops making progress
 
 A build that stops making progress for a minute (no page written, no image encoded, none of your code starting or finishing) is ended by the dev server, and the error says what it was waiting on. There are two messages, each with what it looks like:
