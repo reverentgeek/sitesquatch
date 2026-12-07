@@ -48,6 +48,14 @@ export function trail(name) {
 }
 ```
 
+{% raw %}
+A page runs through the site's templates before its Markdown, so template code in a block (GitHub Actions' `${{ }}`, say) would run instead of showing. This page's source shows how to keep it as written:
+
+```yaml
+key: trail-maps-${{ hashFiles('package-lock.json') }}
+```
+{% endraw %}
+
 ## Tables, tasks and footnotes
 
 | Syntax | Result |

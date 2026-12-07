@@ -17,8 +17,23 @@ where that version matches.
   build now (`dist holds a development build now: run ssqch build again before you deploy it.`),
   so nobody deploys what the dev server left there. `serve --help` said it; now the terminal does.
 
+### Added
+
+- How to check search from a script, for a test, CI or a coding agent without a browser
+  (`ssqch docs "Checking search from a script"`).
+- The docs starter's writing page shows how to keep template code in a code block as it's
+  written (GitHub Actions' `${{ }}`), in the site's own template language.
+
 ### Fixed
 
+- The starters' canonical link left out `base`: a site built under a path
+  (`ssqch build --base /repo/`, a GitHub Pages project site) pointed search engines at addresses
+  without it, and `linksPlugin()` failed the docs starter's build on them. It's
+  `absoluteUrl(page.url, site.url)` now, which adds the base once. A site made from a starter
+  before this keeps the old line: change it the same way in its layout if it's served under a
+  path.
+- A `date` that isn't one, with no date in it to borrow, is told to look like
+  `YYYY-MM-DD, like 2026-11-22`: the example alone read as a date from somewhere in the site.
 - The docs said `imagePlugin()` writes AVIF, and its default is WebP and the picture's own
   format: they say so now, and that `formats` adds AVIF. The sitemap's `<lastmod>` is a page's
   `page.lastModified` when the site sets `lastModified`, as the docs now say, where they said its

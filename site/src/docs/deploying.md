@@ -86,3 +86,20 @@ Then Pagefind's Component UI in your layout: its stylesheet and script, and a se
 Its colors are custom properties (`--pf-text`, `--pf-background`, `--pf-border` and the rest). Pagefind's stylesheet sets them on `:root`, so set yours on an element around the search (`#search { --pf-text: var(--text); }`), and they follow your light and dark themes. `ssqch serve` builds without the `afterBuild` command, so to try search, build for production and serve that build: `ssqch build`, then `ssqch serve --built`. The docs starter (`ssqch init --starter docs`) has all of this, on every production build (`SEARCH=0 ssqch build` skips it, for a build with no network, and `$env:SEARCH=0; ssqch build` in PowerShell; a docs site started with ssqch 0.16.0 or earlier has it behind `SEARCH=1`, which its config's comment says).
 
 **Which of Pagefind's UIs:** the Component UI above is a search for every page, a button and a dialog over the page. For results on a page of their own (`/search/?q=boots`, which a site's own search form can send people to), Pagefind's Default UI (`pagefind-ui.js` and `pagefind-ui.css`, with `new PagefindUI({ element: "#search" })`) shows them in place. It's older, and it needs two things the Component UI does itself to pass an accessibility checker: an `aria-label` on its input, which has only a `title`, and its colors set for a dark theme (`--pagefind-ui-text`, `--pagefind-ui-background`), or its messages fail contrast there (The North Fake study, with axe).
+
+### Checking search from a script
+
+To check that search finds a word without opening a browser (in a test, in CI, or as a coding agent), run Pagefind's own `pagefind.js` in Node. It reads the index over HTTP, so serve the production build first (`ssqch build`, then `ssqch serve --built`), and save this as `check-search.mjs` in the site's folder:
+
+```js
+// node check-search.mjs <word>: the pages that match, and exit code 1 when none does.
+import { pathToFileURL } from "node:url";
+const pagefind = await import(pathToFileURL("dist/pagefind/pagefind.js").href);
+await pagefind.options({ basePath: "http://localhost:8080/pagefind/" });
+const { results } = await pagefind.search(process.argv[2]);
+const pages = await Promise.all(results.map((r) => r.data()));
+console.log(pages.map((p) => p.url).join("\n") || "no results");
+process.exit(pages.length ? 0 : 1);
+```
+
+`node check-search.mjs stump` prints each page's address, from the server. `basePath` is where the server sends the index from: add your [`base`](#serving-a-site-under-a-path) to it (`http://localhost:8080/docs/pagefind/`), and change `dist` if your output folder is another. A word in a page's code blocks counts too, as Pagefind indexes them.

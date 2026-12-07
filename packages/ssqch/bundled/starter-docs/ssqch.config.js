@@ -29,6 +29,7 @@ const navIndex = (page) => {
 // that npx fetches the first time, so SEARCH=0 ssqch build skips it (offline;
 // in PowerShell, $env:SEARCH=0; ssqch build).
 // ssqch serve builds without it: to try it, ssqch build, then ssqch serve --built.
+// To check it from a script: ssqch docs "Checking search from a script".
 /** @param {string} env */
 const searching = (env) => env === "production" && process.env.SEARCH !== "0";
 

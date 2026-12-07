@@ -311,3 +311,21 @@ test("init_says_when_git_dates_have_no_commits", () => {
 	r = ssqch(["init", "own"], { cwd: where });
 	assert.ok(r.ok && !r.stdout.includes("dates pages from their commits"), r.stdout);
 });
+
+// DELIBERATE (0.18.2): the starters' canonical link has the site's `base`, from
+// `absoluteUrl(page.url, site.url)`. It joined `site.url` and `page.url`, so a site under a path
+// told search engines addresses without it, and the docs starter's link check failed its build.
+// The frozen starters build without a base, so only this sees it.
+test("init_starters_canonical_links_keep_the_base", () => {
+	for (const starter of ["blog", "docs"]) {
+		for (const engine of ["jinja", "njk", "edge", "liquid", "hbs", "ejs"]) {
+			const dir = fresh(`init-base-${starter}-${engine}`);
+			let r = ssqch(["init", dir, "--engine", engine, ...(starter === "docs" ? ["--starter", "docs"] : [])]);
+			assert.ok(r.ok, r.log);
+			r = ssqch(["build", "--root", dir, "--base", "/repo/"], { env: NO_SEARCH });
+			assert.ok(r.ok, `${starter} in ${engine}: ${r.log}`);
+			const home = read(dir, "dist/index.html");
+			assert.ok(home.includes("<link rel=\"canonical\" href=\"https://example.com/repo/\">"), `${starter} in ${engine}: ${home}`);
+		}
+	}
+});
