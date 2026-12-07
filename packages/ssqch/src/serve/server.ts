@@ -363,6 +363,9 @@ interface Watching {
 	toolsQuiet: (ms: number) => boolean;
 }
 
+/** Whether this run has said the output holds its development build (after its first build that worked). */
+let saidDevBuild = false;
+
 /**
  * Build, then watch the site's sources and rebuild when they change. When a file the
  * configuration came from changes, it's read again by a new process: if it loads, this returns
@@ -462,6 +465,11 @@ async function watch({ builder, live, args, quiet, startedTools, firstBuild, say
 			await publish(site, live);
 		}
 		firstBuild(ok);
+		// Once a run: the output folder is the deploy's too, and nothing else says it changed.
+		if (ok && !quiet && !saidDevBuild && site.env !== "production") {
+			saidDevBuild = true;
+			say(`${site.outputName} holds a ${site.env} build now: run ssqch build again before you deploy it.`);
+		}
 		sayWhere();
 		// What each changed source held the last time it was seen.
 		const contents = new Map<string, string | undefined>();

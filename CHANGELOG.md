@@ -9,6 +9,22 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## Unreleased
+
+### Changed
+
+- `ssqch serve` says once, after its first build, that the output folder holds a development
+  build now (`dist holds a development build now: run ssqch build again before you deploy it.`),
+  so nobody deploys what the dev server left there. `serve --help` said it; now the terminal does.
+
+### Fixed
+
+- The docs said `imagePlugin()` writes AVIF, and its default is WebP and the picture's own
+  format: they say so now, and that `formats` adds AVIF. The sitemap's `<lastmod>` is a page's
+  `page.lastModified` when the site sets `lastModified`, as the docs now say, where they said its
+  date. And "Pin it exactly" on the Netlify page gives `-E`, without which npm and pnpm both
+  write `^`.
+
 ## 0.18.1 - 2026-12-02
 
 ### Fixed

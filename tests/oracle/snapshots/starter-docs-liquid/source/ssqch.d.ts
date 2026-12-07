@@ -445,7 +445,7 @@ declare module "ssqch/image" {
 		size: number;
 	}
 
-	/** Turns every local `<img>` in HTML output into a `<picture>`, with AVIF, WebP and fallback sources encoded by sharp. `[ssqch] Encoded ...` lines come as each image's files are done, while pages go on rendering. */
+	/** Turns every local `<img>` in HTML output into a `<picture>`, with WebP and fallback sources encoded by sharp (`formats` adds AVIF). `[ssqch] Encoded ...` lines come as each image's files are done, while pages go on rendering. */
 	export function imagePlugin(options?: ImagePluginOptions): BuiltinPlugin;
 
 	/** Generate one image's files with the plugin's settings and cache. Keyed by format, smallest first; with `"auto"` in `formats`, its files are under `auto` too. */
@@ -588,7 +588,7 @@ declare module "ssqch/sitemap" {
 		url: string;
 		/** URL globs to leave out, like `["/tags/**"]`. Pages with `sitemap: false` and 404 pages are always left out. */
 		exclude?: string[];
-		/** Add `<lastmod>` from each page's date. Default `true`. */
+		/** Add `<lastmod>` from each page's `page.lastModified` (the `lastModified` setting), or its date without one. Default `true`. */
 		lastmod?: boolean;
 		/** Where to write it. Default `"/sitemap.xml"`. */
 		output?: string;

@@ -1,5 +1,5 @@
 // `ssqch/sitemap`: after the pages are written, `sitemap.xml` lists every HTML page with its
-// absolute URL and, by default, its date as `<lastmod>`. Left out: pages with `sitemap: false`
+// absolute URL and, by default, its `page.lastModified` (or its date) as `<lastmod>`. Left out: pages with `sitemap: false`
 // in their data, 404 pages (`/404.html`, `/404/`), pages after the first of a list split into
 // pages (unless `paginated`), and URLs matching an `exclude` glob (`/drafts/**`). Ported from
 // `plugins/sitemap`. `alternates` (a page's translations, as hreflang links) is 0.8's: ssqch has

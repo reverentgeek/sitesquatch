@@ -1135,6 +1135,10 @@ test("serve_does_not_rebuild_for_its_own_files", async () => {
 		assert.ok(said.includes("Serving ") && said.includes("/. Squatch Watch is on.\n") && said.includes("Fresh tracks in index.jinja\n"), said);
 		// The first build is the site's first; the rebuild isn't.
 		assert.equal(count(said, "First confirmed sighting. Built in"), 1, said);
+		// DELIBERATE (0.18.2): the output folder holds a development build now, said once a run and
+		// before the address. Two agents on the 2026-12-06 Linux runs read past `serve --help`.
+		assert.equal(count(said, "_site holds a development build now: run ssqch build again before you deploy it.\n"), 1, said);
+		assert.ok(said.indexOf("holds a development build now") < said.indexOf("Serving "), said);
 		// A build that works after one that failed says so, once.
 		fs.writeFileSync(path.join(dir, "index.jinja"), "three {{ 2 + }}");
 		const start0 = Date.now();
