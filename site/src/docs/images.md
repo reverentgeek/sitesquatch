@@ -65,9 +65,6 @@ export default async () => image("src/img/cedar.jpg", { widths: [1200], formats:
 
 Ask for a width no wider than the picture: a narrower one is named by its own width (`cedar-900.jpeg`). With `assetsPlugin()` listing the stylesheet, the `url()` points at a fingerprinted copy too.
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 **`image()`'s own encoder settings:** `webpQuality`, `avifQuality`, `avifEffort` and `jpegQuality` encode one picture with numbers of its own instead of the plugin's (the options above, with the same ranges), for a picture that can take less, like a background under a dark wash: `image("src/img/bg.jpg", { widths: [1600], formats: ["avif", "jpeg"], jpegQuality: 55 })`. A hashed name changes with them, so the site's own copies of the same picture stay as they are, and a call with the site's numbers shares its files. A number out of range fails the build with what it takes (`image(): jpegQuality must be a whole number from 1 to 100 (sharp's quality), got 0`). A file with a `name` of its own is made again only when its source changes, with these numbers as with the plugin's: after changing one, delete the file from the output folder and from `.cache/ssqch/img/named/`.
 
 **When an image fails:** images are encoded as many at once as there are cores, each on one thread, so a file's bytes don't depend on the machine (set `UV_THREADPOOL_SIZE` to change how many threads the pool has). A file that can't be made after a page that points at it was written (sharp failing on a source that read well, a full disk) fails the build with an `images` error that names the source and the pages, rather than publish markup for a file that isn't there; a source ssqch can't decode is found before any page points at it, and is a warning that leaves its tag as written.
