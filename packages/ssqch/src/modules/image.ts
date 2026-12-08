@@ -17,13 +17,25 @@ import path from "node:path";
 import { BUILTINS, meant } from "../config.ts";
 import { bail } from "../diagnostics.ts";
 import { addImagePlugin, currentProcessor, defaultImageOptions, imageOptionsFor, parseFormat } from "../image/processor.ts";
-import type { Format } from "../image/processor.ts";
+import type { Format, Quality } from "../image/processor.ts";
 import { Options } from "./options.ts";
 import { ssqchWork } from "../profile.ts";
 import { readFile } from "../plugin-files.ts";
 
 const FORMATS = ["avif", "webp", "jpeg", "jpg", "png", "gif", "svg", "auto"];
-const IMAGE_OPTIONS = ["widths", "formats", "name"];
+const QUALITY: Array<[key: keyof Quality, low: number, high: number, what: string]> = [
+	["webpQuality", 1, 100, "sharp's quality"],
+	["avifQuality", 1, 100, "sharp's quality"],
+	["jpegQuality", 1, 100, "sharp's quality"],
+	["avifEffort", 0, 9, "0 is fastest, 9 makes the smallest files"],
+];
+const IMAGE_OPTIONS = ["widths", "formats", "name", ...QUALITY.map(([key]) => key)];
+
+/** Why `value` isn't one of sharp's numbers for `key`, as sharp takes them (whole, and in its range), or `undefined`. */
+function qualityProblem(key: keyof Quality, value: unknown): string | undefined {
+	const [, low, high, what] = QUALITY.find(([k]) => k === key)!;
+	return typeof value === "number" && Number.isInteger(value) && value >= low && value <= high ? undefined : `${key} must be a whole number from ${low} to ${high} (${what}), got ${JSON.stringify(value) ?? String(value)}`;
+}
 const PLUGIN_OPTIONS = ["formats", "widths", "defaultAttributes", "outputDir", "urlPath", "webpQuality", "avifQuality", "avifEffort", "jpegQuality", "minimumThreshold", "prune", "hashCache", "linkedImages", "cacheDir"];
 
 /** The <img> transform, with the encoder settings image() also uses. */
@@ -72,12 +84,22 @@ interface Entry {
  * "auto" in `formats`, the files are under the format it became (`png`) and under `auto` too.
  * Files are named after a hash of the source, in the plugin's output folder; `name` gives them a
  * name and folder of your own ("/assets/sponsors/acme" writes /assets/sponsors/acme-200.webp).
+ * `webpQuality`, `avifQuality`, `avifEffort` and `jpegQuality` encode this picture's files with
+ * numbers of its own instead of imagePlugin()'s, and its hashed names change with them.
  */
 export async function image(src: unknown, options: Record<string, unknown> = {}): Promise<Record<string, Entry[]>> {
 	if (typeof src !== "string") fail("the source must be a file path");
 	if (/^https?:\/\//.test(src)) fail(`remote images aren't supported (${src})`);
 	for (const key of Object.keys(options ?? {})) {
-		if (!IMAGE_OPTIONS.includes(key)) fail(`unknown option "${key}"${meant(key, IMAGE_OPTIONS)} (options: ${IMAGE_OPTIONS.join(", ")}; encoder settings go on imagePlugin())`);
+		if (!IMAGE_OPTIONS.includes(key)) fail(`unknown option "${key}"${meant(key, IMAGE_OPTIONS)} (options: ${IMAGE_OPTIONS.join(", ")}${PLUGIN_OPTIONS.includes(key) ? `; ${key} goes on imagePlugin()` : ""})`);
+	}
+	let quality: Quality | undefined;
+	for (const [key] of QUALITY) {
+		const value = (options ?? {})[key];
+		if (value === undefined) continue;
+		const problem = qualityProblem(key, value);
+		if (problem) fail(problem);
+		(quality ??= {})[key] = value as number;
 	}
 	const { formats = ["webp", "jpeg"], widths = ["auto"], name } = options ?? {};
 	if (!(name === undefined || (typeof name === "string" && name.trim()))) fail("name must be a URL path without the width and extension, like \"/assets/sponsors/acme\"");
@@ -95,7 +117,7 @@ export async function image(src: unknown, options: Record<string, unknown> = {})
 	}
 	readFile(file);
 	let meta;
-	try { meta = p.generateNamed(file, checkedWidths, checkedFormats, name as string | undefined); } catch (e) { bail(`image(): ${(e as Error).message}`); }
+	try { meta = p.generateNamed(file, checkedWidths, checkedFormats, name as string | undefined, undefined, quality); } catch (e) { bail(`image(): ${(e as Error).message}`); }
 	// Encoding is ssqch's time, not the calling filter's (see `ssqchWork`).
 	const failed = await ssqchWork.wait(meta.ready);
 	if (failed) bail(`image(): ${failed.message}`);
@@ -178,16 +200,13 @@ BUILTINS.set("ssqch/image", (config, given) => {
 	const urlPath = o.string("urlPath");
 	if (urlPath !== undefined) opts.urlPath = urlPath.endsWith("/") ? urlPath : `${urlPath}/`;
 	// sharp's own numbers, as sharp takes them: whole, and in its range.
-	const whole = (key: "webpQuality" | "avifQuality" | "jpegQuality" | "avifEffort", low: number, high: number, what: string) => {
+	for (const [key] of QUALITY) {
 		const n = o.number(key);
-		if (n === undefined) return;
-		if (!(Number.isInteger(n) && n >= low && n <= high)) bail(`${key} must be a whole number from ${low} to ${high} (${what}), got ${n}`);
+		if (n === undefined) continue;
+		const problem = qualityProblem(key, n);
+		if (problem) bail(problem);
 		opts[key] = n;
-	};
-	whole("webpQuality", 1, 100, "sharp's quality");
-	whole("avifQuality", 1, 100, "sharp's quality");
-	whole("jpegQuality", 1, 100, "sharp's quality");
-	whole("avifEffort", 0, 9, "0 is fastest, 9 makes the smallest files");
+	}
 	const threshold = o.number("minimumThreshold");
 	if (threshold !== undefined) opts.minimumThreshold = threshold;
 	opts.prune = o.bool("prune") ?? opts.prune;

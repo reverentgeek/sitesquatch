@@ -382,3 +382,26 @@ test("a_fence_nothing_highlights_warns_once_a_build", () => {
 	const json = JSON.parse(ssqch(["build", "--root", dir, "--format", "json"]).stdout);
 	assert.deepEqual(json.warnings.map((w) => [w.code, w.file]), [["config", "src/a.md"]]);
 });
+
+// The docs' list of grammars, "Highlighting: every language", names only words
+// that highlight: a build with a fence for each says nothing about plain text. A word dropped
+// from a grammar, or an alias that stops working, fails here before the page misleads anyone.
+test("every_fence_word_the_docs_list_highlights", () => {
+	const page = ssqch(["docs", "every language"]);
+	assert.ok(page.ok, page.log);
+	// One `text` block, a line for each language (`Rust: rs, rust`). The page is found by its title
+	// only (`wordSearch: false`): its words would answer `ssqch docs stylus` ahead of the page that
+	// explains it.
+	const block = /```text\n([\s\S]*?)\n```/.exec(page.stdout)?.[1] ?? "";
+	const words = block.split("\n").flatMap((line) => line.slice(line.indexOf(": ") + 2).split(", "));
+	assert.ok(words.length > 500, `the list has ${words.length} words:\n${page.stdout}`);
+	const dir = tempDir("every-language");
+	write(dir, {
+		"ssqch.config.js": "export default { markdown: { highlight: true } };\n",
+		"index.md": `# Every language\n\n${words.map((w) => `\`\`\`${w}\nx = 1\n\`\`\`\n`).join("\n")}`,
+	});
+	const r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok, r.log);
+	assert.ok(!r.log.includes("is plain text"), r.log);
+	assert.equal(read(dir, "_site/index.html").split("<pre").length - 1, words.length);
+});

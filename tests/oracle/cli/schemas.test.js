@@ -78,7 +78,9 @@ test("a_date_that_isnt_one_points_at_its_line", () => {
 	});
 	let r = ssqch(["build", "--root", dir]);
 	assert.ok(!r.ok, r.log);
-	assert.ok(r.log.includes("2 content errors:\n  - src/t.md: `date` isn't a date: \"last Tuesday\". Write it as 2026-11-22, or with a time, 2026-11-22T09:30:00Z\n  - src/t.md: `title` is required (a string) (schema `page`)\n"), r.log);
+	// DELIBERATE (0.18.2): with no date of its own to borrow, the advice says the shape first: the
+	// fixed example alone read as a date from the site (the Linux docs run, 2026-12-06).
+	assert.ok(r.log.includes("2 content errors:\n  - src/t.md: `date` isn't a date: \"last Tuesday\". Write it as YYYY-MM-DD, like 2026-11-22, or with a time, 2026-11-22T09:30:00Z\n  - src/t.md: `title` is required (a string) (schema `page`)\n"), r.log);
 	assert.ok(r.log.includes("  --> src/t.md:3\n") && r.log.includes("   3 | date: last Tuesday\n"), r.log);
 	r = ssqch(["build", "--root", dir, "--format", "json"]);
 	const [first] = JSON.parse(r.stdout).errors;

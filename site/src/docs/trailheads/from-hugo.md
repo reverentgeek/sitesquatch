@@ -156,7 +156,7 @@ export default {
 };
 ```
 
-Hugo's encoders aren't sharp's, so the same number doesn't promise the same file or the same look: build, then compare the sizes and look at a few pictures. `quality` itself is refused, with the list of options (`unknown option "quality"`), and so is a number out of range. `[imaging]`'s `resampleFilter`, `anchor`, `bgColor` and `hint` have no option in ssqch ([Images](../plugins.md#images)).
+Hugo's encoders aren't sharp's, so the same number doesn't promise the same file or the same look: build, then compare the sizes and look at a few pictures. `quality` itself is refused, with the list of options (`unknown option "quality"`), and so is a number out of range. `[imaging]`'s `resampleFilter`, `anchor`, `bgColor` and `hint` have no option in ssqch ([Images](../images.md)).
 
 ## Build it both ways
 

@@ -140,6 +140,14 @@ export interface ImageMetadata {
 const fallbackOf = (meta: ImageMetadata): ImageEntry[] => [...meta.formats.values()].at(-1) ?? [];
 
 /** One file to encode. */
+/** Encoder settings an `image()` call gives for its own files, over the plugin's. */
+export type Quality = Partial<Pick<ImageOptions, "webpQuality" | "avifQuality" | "avifEffort" | "jpegQuality">>;
+
+/** A request's key in the memo: the same arguments are the same files. */
+function memoKey(src: string, widths: number[], formats: Format[], name: string | undefined, quality: Quality | undefined): string {
+	return JSON.stringify([samePath(src), widths, formats, name ?? null, ...(quality === undefined ? [] : [quality])]);
+}
+
 interface Job {
 	src: string;
 	/** The source's format, from its contents. */
@@ -158,6 +166,8 @@ interface Job {
 	/** For a name of the site's own: the source's modification time, which the file has to be as new as. */
 	sourceTime: bigint | undefined;
 	plan: ColorPlan;
+	/** sharp's settings for this file: the plugin's, or the ones an `image()` call gave. */
+	settings: EncodeSettings;
 	/** When the first encode of the request that made this job started, for its `Encoded` line. */
 	started: { at?: number };
 }
@@ -529,7 +539,7 @@ let temporary = 0;
  */
 /** One page's image requests: `generateNamed`'s arguments and whom they were for, and its pinned pictures. */
 interface PageImages {
-	calls: Array<[src: string, widths: number[], formats: Format[], name: string | undefined, by: string | undefined, made: ImageMetadata | undefined]>;
+	calls: Array<[src: string, widths: number[], formats: Format[], name: string | undefined, by: string | undefined, made: ImageMetadata | undefined, quality: Quality | undefined]>;
 	pinned: number;
 	pinnedAt?: [src: string, page: string];
 	usedWidths: boolean;
@@ -846,8 +856,8 @@ export class ImageProcessor {
 	 * `/assets/sponsors/acme-200.webp`), inside the image folder without a leading `/`. A file is
 	 * encoded again when its source is newer than it.
 	 */
-	generateNamed(src: string, widths: number[], formats: Format[], name: string | undefined, by?: string): ImageMetadata {
-		const call: PageImages["calls"][number] = [src, widths, formats, name, by, undefined];
+	generateNamed(src: string, widths: number[], formats: Format[], name: string | undefined, by?: string, quality?: Quality): ImageMetadata {
+		const call: PageImages["calls"][number] = [src, widths, formats, name, by, undefined, quality];
 		this.pageRecord()?.calls.push(call);
 		if (name !== undefined) {
 			const last = name.split("/").at(-1) ?? "";
@@ -855,11 +865,11 @@ export class ImageProcessor {
 				throw new BuildError(`image name ${debugString(name)} must be a URL path without the width and extension, like "/assets/sponsors/acme"`);
 			}
 		}
-		const key = JSON.stringify([samePath(src), widths, formats, name ?? null]);
+		const key = memoKey(src, widths, formats, name, quality);
 		let found = this.memo.get(key);
 		if (found === undefined) {
 			try {
-				found = this.generateUncached(src, widths, formats, name);
+				found = this.generateUncached(src, widths, formats, name, quality);
 				for (const e of [...found.formats.values()].flat()) this.used.add(e.path);
 				this.sources.add(samePath(src));
 			} catch (e) {
@@ -911,8 +921,13 @@ export class ImageProcessor {
 		return found;
 	}
 
-	private generateUncached(src: string, widths: number[], formats: Format[], name: string | undefined): ImageMetadata {
+	private generateUncached(src: string, widths: number[], formats: Format[], name: string | undefined, quality: Quality | undefined): ImageMetadata {
 		const ctx = this.context();
+		// An `image()` call's own settings: its files are named by them, as the plugin's are, so the
+		// same picture at the site's settings and at its own are two files, and one that gives the
+		// site's numbers shares the site's.
+		const options = quality === undefined ? this.options : { ...this.options, ...quality };
+		const settings = quality === undefined ? this.settings : encodeSettings(options);
 		const source = this.header(src);
 		const srcFormat = source.format;
 		const readHeader = () => source.probe!;
@@ -953,7 +968,7 @@ export class ImageProcessor {
 		const copyGif = srcFormat === "gif" && formats.every((f) => f === "auto" || f === "gif" || f === "webp" || f === "avif");
 		if (srcFormat === "svg" || copyGif) {
 			const [w, h] = srcFormat === "gif" ? [readHeader().width, readHeader().height] : svgDimensions(src) ?? [0, 0];
-			const copyId = name === undefined ? this.idFor(id, srcFormat) : id;
+			const copyId = name === undefined ? this.idFor(id, srcFormat, options) : id;
 			if (name === undefined && this.options.hashCache) this.hashes.addName(src, copyId);
 			const e = { ...entry(srcFormat, w, h, w > 0 ? `${copyId}-${w}.${srcFormat}` : `${copyId}.${srcFormat}`), copyOf: src };
 			const t = mtimeOf(e.path);
@@ -983,7 +998,7 @@ export class ImageProcessor {
 			const f = asked === "auto" ? srcFormat : asked;
 			if (meta.formats.has(f)) continue;
 			const entries: ImageEntry[] = [];
-			const formatId = name === undefined ? this.idFor(id, f) : id;
+			const formatId = name === undefined ? this.idFor(id, f, options) : id;
 			if (name === undefined && this.options.hashCache) this.hashes.addName(src, formatId);
 			for (const w of targets) {
 				// Heights round down.
@@ -1036,7 +1051,7 @@ export class ImageProcessor {
 			}
 			this.files.set(s.file, "reused");
 		}
-		const jobs: Job[] = encodes.map(({ e, file }) => ({ src, source: probed.format, probe: probed, format: e.format, width: e.width, height: e.height, file, orientation: probed.orientation, out: e.path, sourceTime, plan, started }));
+		const jobs: Job[] = encodes.map(({ e, file }) => ({ src, source: probed.format, probe: probed, format: e.format, width: e.width, height: e.height, file, orientation: probed.orientation, out: e.path, sourceTime, plan, started, settings }));
 		const made = this.encodeAll(jobs);
 		jobs.forEach((job, i) => this.files.set(job.file, made[i]));
 		// Others asked for these first; this request waits for them too.
@@ -1161,8 +1176,8 @@ export class ImageProcessor {
 	}
 
 	/** A format's copies' name: the source's id and that format's own settings, hashed to ten characters. */
-	private idFor(source: string, format: string): string {
-		const hash = blake3(Buffer.from(`${source}|${formatSettings(this.options, format)}`));
+	private idFor(source: string, format: string, options: ImageOptions = this.options): string {
+		const hash = blake3(Buffer.from(`${source}|${formatSettings(options, format)}`));
 		let id = "";
 		for (let i = 0; i < 10; i++) id += ALPHABET[hash[i] & 63];
 		return id;
@@ -1192,7 +1207,7 @@ export class ImageProcessor {
 	private async encodeFrom(job: Job, pixels?: Pixels): Promise<void> {
 		if (job.format === "gif" || job.format === "svg" || job.format === "auto") throw new Error(`encoding ${job.file}: cannot encode ${debugName(job.format)}`);
 		const sharp = loadSharp();
-		const settings = this.settings;
+		const settings = job.settings;
 		// A name of its own: two requests can share a file (the same source, overlapping widths).
 		const tmp = `${job.file.slice(0, job.file.length - path.extname(job.file).length)}.${job.format}.${temporary++}.tmp`;
 		try {
@@ -1432,20 +1447,20 @@ export class ImageProcessor {
 		for (const url of skipped) {
 			const record = this.perPage.get(url);
 			if (!record) continue;
-			for (const [src, widths, formats, name, by, made] of record.calls) {
+			for (const [src, widths, formats, name, by, made, quality] of record.calls) {
 				// What it came to last time, with every file there: put back as this build's answer (the
 				// memo, which madeFrom() reads for the llms plugin's copies) and in use, without working
 				// it out again (asking again was 130 ms of the blog's rebuild, 760 sources). One with a
 				// file gone is asked for, and made again. A changed source isn't a page: a whole rebuild.
 				const files = made ? [...made.formats.values()].flat().map((e) => e.path) : [];
 				if (made && files.every((file) => fs.existsSync(file))) {
-					const key = JSON.stringify([samePath(src), widths, formats, name ?? null]);
+					const key = memoKey(src, widths, formats, name, quality);
 					if (!this.memo.has(key)) this.memo.set(key, made);
 					for (const file of files) this.used.add(file);
 					this.sources.add(samePath(src));
 					continue;
 				}
-				const meta = this.generateNamed(src, widths, formats, name);
+				const meta = this.generateNamed(src, widths, formats, name, undefined, quality);
 				this.watch(meta, src, { name: by ?? url, url });
 			}
 			this.pinned += record.pinned;

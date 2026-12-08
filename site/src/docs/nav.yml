@@ -11,9 +11,11 @@
     - configuring.md
     - data-files.md
     - plugins.md
+    - images.md
     - writing-plugins.md
     - templates.md
     - markdown.md
+    - highlighting-languages.md
     - template-languages.md
     - css-and-javascript.md
     - multilingual.md

@@ -9,6 +9,55 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## Unreleased
+
+### Changed
+
+- `ssqch serve` says once, after its first build, that the output folder holds a development
+  build now (`dist holds a development build now: run ssqch build again before you deploy it.`),
+  so nobody deploys what the dev server left there. `serve --help` said it; now the terminal does.
+- `image()` takes encoder settings of its own: `webpQuality`, `avifQuality`, `avifEffort` and
+  `jpegQuality`, over the plugin's, for one picture that can take less (a background under a dark
+  wash) without lowering every picture's. Its files are named by them, so the site's copies stay.
+
+### Added
+
+- How to check search from a script, for a test, CI or a coding agent without a browser
+  (`ssqch docs "Checking search from a script"`).
+- The docs starter's writing page shows how to keep template code in a code block as it's
+  written (GitHub Actions' `${{ }}`), in the site's own template language.
+- PowerShell is highlighted: `powershell`, `pwsh`, `posh`, `ps`, `ps1`, `psm1` and `psd1` fences
+  were plain text, and a site's Windows steps with them. The grammar is Sublime Text's.
+- Every language the highlighter has, with each word a fence can use for it, on a page of its
+  own (`ssqch docs "every language"`).
+- How to stop a dev server a script or a coding agent started in the background: the ready
+  file's `pid` (`ssqch docs "Stopping a server in the background"`, and `serve --help`).
+- The docs starter's pages can have a `date`, checked as one.
+- The gear shed (`ssqch docs "built-in plugins"`) gives each plugin a section with its options as
+  a table, so `ssqch docs <option>` answers with its row, and Images is a page of its own
+  (`ssqch docs images`). How to use a picture in a stylesheet: `ssqch docs "A picture a stylesheet
+  names"`.
+
+### Fixed
+
+- Under `strict`, a mistyped name that starts with a loop's variable (`post.data.titel` in
+  `{% for post in collections.posts %}`) suggests the name from the list's first item
+  (`did you mean post.data.title?`) in Jinja, Nunjucks and Liquid, where it named only the line.
+  A swap of two letters (`titel`) is preferred to another name as far off (`site`).
+- The starters' canonical link left out `base`: a site built under a path
+  (`ssqch build --base /repo/`, a GitHub Pages project site) pointed search engines at addresses
+  without it, and `linksPlugin()` failed the docs starter's build on them. It's
+  `absoluteUrl(page.url, site.url)` now, which adds the base once. A site made from a starter
+  before this keeps the old line: change it the same way in its layout if it's served under a
+  path.
+- A `date` that isn't one, with no date in it to borrow, is told to look like
+  `YYYY-MM-DD, like 2026-11-22`: the example alone read as a date from somewhere in the site.
+- The docs said `imagePlugin()` writes AVIF, and its default is WebP and the picture's own
+  format: they say so now, and that `formats` adds AVIF. The sitemap's `<lastmod>` is a page's
+  `page.lastModified` when the site sets `lastModified`, as the docs now say, where they said its
+  date. And "Pin it exactly" on the Netlify page gives `-E`, without which npm and pnpm both
+  write `^`.
+
 ## 0.18.1 - 2026-12-02
 
 ### Fixed

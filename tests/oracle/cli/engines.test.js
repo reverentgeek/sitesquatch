@@ -775,3 +775,26 @@ test("strict_names_the_value_and_the_nearest_name_in_every_language", () => {
 		assert.ok(r.log.includes(said), `${engine}: ${r.log}`);
 	}
 });
+
+// DELIBERATE (0.18.2): a loop's variable had no "did you mean" (`post` isn't the data's), and an
+// agent's `post.data.titel` named only the line (the 2026-12-06 Linux blog run, E3). In the
+// languages whose loops ssqch reads (Jinja, Nunjucks, Liquid), the name is read against the list's
+// first item, and the loop's other names on the line don't hide it.
+test("strict_reads_a_loop_variable_against_its_list", () => {
+	const loops = {
+		njk: "{% for post in posts %}<a href=\"{{ post.url }}\">{{ post.data.titel }}</a> {{ upper(post.url) }}{% endfor %}",
+		jinja: "{% for post in posts %}<a href=\"{{ post.url }}\">{{ post.data.titel }}</a> {{ upper(post.url) }}{% endfor %}",
+		liquid: "{% for post in posts %}<a href=\"{{ post.url }}\">{{ post.data.titel }}</a>{% endfor %}",
+	};
+	for (const [engine, loop] of Object.entries(loops)) {
+		const dir = project({
+			"ssqch.config.js": `export default { strict: true, dirs: { input: "src", output: "dist" }, templateFormats: ["${engine}"], filters: { upper: (s) => String(s).toUpperCase() } };\n`,
+			"src/_data/posts.json": "[{ \"url\": \"/cedar/\", \"data\": { \"site\": \"Trails\", \"title\": \"Cedar Trail\" } }]",
+			[`src/index.${engine}`]: `line one\n${loop}\n`,
+		}, `strict-loop-${engine}`);
+		const r = ssqch(["build", "--root", dir, "-q"]);
+		assert.ok(!r.ok, `${engine}: ${r.log}`);
+		const said = engine === "liquid" ? "index.liquid:2: Unknown index (strict is on; did you mean `post.data.title`?)" : `index.${engine}:2: \`post.data.titel\` is undefined (strict is on; did you mean \`post.data.title\`?)`;
+		assert.ok(r.log.includes(said), `${engine}: ${r.log}`);
+	}
+});

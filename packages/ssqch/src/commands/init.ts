@@ -59,7 +59,7 @@ const DOCS_STARTER: Array<[string, string]> = [
  * to the starter's config.
  */
 // `title` is a rule (a title with words in it), which `ssqch types` writes as `any`.
-export const DOCS_SCHEMAS: Array<[name: string, typescript: string]> = [["docs", "{\n\t\t\ttitle: any;\n\t\t\tdescription?: string;\n\t\t}"]];
+export const DOCS_SCHEMAS: Array<[name: string, typescript: string]> = [["docs", "{\n\t\t\ttitle: any;\n\t\t\tdescription?: string;\n\t\t\tdate?: Date | string;\n\t\t}"]];
 
 /** What `ssqch init --starter` can create. */
 export const STARTERS = ["site", "docs"];
@@ -97,6 +97,21 @@ function replaceOnce(contents: string, from: string, to: string): string {
 /** Points a mention of a Jinja template (`layout: base.jinja`) at this language's file. */
 const rename = (engine: string, contents: string): string => (engine === "jinja" ? contents : contents.replace(/\b([\w-]+)\.jinja\b/g, (_, name: string) => `${name}.${engine}`));
 
+/**
+ * A `{% raw %}` block in a starter's page, in this engine's way of keeping template code as it's
+ * written (the build's error for code in a fence says the same, `LITERALLY` in `build.ts`).
+ * Nunjucks and Liquid have `raw` too, and Edge and Handlebars escape each `{{`. EJS doesn't read
+ * `{{` at all, so there's nothing to show it, and the block is left out.
+ */
+function literally(engine: string, contents: string): string {
+	if (engine === "njk" || engine === "liquid") return contents;
+	return contents.replace(/\n\{% raw %\}\n([\s\S]*?)\{% endraw %\}\n/g, (_, block: string) => {
+		if (engine === "edge") return `\n${block.replaceAll("{{", "@{{")}`;
+		if (engine === "hbs") return `\n${block.replaceAll("{{", "\\{{")}`;
+		return "";
+	});
+}
+
 /** Fits a starter file written for Jinja to this engine. */
 function adapt(engine: string, rel: string, contents: string): string {
 	if (engine === "jinja") return contents;
@@ -113,6 +128,7 @@ function adapt(engine: string, rel: string, contents: string): string {
 		}
 		return config;
 	}
+	if (rel.endsWith(".md") && contents.includes("\n{% raw %}\n")) contents = literally(engine, contents);
 	if (rel.endsWith(".md") && engine === "ejs") {
 		// The pages' `{{ site.name }}` works in every other language; EJS prints with `<%= %>`.
 		return rename(engine, contents).replace(/\{\{ ([\w.]+) \}\}/g, "<%= $1 %>");

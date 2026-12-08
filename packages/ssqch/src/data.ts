@@ -733,7 +733,9 @@ export function dateAdvice(value: unknown): string {
 			return `: dates are written year first${which}${write(`${year}-${pad2(month)}-${pad2(day)}`)}`;
 		}
 	}
-	return write("2026-11-22");
+	// No date of its own to borrow: the shape first, so a fixed example (logs repeat) doesn't read as
+	// a date from the site (docs-linux E2).
+	return ". Write it as YYYY-MM-DD, like 2026-11-22, or with a time, 2026-11-22T09:30:00Z";
 }
 
 function daysIn(year: number, month: number): number {

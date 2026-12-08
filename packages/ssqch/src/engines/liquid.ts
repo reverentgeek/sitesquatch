@@ -950,16 +950,17 @@ function describe(e: unknown, ctx: RenderContext, env: EngineEnv, filters: strin
 		message = `template not found: can't include \`${wanted}\`${near ? ` (did you mean \`${named.get(near)}\`?)` : ""}`;
 	} else if ((found = /^undefined variable: (.+)$/.exec(message))) {
 		// `strict`, in 0.7's words.
-		message = strictMessage(found[1]);
+		message = strictMessage(found[1], token?.input === undefined || line === undefined ? undefined : token.input.split("\n").slice(0, line).join("\n"));
 	}
 	return `${name}${line === undefined ? "" : `:${line}`}: ${message}`;
 }
 
 /** 0.7's words for a variable or property that isn't there while `strict` is on. */
-function strictMessage(wanted: string): string {
+function strictMessage(wanted: string, before?: string): string {
 	const parts = wanted.split(".");
-	// 0.7's lines, with the nearest name in the data when one is close (Squatch Snacks, E4).
-	const hint = didYouMean(wanted);
+	// 0.7's lines, with the nearest name in the data when one is close (Squatch Snacks, E4), and in
+	// a loop's item for its variable (the 2026-12-06 Linux blog run, E3).
+	const hint = didYouMean(wanted, undefined, before);
 	if (parts.length === 1) return `Unknown variable (strict is on${hint})\n  with:\n    requested variable=${wanted}`;
 	return `Unknown index (strict is on${hint})\n  with:\n    variable=${parts.slice(0, -1).join(".")}\n    requested index=${parts[parts.length - 1]}`;
 }

@@ -66,7 +66,7 @@ Pages can be Markdown now too (`about.md`), with the same front matter. [Templat
 
 - **Fonts from Google:** many templates load them from `fonts.googleapis.com`. To serve them yourself, install them from npm (`npm install @fontsource/lora`), copy the files with `passthrough: [{ "node_modules/@fontsource/lora/files": "fonts/lora" }]`, and write the `@font-face` rules in your stylesheet, pointing at `/fonts/lora/...`.
 - **Names by contents:** `assetsPlugin({ files: ["/css/styles.css"] })` from `ssqch/assets` names the stylesheet by its contents in a production build (`styles.7a024223.css`) and rewrites the pages that link it. The fonts and background pictures the stylesheet names in `url()` get fingerprinted copies too, so a `Cache-Control: immutable` header is safe for all of them ([`assetsPlugin`](plugins.md)).
-- **Pictures in the pages:** `imagePlugin()` from `ssqch/image` makes each `<img>` responsive, in AVIF and WebP at the widths you choose ([Images](plugins.md)).
+- **Pictures in the pages:** `imagePlugin()` from `ssqch/image` makes each `<img>` responsive, in the formats and at the widths you choose (WebP and the picture's own format by default, AVIF with `formats`) ([Images](plugins.md)).
 - **A picture beside a page:** with `pageBundles: true`, a page written as a folder (`src/specials/pie/index.md`) gets the other files in its folder copied next to it, so `![Today's pie](pie.jpg)` just works ([Configuring a site](configuring.md)).
 
 ## When the template has a new version

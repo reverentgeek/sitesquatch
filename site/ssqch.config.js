@@ -52,7 +52,7 @@ export default defineConfig(({ env }) => ({
 	schemas: {
 		docs: {
 			files: "docs/**/*.md",
-			fields: { title: "string", "navTitle?": "string", "description?": "string", "command?": "string" },
+			fields: { title: "string", "navTitle?": "string", "description?": "string", "command?": "string", "wordSearch?": "boolean" },
 			unknown: "error",
 		},
 		changelog: {

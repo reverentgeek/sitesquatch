@@ -70,7 +70,7 @@ Not written yet, because nothing reads them yet: the IETF draft's shared group f
 llms.txt's proposal (v2) has agents find both from any page by two links, which a layout writes in its `<head>` (a build adds no markup of its own):
 
 ```html
-<link rel="canonical" href="{{ site.url }}{{ page.url }}">
+<link rel="canonical" href="{{ absoluteUrl(page.url, site.url) }}">
 {% if markdownCopy(page.url) %}<link rel="alternate" type="text/markdown" href="{{ markdownCopy(page.url) }}">{% endif %}
 <link rel="describedby" href="{{ llmsTxt(page.url) }}">
 ```

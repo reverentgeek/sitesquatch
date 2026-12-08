@@ -29,6 +29,7 @@ const navIndex = (page) => {
 // that npx fetches the first time, so SEARCH=0 ssqch build skips it (offline;
 // in PowerShell, $env:SEARCH=0; ssqch build).
 // ssqch serve builds without it: to try it, ssqch build, then ssqch serve --built.
+// To check it from a script: ssqch docs "Checking search from a script".
 /** @param {string} env */
 const searching = (env) => env === "production" && process.env.SEARCH !== "0";
 
@@ -64,12 +65,12 @@ export default defineConfig(({ env }) => ({
   markdown: { highlight: true },
 
   // Every page in src/docs/ needs a title with words in it: "string" alone takes
-  // title: "", which builds a page with an empty heading. A misspelled front matter
-  // key is a warning.
+  // title: "", which builds a page with an empty heading. A page can have a date
+  // (2026-11-22), checked as one. A misspelled front matter key is a warning.
   schemas: {
     docs: {
       files: "docs/**/*.md",
-      fields: { title: (title) => (typeof title === "string" && title.trim() !== "") || "needs some text", description: "string?" },
+      fields: { title: (title) => (typeof title === "string" && title.trim() !== "") || "needs some text", description: "string?", date: "date?" },
       unknown: "warn",
     },
   },

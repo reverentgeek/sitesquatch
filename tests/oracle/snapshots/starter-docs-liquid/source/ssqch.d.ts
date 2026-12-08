@@ -445,7 +445,7 @@ declare module "ssqch/image" {
 		size: number;
 	}
 
-	/** Turns every local `<img>` in HTML output into a `<picture>`, with AVIF, WebP and fallback sources encoded by sharp. `[ssqch] Encoded ...` lines come as each image's files are done, while pages go on rendering. */
+	/** Turns every local `<img>` in HTML output into a `<picture>`, with WebP and fallback sources encoded by sharp (`formats` adds AVIF). `[ssqch] Encoded ...` lines come as each image's files are done, while pages go on rendering. */
 	export function imagePlugin(options?: ImagePluginOptions): BuiltinPlugin;
 
 	/** Generate one image's files with the plugin's settings and cache. Keyed by format, smallest first; with `"auto"` in `formats`, its files are under `auto` too. */
@@ -465,7 +465,7 @@ declare module "ssqch/image" {
 	/** The URL (and size and type) of one generated copy of an image, for `og:image`, JSON-LD and feeds: `imageUrl("/content/logo.png", { width: 1200 })`. `src` is a site path, from the input folder. Also a template function. */
 	export function imageUrl(src: string, options?: { width?: number | "auto"; format?: FormatName }): ImageUrl;
 
-	/** What `image()` takes for one image. Encoder settings go on `imagePlugin()`. */
+	/** What `image()` takes for one image. The encoder settings are `imagePlugin()`'s unless it gives its own. */
 	export interface ImageCallOptions {
 		/** Widths to generate; `"auto"` is the original's. Default `["auto"]`. */
 		widths?: Array<number | "auto">;
@@ -473,6 +473,14 @@ declare module "ssqch/image" {
 		formats?: FormatName[];
 		/** The output's URL path without the width and extension, instead of a name from a hash: `"/assets/sponsors/acme"` writes `/assets/sponsors/acme-200.webp`. Without a leading `/`, it's inside the image output folder. */
 		name?: string;
+		/** This picture's WebP quality instead of the plugin's `webpQuality`: sharp's, a whole number from 1 to 100. Its hashed names change with it, so the site's copies stay as they are. */
+		webpQuality?: number;
+		/** This picture's AVIF quality instead of the plugin's `avifQuality`, from 1 to 100. */
+		avifQuality?: number;
+		/** This picture's AVIF effort instead of the plugin's `avifEffort`, from 0 (fastest) to 9 (smallest). */
+		avifEffort?: number;
+		/** This picture's JPEG quality instead of the plugin's `jpegQuality`, from 1 to 100: a background under a dark wash can take less (`jpegQuality: 55`). */
+		jpegQuality?: number;
 	}
 }
 
@@ -588,7 +596,7 @@ declare module "ssqch/sitemap" {
 		url: string;
 		/** URL globs to leave out, like `["/tags/**"]`. Pages with `sitemap: false` and 404 pages are always left out. */
 		exclude?: string[];
-		/** Add `<lastmod>` from each page's date. Default `true`. */
+		/** Add `<lastmod>` from each page's `page.lastModified` (the `lastModified` setting), or its date without one. Default `true`. */
 		lastmod?: boolean;
 		/** Where to write it. Default `"/sitemap.xml"`. */
 		output?: string;
@@ -780,6 +788,7 @@ declare module "ssqch" {
 		docs: {
 			title: any;
 			description?: string;
+			date?: Date | string;
 		};
 	}
 }
