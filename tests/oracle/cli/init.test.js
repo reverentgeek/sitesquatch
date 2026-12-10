@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
-import { ssqch, expectedVersion, tempDir, write, read, exists, isFile } from "../lib/ssqch.js";
+import { ssqch, ssqchAsync, pool, expectedVersion, tempDir, write, read, exists, isFile } from "../lib/ssqch.js";
 
 // A path that doesn't exist yet, as the Rust tests' temp_dir gives.
 const fresh = (name) => path.join(tempDir(name), "site");
@@ -90,11 +90,12 @@ test("init_creates_a_site_that_builds", () => {
 	assert.ok(r.ok && r.log === "" && isFile(quiet, "src/index.jinja"), r.log);
 });
 
-test("init_starts_a_site_in_each_engine", () => {
-	for (const engine of ["njk", "edge", "liquid", "hbs", "ejs"]) {
+// The engines' sites are independent, so four are made and built at once (`pool`).
+test("init_starts_a_site_in_each_engine", async () => {
+	await pool(["njk", "edge", "liquid", "hbs", "ejs"], async (engine) => {
 		const dir = fresh(`init-${engine}`);
 		const d = dir;
-		let r = ssqch(["init", d, "--engine", engine]);
+		let r = await ssqchAsync(["init", d, "--engine", engine]);
 		assert.ok(r.ok, r.log);
 		for (const file of [`src/_includes/layout.${engine}`, `src/index.${engine}`, `src/tags.${engine}`, `src/tag.${engine}`]) {
 			assert.ok(isFile(dir, file), `${file} wasn't created:\n${r.log}`);
@@ -103,7 +104,7 @@ test("init_starts_a_site_in_each_engine", () => {
 		const config = read(dir, "ssqch.config.js");
 		assert.ok(config.includes(`templateFormats: ["${engine}", "md"],\n  markdownEngine: "${engine}",`), config);
 
-		r = ssqch(["build", "--root", d]);
+		r = await ssqchAsync(["build", "--root", d]);
 		assert.ok(r.ok, `${engine}: ${r.log}`);
 		// DELIBERATE (0.18.0): 222, with the AVIF sources.
 		assert.ok(r.log.includes("Links   222 checked, 0 broken") && !r.log.includes("warn"), `${engine}: ${r.log}`);
@@ -116,14 +117,14 @@ test("init_starts_a_site_in_each_engine", () => {
 		assert.ok(post.includes(`Built with SiteSquatch ${expectedVersion()}. Allegedly.`), `${engine}: ${post}`);
 		const missing = read(dir, "dist/404.html");
 		assert.ok(missing.includes("<h1>Page not found</h1>") && missing.includes("<a href=\"/\">Back to the trailhead</a>"), `${engine}: ${missing}`);
-	}
+	});
 });
 
 // The docs starter runs Pagefind (npx) on a production build; SEARCH=0 skips it, so a test
 // doesn't fetch it.
 const NO_SEARCH = { SEARCH: "0" };
 
-test("init_starts_a_docs_site", () => {
+test("init_starts_a_docs_site", async () => {
 	const dir = fresh("init-docs");
 	const d = dir;
 	let r = ssqch(["init", d, "--starter", "docs"]);
@@ -132,8 +133,8 @@ test("init_starts_a_docs_site", () => {
 		assert.ok(isFile(dir, file), `${file} wasn't created:\n${r.log}`);
 	}
 	// The same pages, whichever language the templates are in.
-	const check = (dir, engine) => {
-		const r = ssqch(["build", "--root", dir], { env: NO_SEARCH });
+	const check = async (dir, engine) => {
+		const r = await ssqchAsync(["build", "--root", dir], { env: NO_SEARCH });
 		assert.ok(r.ok, `${engine}: ${r.log}`);
 		assert.ok(r.log.includes(", 0 broken") && !r.log.includes("warn"), `${engine}: ${r.log}`);
 		const rd = (p) => read(dir, path.join("dist", p));
@@ -160,7 +161,7 @@ test("init_starts_a_docs_site", () => {
 		// The home page has no title of its own.
 		assert.ok(rd("index.html").includes("<title>Squatch Docs</title>"), `${engine}: ${rd("index.html")}`);
 	};
-	check(dir, "jinja");
+	await check(dir, "jinja");
 	const rd = (p) => read(dir, path.join("dist", p));
 	// A new page from the starter's blueprint passes the starter's schema.
 	r = ssqch(["new", "--root", d, "docs/guides", "--title", "Search"]);
@@ -178,15 +179,16 @@ test("init_starts_a_docs_site", () => {
 	}
 	write(dir, { "src/docs/guides/search.md": search });
 
-	for (const engine of ["njk", "edge", "liquid", "hbs", "ejs"]) {
+	// The other engines' sites, four at once.
+	await pool(["njk", "edge", "liquid", "hbs", "ejs"], async (engine) => {
 		const other = fresh(`init-docs-${engine}`);
-		const r = ssqch(["init", other, "--starter", "docs", "--engine", engine]);
+		const r = await ssqchAsync(["init", other, "--starter", "docs", "--engine", engine]);
 		assert.ok(r.ok, `${engine}: ${r.log}`);
 		assert.ok(isFile(other, `src/_includes/doc.${engine}`) && !exists(other, "src/_includes/doc.jinja"), `${engine}: ${r.log}`);
 		const config = read(other, "ssqch.config.js");
 		assert.ok(config.includes(`templateFormats: ["${engine}", "md"],\n  markdownEngine: "${engine}",`), config);
-		check(other, engine);
-	}
+		await check(other, engine);
+	});
 
 	const other = fresh("init-docs-shop");
 	r = ssqch(["init", other, "--starter", "shop"]);
@@ -316,16 +318,16 @@ test("init_says_when_git_dates_have_no_commits", () => {
 // `absoluteUrl(page.url, site.url)`. It joined `site.url` and `page.url`, so a site under a path
 // told search engines addresses without it, and the docs starter's link check failed its build.
 // The frozen starters build without a base, so only this sees it.
-test("init_starters_canonical_links_keep_the_base", () => {
-	for (const starter of ["blog", "docs"]) {
-		for (const engine of ["jinja", "njk", "edge", "liquid", "hbs", "ejs"]) {
-			const dir = fresh(`init-base-${starter}-${engine}`);
-			let r = ssqch(["init", dir, "--engine", engine, ...(starter === "docs" ? ["--starter", "docs"] : [])]);
-			assert.ok(r.ok, r.log);
-			r = ssqch(["build", "--root", dir, "--base", "/repo/"], { env: NO_SEARCH });
-			assert.ok(r.ok, `${starter} in ${engine}: ${r.log}`);
-			const home = read(dir, "dist/index.html");
-			assert.ok(home.includes("<link rel=\"canonical\" href=\"https://example.com/repo/\">"), `${starter} in ${engine}: ${home}`);
-		}
-	}
+// Each starter in each engine, four at once (`pool`).
+test("init_starters_canonical_links_keep_the_base", async () => {
+	const sites = ["blog", "docs"].flatMap((starter) => ["jinja", "njk", "edge", "liquid", "hbs", "ejs"].map((engine) => [starter, engine]));
+	await pool(sites, async ([starter, engine]) => {
+		const dir = fresh(`init-base-${starter}-${engine}`);
+		let r = await ssqchAsync(["init", dir, "--engine", engine, ...(starter === "docs" ? ["--starter", "docs"] : [])]);
+		assert.ok(r.ok, r.log);
+		r = await ssqchAsync(["build", "--root", dir, "--base", "/repo/"], { env: NO_SEARCH });
+		assert.ok(r.ok, `${starter} in ${engine}: ${r.log}`);
+		const home = read(dir, "dist/index.html");
+		assert.ok(home.includes("<link rel=\"canonical\" href=\"https://example.com/repo/\">"), `${starter} in ${engine}: ${home}`);
+	});
 });
