@@ -14,7 +14,7 @@ SSQCH_BIN=/path/to/node_modules/ssqch/bin/ssqch.js node --test   # another ssqch
 
 | Path | What it is |
 | --- | --- |
-| `lib/ssqch.js` | Running ssqch (`ssqch`, `ssqchOk`, `ssqchFails`), temporary projects (`project`, `tempDir`, `write`, `read`), `expectedVersion()`, `hasCapability()` |
+| `lib/ssqch.js` | Running ssqch (`ssqch`, `ssqchOk`, `ssqchFails`; `ssqchAsync` and `pool` for checks that don't depend on each other, run four at a time), temporary projects (`project`, `tempDir`, `write`, `read`), `expectedVersion()`, `hasCapability()` |
 | `lib/serve.js` | `ssqch serve` in the background (`start`, `serveSite`), `waitFor`, `changeAndWait`, raw HTTP (`httpGet`, `live`) |
 | `lib/sites.js` | The frozen sites: building in a copy, normalizing, snapshots |
 | `contract/` | The frozen contract: `shapes.json` (every JSON document's keys and types, 0.7.0's, and documents added since, each listed in `ADDED` in `shapes.test.js` with the version that froze it: `SSQCH_FREEZE_SHAPES=new node --test contract/shapes.test.js` adds those and changes nothing else) and the diagnostic codes |
