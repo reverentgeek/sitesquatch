@@ -612,17 +612,14 @@ async function watch({ builder, live, args, quiet, startedTools, firstBuild, say
 			} else if (outputs.some((file) => isAsset(file) || !exists(file))) {
 				// Another tool (PostCSS, esbuild) wrote a stylesheet or a script, or ssqch's own
 				// write is late to arrive: the contents say which, so a tool's write that landed
-				// during a build isn't missed.
-				const differs = await live.toolWrote(site.output);
-				// A tool's write that came after a rebuild's update had gone: waited for from now on.
-				if (tools && differs.some(isAsset) && performance.now() - rebuiltAt < 2000) toolsWriteAfter = true;
-				let gone = differs.filter((file) => isAsset(file) && !exists(path.join(site.output, file)));
+				// during a build isn't missed. A stylesheet or script that went is looked for first,
+				// and browsers hear nothing until it's back: told now, they reloaded into a page
+				// whose stylesheet answered 404, drawn unstyled until the rebuild below (3.5 s on the
+				// blog, each time an agent ran its production build into dist).
+				let gone = live.goneAssets(site.output);
 				// Still gone once the output is quiet: not a tool that deletes a file before it
 				// writes the new one (which is then seen like any of its writes).
-				if (gone.length && await quietNow(rx)) {
-					gone = gone.filter((file) => !exists(path.join(site.output, file)));
-					if (!gone.length) await live.toolWrote(site.output);
-				}
+				if (gone.length && await quietNow(rx)) gone = live.goneAssets(site.output);
 				if (gone.length) {
 					// ssqch serve deletes no stylesheets or scripts, and the tools that write them
 					// don't either: something else did, like a production build into the same
@@ -633,13 +630,25 @@ async function watch({ builder, live, args, quiet, startedTools, firstBuild, say
 					const more = gone.length > 3 ? ` and ${gone.length - 3} more` : "";
 					const then = names.length === 0 ? "Rebuilding" : names.length === 1 ? `Starting serve.run's ${names[0]} again and rebuilding` : `Starting serve.run's ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} again and rebuilding`;
 					say(`${voice.CAMPSITE_DISTURBED} ${shown.join(", ")}${more} deleted by something other than ssqch serve (another build into ${site.outputName}?). ${then}.`);
-					await recover(rx, gone.map((file) => path.join(site.output, file)), restart);
+					// The tools write theirs again; the rebuild below writes the build's own (a
+					// passthrough script), which waiting for held every page 15 s (the blog's pco.js).
+					await recover(rx, gone.filter((file) => !live.buildsOwn.has(file)).map((file) => path.join(site.output, file)), restart);
 					// A folder that was deleted and made again isn't watched any more.
 					watcher.unwatch(output);
 					watchOutput(false);
 					await runBuild(builder, live, async () => {});
 					sayWhere();
 				} else {
+					const differs = await live.toolWrote(site.output);
+					// A stylesheet or script went while it looked: once more round, which holds the news
+					// while it's gone (or tells it, if it's back already).
+					if (differs === undefined) {
+						const went = live.goneAssets(site.output).map((file) => path.join(site.output, file));
+						carried.push(...(went.length ? went : outputs));
+						continue;
+					}
+					// A tool's write that came after a rebuild's update had gone: waited for from now on.
+					if (tools && differs.some(isAsset) && performance.now() - rebuiltAt < 2000) toolsWriteAfter = true;
 					const file = differs.find(isAsset);
 					// A stylesheet is swapped in place; a script reloads the page.
 					if (file !== undefined && !quiet) say(`${voice.FRESH_TRACKS} ${show(path.join(site.output, file))} (${differs.every((f) => f.endsWith(".css")) ? "swapping it in" : "reloading"})`);
@@ -735,6 +744,8 @@ async function checkRebuild({ args, builder, rx, carried, tools, stale, changed,
 /** Build and print the summary, or the error (which browsers are told at once). */
 async function buildAndReport(builder: Builder, live: Live, changed?: string[]): Promise<Built> {
 	const built = await builder.build(live.error !== null, changed);
+	const output = realPath(builder.site.output);
+	for (const file of built.assets) live.buildsOwn.add(slashes(path.relative(output, realPath(file))));
 	if (!built.ok) live.failed(built.error ?? "");
 	// A page a source no longer makes isn't served, though `leaveNoTrace` off leaves its file.
 	else if (built.stale) live.stale = new Set(built.stale);

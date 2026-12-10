@@ -351,3 +351,40 @@ test("one_tab_holds_the_stream_and_the_others_hear_from_it", async () => {
 	assert.deepEqual(second.asked.at(-1), "/__ssqch/build?v=41&p=%2Fb%2F");
 	assert.equal(second.reloaded(), 1);
 });
+
+test("a_stylesheet_another_build_renamed_away_isnt_told", async () => {
+	// A production build into the output renames the stylesheet to a fingerprinted copy and
+	// rewrites the pages. Told, browsers reloaded into a page whose stylesheet answered 404 and
+	// drew it unstyled until the server had put it back (the blog, while drafting a post).
+	const dir = tempDir("serve-renamed-away");
+	try {
+		fs.mkdirSync(path.join(dir, "assets"));
+		fs.writeFileSync(path.join(dir, "index.html"), "<link rel=\"stylesheet\" href=\"/assets/app.css\">");
+		fs.writeFileSync(path.join(dir, "assets/app.css"), "body{}");
+		const live = new Live(0);
+		await live.changed(dir);
+		const id = live.id;
+		assert.deepEqual(live.goneAssets(dir), []);
+		assert.ok(live.hadAsset("assets/app.css"));
+		fs.renameSync(path.join(dir, "assets/app.css"), path.join(dir, "assets/app.0123abcd.css"));
+		fs.writeFileSync(path.join(dir, "index.html"), "<link rel=\"stylesheet\" href=\"/assets/app.0123abcd.css\">");
+		assert.deepEqual(live.goneAssets(dir), ["assets/app.css"]);
+		// Nothing told: not a tool's write.
+		assert.equal(await live.toolWrote(dir), undefined);
+		assert.equal(live.id, id);
+		assert.ok(live.hadAsset("assets/app.css"));
+		// The server puts it back and rebuilds: told once, with the stylesheet there.
+		fs.writeFileSync(path.join(dir, "assets/app.css"), "body{}");
+		fs.writeFileSync(path.join(dir, "index.html"), "<link rel=\"stylesheet\" href=\"/assets/app.css\">");
+		// The page, and the copy the other build left (a production build's, which `leaveNoTrace` removes).
+		assert.deepEqual((await live.changed(dir)).sort(), ["assets/app.0123abcd.css", "index.html"]);
+		assert.equal(live.id, id + 1);
+		// A build without it says it's gone for good.
+		fs.rmSync(path.join(dir, "assets/app.css"));
+		await live.changed(dir);
+		assert.ok(!live.hadAsset("assets/app.css"));
+		assert.deepEqual(live.goneAssets(dir), []);
+	} finally {
+		remove(dir);
+	}
+});

@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import type http from "node:http";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import zlib from "node:zlib";
 import { relative, slashes, walkFiles } from "../paths.ts";
 import { closestPath } from "../suggest.ts";
@@ -290,6 +291,38 @@ export function handle(req: http.IncomingMessage, res: http.ServerResponse, root
 	// `leaveNoTrace` off leaves in the output, as `ssqch build` does): not there, as far as a
 	// browser here can tell.
 	if (found.status === 200 && live.stale.size && live.stale.has(slashes(path.relative(root, found.file)))) found = { status: 404, file: path.join(root, "404.html") };
+	// A stylesheet or script browsers last heard of as there, gone now: something else renamed
+	// it (a production build into the same folder) and the server is putting it back. The answer
+	// waits for it, so a page loaded meanwhile (a reload, a click) isn't drawn unstyled: a
+	// stylesheet in the head holds the page's first paint until it comes. Once a build says it's
+	// gone for good (or after `ASSET_WAIT`), it's a 404, and the page's note says what's missing.
+	const rel = url.replace(/^\/+/, "");
+	if (found.status === 404 && live.hadAsset(rel)) {
+		const file = path.join(root, rel);
+		const missing = found;
+		void comesBack(file, rel, live).then((back) => send(req, res, root, live, base, url, build, back ? { status: 200, file } : missing), () => respond(res, 500, PLAIN));
+		return;
+	}
+	send(req, res, root, live, base, url, build, found);
+}
+
+/** How long a request waits for a stylesheet or script that went (`comesBack`): putting the blog's back after a production build took 5 s. */
+const ASSET_WAIT = 20_000;
+
+/** Whether `file` is back before a build says it's gone (`live.hadAsset`), or `ASSET_WAIT` runs out. */
+async function comesBack(file: string, rel: string, live: Live): Promise<boolean> {
+	const until = performance.now() + ASSET_WAIT;
+	while (performance.now() < until) {
+		await sleep(50);
+		if (isFile(file)) return true;
+		if (!live.hadAsset(rel)) return false;
+	}
+	return false;
+}
+
+/** The answer to a request for `url` in the output, which is `found`: the file, with the reload script added to a page. */
+function send(req: http.IncomingMessage, res: http.ServerResponse, root: string, live: Live, base: string, url: string, build: number, found: { status: number; file: string }): void {
+	const noCache = { "Cache-Control": "no-store" };
 	// A page with a Markdown copy is two answers, by what the request asks for.
 	const copy = found.status === 200 ? copyOf(found.file) : undefined;
 	if (copy && prefersMarkdown(req.headers.accept)) return respond(res, 200, { "Content-Type": "text/markdown; charset=utf-8", Vary: "Accept", ...noCache, "X-Powered-By": "pine cones" }, read(copy) ?? "");

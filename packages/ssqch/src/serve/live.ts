@@ -184,6 +184,8 @@ export class Live {
 	 * while its file is still there.
 	 */
 	stale = new Set<string>();
+	/** The stylesheets and scripts ssqch's own builds have written (passthrough copies), by their path from the output folder with `/`: not the `serve.run` tools'. */
+	buildsOwn = new Set<string>();
 	/** Who's told when `id` goes up: each browser's open `/__ssqch/events`. */
 	private listeners = new Set<() => void>();
 
@@ -281,13 +283,16 @@ export class Live {
 	 * Another tool wrote to the output (PostCSS, esbuild, or a site's `beforeBuild` hook): what
 	 * differs is told as `changed` tells it, but a failed build's error stays until a build works.
 	 * The hook's write lands while its build is failing, and browsers kept the overlay only for
-	 * the moment before it (the Stump Café study).
+	 * the moment before it (the Stump Café study). Nothing, and nothing told, when a stylesheet or
+	 * script browsers know of went meanwhile: the caller holds the news until it's back.
 	 */
-	async toolWrote(output: string): Promise<string[]> {
+	async toolWrote(output: string): Promise<string[] | undefined> {
 		return this.look(output, undefined, undefined, false);
 	}
 
-	private async look(output: string, listing: Listed[] | undefined, touched: Iterable<string> | undefined, built: boolean): Promise<string[]> {
+	private async look(output: string, listing: Listed[] | undefined, touched: Iterable<string> | undefined, built: false): Promise<string[] | undefined>;
+	private async look(output: string, listing: Listed[] | undefined, touched: Iterable<string> | undefined, built: true): Promise<string[]>;
+	private async look(output: string, listing: Listed[] | undefined, touched: Iterable<string> | undefined, built: boolean): Promise<string[] | undefined> {
 		const now = listing ? fromListing(output, listing, touched) : walked(output);
 		const differs = () => {
 			const out: string[] = [];
@@ -304,6 +309,9 @@ export class Live {
 			if (at) now.set(file, at);
 			else now.delete(file);
 		});
+		// Not a tool's write but something else's (a production build renaming them away): what
+		// browsers would hear has a page's stylesheet missing, so nothing is told (`goneAssets`).
+		if (!built && [...this.seen.keys()].some((file) => isAsset(file) && !now.has(file))) return undefined;
 		const changed = differs();
 		// A build that worked clears the error even when it wrote the same files; a tool's write
 		// that changed nothing is nothing to tell.
@@ -321,6 +329,19 @@ export class Live {
 		this.id += 1;
 		this.error = error;
 		this.tell();
+	}
+
+	/**
+	 * The stylesheets and scripts browsers last heard of that aren't in `output` now, by their path
+	 * from it: something deleted or renamed them (a production build into the same folder) since.
+	 */
+	goneAssets(output: string): string[] {
+		return [...this.seen.keys()].filter((rel) => isAsset(rel) && !fs.statSync(path.join(output, rel), { throwIfNoEntry: false })?.isFile()).sort(compareText);
+	}
+
+	/** Whether `rel` (a path from the output folder, with `/`) is a stylesheet or script browsers last heard of as there. */
+	hadAsset(rel: string): boolean {
+		return isAsset(rel) && this.seen.has(rel);
 	}
 
 	/** The size the file `rel` had when it was last looked at. */
