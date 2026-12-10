@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { ssqch, tempDir, write, REPO } from "../lib/ssqch.js";
+import { ssqch, ssqchAsync, pool, tempDir, write, REPO } from "../lib/ssqch.js";
 
 // DELIBERATE (0.15): `absolute_url`'s hint says `absoluteUrl` is on every site, where it came
 // with `rssPlugin()` until 0.15.
@@ -92,7 +92,7 @@ function note(row) {
 const count = (text, part) => text.split(part).length - 1;
 
 /** An alias works as ssqch's word does, and says ssqch's name once. */
-function aliasWorks(row, dir) {
+async function aliasWorks(row, dir) {
 	const d = dir;
 	fs.rmSync(dir, { recursive: true, force: true });
 	fs.mkdirSync(dir, { recursive: true });
@@ -105,22 +105,22 @@ function aliasWorks(row, dir) {
 	if ((row.kind === "Command" || row.kind === "Flag") && (row.ssqch === "serve" || row.ssqch.startsWith("serve "))) return;
 	const word = row.word;
 	if (row.kind === "Command") {
-		result = ssqch([word, "--root", d]);
+		result = await ssqchAsync([word, "--root", d]);
 	} else if (row.kind === "Flag" && word === "--pathprefix") {
-		result = ssqch(["build", "--pathprefix", "/trail/", "--root", d]);
+		result = await ssqchAsync(["build", "--pathprefix", "/trail/", "--root", d]);
 		assert.ok(rd("_site/index.html").includes("Pine"), row.word);
 	} else if (row.kind === "Flag") {
-		result = ssqch(["build", word, "camp", "--root", d]);
+		result = await ssqchAsync(["build", word, "camp", "--root", d]);
 		rd("camp/index.html");
 	} else if (row.kind === "Config") {
 		const value = { pathPrefix: "\"/trail/\"", dir: "{ output: \"camp\" }", markdownTemplateEngine: "\"jinja\"", htmlTemplateEngine: "\"jinja\"" }[word] ?? "\"camp\"";
 		write(dir, { "ssqch.config.js": `export default { ${word}: ${value} };\n` });
-		result = ssqch(["build", "--root", d]);
+		result = await ssqchAsync(["build", "--root", d]);
 		if (!["pathPrefix", "markdownTemplateEngine", "htmlTemplateEngine"].includes(word)) rd("camp/index.html");
 		// Both names: an error.
 		const other = row.ssqch === "dirs" || row.ssqch === "dirs.output" ? "dirs: { output: \"x\" }" : `${row.ssqch}: ${value}`;
 		write(dir, { "ssqch.config.js": `export default { ${word}: ${value}, ${other} };\n` });
-		const both = ssqch(["build", "--root", d]);
+		const both = await ssqchAsync(["build", "--root", d]);
 		assert.ok(!both.ok && both.log.includes("are two names for one option; set one of them"), `${row.word}: ${both.log}`);
 	} else if (row.kind === "FrontMatter") {
 		const [value, body, want] = {
@@ -129,30 +129,30 @@ function aliasWorks(row, dir) {
 			redirect_from: [" [/old/]", "{{ aliases[0] }}", "/old/"],
 		}[word] ?? [" md", "{{ title }}", "<p>{{ title }}</p>"];
 		write(dir, { "index.md": `---\ntitle: Pine\n${word}:${value}\n---\n${body}\n` });
-		result = ssqch(["build", "--root", d]);
+		result = await ssqchAsync(["build", "--root", d]);
 		assert.ok(rd("_site/index.html").includes(want), `${row.word}: ${rd("_site/index.html")}`);
 	} else if (row.kind === "Filter") {
 		fs.rmSync(path.join(dir, "index.md"));
 		if (row.ssqch === "navPager") {
 			// Eleventy's `collection | getNextCollectionItem(page)`: the neighbour in the list.
 			write(dir, { "a.jinja": "---\ntags: trail\ndate: 2026-01-01\n---\nA", "b.jinja": "---\ntags: trail\ndate: 2026-01-02\n---\nB", "index.jinja": `{% set p = collections.trail | ${word}(collections.trail[${word === "getNextCollectionItem" ? 0 : 1}]) %}{{ p.url }}` });
-			result = ssqch(["build", "--root", d]);
+			result = await ssqchAsync(["build", "--root", d]);
 			assert.equal(rd("_site/index.html"), word === "getNextCollectionItem" ? "/b/" : "/a/", row.word);
 			for (const f of ["a.jinja", "b.jinja"]) fs.rmSync(path.join(dir, f));
 		} else if (word === "rssDate" || word === "rssLastUpdatedDate") {
 			// Added in 0.13: the Eleventy RSS plugin's first names, with rssPlugin(), say its new ones.
 			write(dir, { "ssqch.config.js": "import { rssPlugin } from \"ssqch/rss\";\nexport default { plugins: [rssPlugin()] };\n", "post.md": "---\ntags: posts\ndate: 2026-01-02\n---\nPine.\n", "index.jinja": word === "rssDate" ? "{{ collections.posts[0].date | rssDate }}" : "{{ collections.posts | rssLastUpdatedDate }}" });
-			result = ssqch(["build", "--root", d]);
+			result = await ssqchAsync(["build", "--root", d]);
 			assert.equal(rd("_site/index.html"), "2026-01-02T00:00:00Z", row.word);
 			fs.rmSync(path.join(dir, "post.md"));
 		} else {
 			write(dir, { "index.jinja": `{{ "/x/" | ${word} }}` });
-			result = ssqch(["build", "--root", d]);
+			result = await ssqchAsync(["build", "--root", d]);
 			assert.ok(rd("_site/index.html").startsWith(word === "markdownify" ? "&lt;p&gt;/x/" : "/x/"), `${row.word}: ${rd("_site/index.html")}`);
 			// DELIBERATE (0.13.5): an alias works in every template language. Edge writes a filter as a
 			// call, and `{{ url }}` there is still the page's data (blog #4: `url` wasn't a function).
 			write(dir, { "ssqch.config.js": "export default { templateFormats: [\"edge\"] };\n", "index.edge": `{{ ${word}("/x/") }}|{{ typeof ${word} }}` });
-			const edge = ssqch(["build", "--root", d]);
+			const edge = await ssqchAsync(["build", "--root", d]);
 			assert.ok(edge.ok, `${row.word} in Edge: ${edge.log}`);
 			const page = rd("_site/index.html");
 			assert.ok(page.startsWith(word === "markdownify" ? "&lt;p&gt;/x/" : "/x/") && page.endsWith("|undefined"), `${row.word} in Edge: ${page}`);
@@ -170,7 +170,9 @@ function aliasWorks(row, dir) {
 
 // Every row of the table of other generators' words: the word is refused (or, in front matter,
 // warned about), what's said is the row's, and the name it gives is one ssqch has.
-test("other_generators_words_get_ssqch_names", () => {
+// Each row has a folder of its own, and four rows run at once (`pool`): one start of ssqch after
+// another, the test took 21 s on a CI runner.
+test("other_generators_words_get_ssqch_names", async () => {
 	const capabilities = ssqch(["capabilities", "--format", "json"]).stdout;
 	let known = capabilities;
 	for (const help of [["build", "--help"], ["serve", "--help"], ["init", "--help"], ["new", "--help"], ["--help"]]) {
@@ -179,50 +181,52 @@ test("other_generators_words_get_ssqch_names", () => {
 	// The docs: sitesquatch.dev's pages, which `ssqch docs` reads.
 	const docs = path.join(REPO, "site", "src", "docs");
 	const readme = fs.readdirSync(docs, { recursive: true }).filter((f) => String(f).endsWith(".md")).map((f) => fs.readFileSync(path.join(docs, String(f)), "utf8")).join("\n");
-	const dir = tempDir("equivalents");
-	const d = dir;
-	for (const row of TABLE) {
+	await pool(TABLE, async (row) => {
+		const dir = tempDir("equivalents");
+		const d = dir;
 		// The name it gives exists (`dirs.output` is in `dirs`).
 		const name = row.ssqch.split(/[. ]/)[0];
 		assert.ok(known.includes(`"${name}"`) || known.includes(`${name} `) || readme.includes(`\`${name}`), `${row.word}: ssqch has no ${JSON.stringify(name)}`);
 		assert.ok(row.say.length > 0 && row.more.length > 0, row.word);
 		if (row.alias) {
-			aliasWorks(row, dir);
-			continue;
+			await aliasWorks(row, dir);
+			return;
 		}
 		let r;
 		if (row.kind === "Command") {
-			r = ssqch([row.word], { cwd: dir });
+			r = await ssqchAsync([row.word], { cwd: dir });
 		} else if (row.kind === "Flag") {
 			const command = { "--template": "init", "--kind": "new" }[row.word] ?? "build";
 			const args = [command, row.word];
 			if (command === "new") args.push("posts/pine.md", "notes");
 			args.push("--root", d);
-			r = ssqch(args);
+			r = await ssqchAsync(args);
 		} else if (row.kind === "Config") {
 			write(dir, { "ssqch.config.js": `export default { ${row.word}: "x" };\n` });
-			r = ssqch(["build", "--root", d]);
+			r = await ssqchAsync(["build", "--root", d]);
 		} else if (row.kind === "FrontMatter") {
 			write(dir, { "ssqch.config.js": "export default {};\n", "page.md": `---\n${row.word}: false\n---\nPine.\n` });
-			const built = ssqch(["build", "--root", d]);
+			const built = await ssqchAsync(["build", "--root", d]);
 			fs.rmSync(path.join(dir, "page.md"));
 			assert.ok(built.ok && built.log.includes("warn: page.md sets"), `${row.word}: ${built.log}`);
 			r = { ok: false, log: built.log };
 		} else if (row.kind === "Global") {
 			write(dir, { "ssqch.config.js": "export default {};\n", "page.jinja": `{{ ${row.word.replace(/\.+$/, "")}.x }}` });
-			const built = ssqch(["build", "--root", d]);
+			const built = await ssqchAsync(["build", "--root", d]);
 			fs.rmSync(path.join(dir, "page.jinja"));
 			assert.ok(built.ok && built.log.includes("warn: page.jinja uses"), `${row.word}: ${built.log}`);
 			r = { ok: false, log: built.log };
 		} else if (row.kind === "Filter") {
 			write(dir, { "ssqch.config.js": "export default {};\n", "page.jinja": `{{ "/x/" | ${row.word} }}` });
-			r = ssqch(["build", "--root", d]);
+			r = await ssqchAsync(["build", "--root", d]);
 			fs.rmSync(path.join(dir, "page.jinja"));
 		}
 		assert.ok(!r.ok, `${row.word} worked: ${r.log}`);
 		assert.ok(r.log.includes(row.say) && r.log.includes(`More: ${row.more}`), `${row.word}: ${r.log}`);
-	}
+	});
 	// A config written as calls gets the same answer.
+	const dir = tempDir("equivalents-config");
+	const d = dir;
 	write(dir, { "ssqch.config.js": "export default function (config) { config.addPassthroughCopy(\"src/fonts\"); return {}; }\n" });
 	let r = ssqch(["build", "--root", d]);
 	assert.ok(!r.ok && r.log.includes("the config function's argument has no addPassthroughCopy()"), r.log);
