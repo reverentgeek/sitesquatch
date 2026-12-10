@@ -131,16 +131,26 @@ test("escapes_like_edge_js", () => {
 
 // Newline and `~` handling, checked against Edge.js 6.5.1: the expected
 // outputs are what `edge.renderRaw(template, { xs: [1, 2] })` returns, with
-// the same `c` component and `p` partial registered.
+// the same `c` component and `p` partial registered. The cases are the pages of one site, each
+// with the data in its front matter as `render` writes it: one build instead of one per case.
 test("whitespace_matches_edge_js", () => {
 	const cases = JSON.parse(fs.readFileSync(path.join(FIXTURES, "edge/whitespace-cases.json"), "utf8"));
 	const expected = JSON.parse(fs.readFileSync(path.join(FIXTURES, "edge/whitespace-expected.json"), "utf8"));
+	const site = files("", {}, { c: "<{{{ await $slots.main() }}}>[{{{ $slots.foot ? await $slots.foot() : \"\" }}}]", p: "\nP1\nP2\n" });
+	delete site["index.edge"];
+	cases.forEach((src, i) => {
+		site[`case-${i}.edge`] = `---\n${JSON.stringify({ xs: [1, 2], permalink: `/case-${i}.html` })}\n---\n${src}`;
+	});
+	const root = project(site);
+	const r = ssqch(["build", "--root", root, "--quiet"]);
+	assert.ok(r.ok, r.log);
 	const failures = [];
 	cases.forEach((src, i) => {
 		const want = expected[i];
-		const got = render(src, `{"xs":[1,2]}`, { c: "<{{{ await $slots.main() }}}>[{{{ $slots.foot ? await $slots.foot() : \"\" }}}]", p: "\nP1\nP2\n" });
+		const got = read(root, `_site/case-${i}.html`);
 		if (got !== want) failures.push(`case ${i}: ${JSON.stringify(src)}\n  edge.js: ${JSON.stringify(want)}\n  ssqch:   ${JSON.stringify(got)}`);
 	});
+	assert.equal(cases.length, expected.length);
 	assert.ok(failures.length === 0, failures.join("\n"));
 });
 
