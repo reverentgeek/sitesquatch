@@ -4,7 +4,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { contentType, icon, inside, linksAnIcon, mounted, notFoundPage, pageFile, pageUrls, percentDecode, prefersMarkdown, queryValue } from "./http.ts";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { setTimeout as sleep } from "node:timers/promises";
+import { contentType, handle, icon, inside, linksAnIcon, mounted, notFoundPage, pageFile, pageUrls, percentDecode, prefersMarkdown, queryValue } from "./http.ts";
+import { Live } from "./live.ts";
 
 function tempDir(name: string): string {
 	return fs.mkdtempSync(path.join(os.tmpdir(), `ssqch-${name}-`));
@@ -113,4 +117,42 @@ test("the 404 page's patch is the illustrated footprint", () => {
 	assert.ok(drawing && drawing.length > 1000);
 	assert.ok(page.includes(`<g fill="#233b2b" transform="rotate(14 100 100) translate(100 100) scale(0.2272) translate(-186.5 -290.5)">${drawing}</g></svg>`), page);
 	assert.ok(page.includes("#e8af43") && page.includes("#a9b66a"), page);
+});
+
+test("a_stylesheet_that_went_is_waited_for", async () => {
+	// Something else renamed it away (a production build into the output) and the server is
+	// putting it back: a page loaded meanwhile waits for it, rather than getting a 404 and being
+	// drawn unstyled. Once a build says it's gone, it's a 404 at once.
+	const dir = tempDir("serve-went");
+	const live = new Live(0);
+	const server = http.createServer((req, res) => handle(req, res, dir, live, ""));
+	try {
+		fs.mkdirSync(path.join(dir, "assets"));
+		fs.writeFileSync(path.join(dir, "assets/app.css"), "body{color:pine}");
+		await live.changed(dir);
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/assets/app.css`;
+		fs.renameSync(path.join(dir, "assets/app.css"), path.join(dir, "assets/app.0123abcd.css"));
+		const asked = fetch(url);
+		await sleep(300);
+		fs.writeFileSync(path.join(dir, "assets/app.css"), "body{color:pine}");
+		const back = await asked;
+		assert.equal(back.status, 200);
+		assert.equal(await back.text(), "body{color:pine}");
+		// Gone for good: the request waits only until a build says so.
+		fs.rmSync(path.join(dir, "assets/app.css"));
+		const started = performance.now();
+		const gone = fetch(url);
+		await sleep(200);
+		await live.changed(dir);
+		assert.equal((await gone).status, 404);
+		assert.ok(performance.now() - started < 2000);
+		// And a file it never had is a 404 without waiting.
+		const never = performance.now();
+		assert.equal((await fetch(url.replace("app.css", "other.css"))).status, 404);
+		assert.ok(performance.now() - never < 1000);
+	} finally {
+		server.close();
+		remove(dir);
+	}
 });

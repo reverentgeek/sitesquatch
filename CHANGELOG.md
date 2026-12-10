@@ -9,6 +9,18 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## 0.18.3 - 2026-12-10
+
+### Fixed
+
+- A page open in `ssqch serve` is never drawn without its styles while another build runs into
+  the same folder (a production build, which renames the stylesheet to a fingerprinted name).
+  The page used to reload into its stylesheet's 404 and show unstyled for a few seconds, until
+  the server had put the stylesheet back. Now it hears nothing until the stylesheet is back, and a
+  page reloaded by hand meanwhile waits for it. The server is back to the development build in
+  about 5 seconds, where it took 18 on the blog: it waited for passthrough scripts that only its
+  own rebuild writes.
+
 ## 0.18.2 - 2026-12-08
 
 ### Changed

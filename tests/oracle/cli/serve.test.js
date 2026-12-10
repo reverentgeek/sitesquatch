@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { FIXTURES, ssqch, tempDir, write } from "../lib/ssqch.js";
-import { start, sleep, waitFor, changeAndWait, httpGet, body, serveSite } from "../lib/serve.js";
+import { start, sleep, waitFor, changeAndWait, httpGet, body, live, serveSite } from "../lib/serve.js";
 
 const unixOnly = { skip: process.platform === "win32" && "unix only" };
 const readOr = (file) => { try { return fs.readFileSync(file, "utf8"); } catch { return ""; } };
@@ -111,19 +111,37 @@ test("serve_recovers_when_another_build_deletes_a_watchers_file", unixOnly, asyn
 		"src/index.html": "<link rel=\"stylesheet\" href=\"/assets/app.css\"><p>camp</p>",
 	});
 	const log = path.join(tempDir("serve-companions-trampled-log"), "serve.log");
-	const server = start(["serve", "--port", "0", "--root", dir], { logFile: log });
+	const ready = path.join(tempDir("serve-companions-trampled-ready"), "ready.json");
+	const server = start(["serve", "--port", "0", "--ready-file", ready, "--root", dir], { logFile: log });
 	try {
 		await waitFor(path.join(dir, "_site/assets/app.css"), "color: pine");
 		await waitFor(log, "Squatch Watch is on.");
+		await waitFor(ready, "\"schemaVersion\"");
+		const port = JSON.parse(fs.readFileSync(ready, "utf8")).port;
 		// Past the server's one-second wait for more changes, so it has seen the file before it goes.
 		await sleep(1500);
+		const before = (await live(port, "", "index.html")).id;
 		// What a production build leaves: the plain file renamed, and a page linking the copy.
 		fs.renameSync(path.join(dir, "_site/assets/app.css"), path.join(dir, "_site/assets/app.0123abcd.css"));
 		fs.writeFileSync(path.join(dir, "_site/index.html"), "<link rel=\"stylesheet\" href=\"/assets/app.0123abcd.css\"><p>camp</p>");
+		// Asked for while it's gone (a page reloaded by hand): the answer waits for the server to
+		// put it back, rather than a 404 that draws the page unstyled.
+		const asked = httpGet(port, "/assets/app.css");
+		// Browsers hear nothing while it's gone: told, they reloaded into the 404.
+		await sleep(1000);
+		if (!fs.existsSync(path.join(dir, "_site/assets/app.css"))) assert.equal((await live(port, before, "index.html")).id, before, readOr(log));
 		await waitFor(log, "Campsite disturbed: _site/assets/app.css deleted by something other than ssqch serve (another build into _site?). Starting serve.run's pinecss again and rebuilding.");
 		await waitFor(path.join(dir, "starts"), "start\nstart\n");
 		await waitFor(path.join(dir, "_site/assets/app.css"), "color: pine");
 		await waitFor(path.join(dir, "_site/index.html"), "href=\"/assets/app.css\"");
+		const css = await asked;
+		assert.ok(css.startsWith("HTTP/1.1 200") && body(css).includes("color: pine"), css);
+		// Then told once, with the page as it was.
+		const started = Date.now();
+		while ((await live(port, before, "index.html")).id === before) {
+			assert.ok(Date.now() - started < 20_000, `browsers never heard of the rebuild:\n${readOr(log)}`);
+			await sleep(50);
+		}
 	} finally {
 		await server.stop();
 	}
