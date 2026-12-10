@@ -138,7 +138,7 @@ export async function buildPackage({ out, release = false, quiet = false }: { ou
 		splitting: true,
 		format: "esm",
 		platform: "node",
-		target: "node22.18",
+		target: "node24",
 		chunkNames: "lib/chunk-[hash]",
 		external: EXTERNAL,
 		// What esbuild's `require` falls back to for an external package, which an ES module

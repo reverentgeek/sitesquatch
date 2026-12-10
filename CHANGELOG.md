@@ -9,6 +9,15 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## Unreleased
+
+### Breaking
+
+- ssqch needs Node.js 24 or newer. Node 22 isn't supported any more: ssqch now supports the two
+  newest Node lines, 24 and 26 today. A site that pins an
+  older Node moves it to 24 or 26: `.nvmrc` or `.node-version`, `NODE_VERSION` on Netlify or
+  Cloudflare, `node-version` in a GitHub Actions workflow, and `engines` in `package.json`.
+
 ## 0.18.3 - 2026-12-10
 
 ### Fixed

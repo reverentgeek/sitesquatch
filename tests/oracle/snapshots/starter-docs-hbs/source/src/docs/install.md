@@ -2,7 +2,7 @@
 title: Installation
 description: Install ssqch and run this site.
 ---
-`ssqch` runs on [Node.js](https://nodejs.org) 22.18 or newer, and comes from npm. Install it in the site as a dev dependency, so the lockfile pins the version:
+`ssqch` runs on [Node.js](https://nodejs.org) 24 or newer, and comes from npm. Install it in the site as a dev dependency, so the lockfile pins the version:
 
 ::::tabs
 :::tab npm

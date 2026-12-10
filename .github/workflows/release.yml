@@ -5,7 +5,7 @@
 #   plan          the tag is packages/ssqch/package.json's version, CHANGELOG.md has its section,
 #                 and no "Not released yet" note is left in the docs (scripts/unreleased-notes.mjs)
 #   package       the npm package (packages/ssqch/scripts/build.ts), packed
-#   npm-test      the packed package, installed with npm on Linux, on Node 22.18, 24 and 26: every
+#   npm-test      the packed package, installed with npm on Linux, on Node 24 and 26: every
 #                 example, a starter, images and the .wasm files build to the source's bytes
 #                 (scripts/check-package.ts). Not the oracle: CI ran it on this commit, against
 #                 its own tarball too, and check-ci waits for that.
@@ -139,7 +139,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [22.18.0, 24, 26]
+        node: [24, 26]
     steps:
       - uses: actions/checkout@v7
         with:

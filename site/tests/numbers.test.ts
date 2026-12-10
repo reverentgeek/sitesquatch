@@ -36,7 +36,7 @@ test("each mileage board's figure and its conditions are in the docs' Benchmarks
 });
 
 test("the Node version the page asks for is the package's and the docs'", () => {
-	assert.match(latest.node, /^\d+\.\d+$/);
+	assert.match(latest.node, /^\d+(\.\d+)?$/);
 	assert.ok(readme.includes(`[Node.js](https://nodejs.org) ${latest.node} or newer`), `Install doesn't ask for Node.js ${latest.node}`);
 });
 

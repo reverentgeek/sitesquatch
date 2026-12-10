@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ssqch: TypeScript that Node 22.18 and newer runs as it is.
+// ssqch: TypeScript that Node 24 and newer runs as it is.
 import module from "node:module";
 import os from "node:os";
 

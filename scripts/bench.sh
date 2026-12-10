@@ -12,7 +12,7 @@
 # writing to its own output folder. Results go to bench-results/<timestamp>/. Run it with
 # nothing else busy on the machine.
 #
-# Requires: macOS (/usr/bin/time -l, cp -c), Node 22.18 or newer, and pnpm (the blog's CSS and JS).
+# Requires: macOS (/usr/bin/time -l, cp -c), Node 24 or newer, and pnpm (the blog's CSS and JS).
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)

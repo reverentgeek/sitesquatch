@@ -1,7 +1,7 @@
 ---
 name: done-check
 description: >-
-  Check that a change to ssqch is really done before saying so: which tests to run for what changed (type-check, unit tests, the oracle on three Node versions, the benchmark, the blog), and what a feature owes besides its code (a docs entry `ssqch docs` finds, types, a changelog entry, the "Not released yet" note, a deliberate-change record, a roadmap task). Use it before calling any code change finished, before opening or updating a pull request, before a release commit, and whenever the user asks "is this done?", "what's left?", "is it ready to merge?" or "did you run everything?".
+  Check that a change to ssqch is really done before saying so: which tests to run for what changed (type-check, unit tests, the oracle on both supported Node versions, the benchmark, the blog), and what a feature owes besides its code (a docs entry `ssqch docs` finds, types, a changelog entry, the "Not released yet" note, a deliberate-change record, a roadmap task). Use it before calling any code change finished, before opening or updating a pull request, before a release commit, and whenever the user asks "is this done?", "what's left?", "is it ready to merge?" or "did you run everything?".
 ---
 
 # Is it done?
@@ -27,7 +27,7 @@ Run what the script listed. What each is for, so you can judge the edge cases:
 | --- | --- | --- |
 | Types | `npx tsc --noEmit` in `packages/ssqch/` | Any TypeScript or `ssqch.d.ts` change. CI runs it. |
 | Unit tests | `node --test` in `packages/ssqch/` | Any code change. |
-| The oracle | `node --test` in `tests/oracle/`, on Node 22.18, 24 and 26 | Anything a build, a command or `ssqch docs` could show: code, starters, docs pages, examples, the `.wasm` files. |
+| The oracle | `node --test` in `tests/oracle/`, on Node 24 and 26 | Anything a build, a command or `ssqch docs` could show: code, starters, docs pages, examples, the `.wasm` files. |
 | Speed | `node bench/bench.ts` in `packages/ssqch/`, alone | Code a build runs. The limits are 2 s for 10,000 pages on one thread and 0.72 s for v8.dev, on the owner's laptop; CI fails a change that's more than 15% slower than its parent. |
 | The blog | `SSQCH_BIN=../ssqch/packages/ssqch/bin/ssqch.ts pnpm test` in `../blog` | Anything that could change a site's output. |
 | The package | `node scripts/build.ts && node scripts/check-package.ts` in `packages/ssqch/` | A new module, a new dependency, a dynamic `import()`, the bundled files, or the build scripts. |
@@ -36,7 +36,7 @@ Run what the script listed. What each is for, so you can judge the edge cases:
 
 Notes on running them:
 
-- **Three Node versions:** `for v in 22.18 24 26; do nvm exec $v node --test || break; done` in `tests/oracle/`. Every test passes on each; 22.18 is the lowest supported and the one that catches a too-new API.
+- **Two Node versions:** `for v in 24 26; do nvm exec $v node --test || break; done` in `tests/oracle/`. Every test passes on each; 24 is the older line, and the one that catches an API only 26 has.
 - **A test that fails only sometimes is a finding**, not noise to rerun past. Say which one and how often.
 - **The benchmark needs a quiet machine.** Don't run it while the oracle or a compile is going; a slow number from a busy machine means nothing.
 - **The blog, all of it:** the smoke tests read a few pages. For a change that touches rendering, compare every page: build the blog with its installed release (`pnpm run build`), copy `dist/` without `img/` to the scratchpad, run the smoke tests with `SSQCH_BIN` as above (which builds with the source), then `node packages/ssqch/bin/ssqch.ts diff <copy> ../blog/dist`. Every difference is one you meant, or it's a bug.

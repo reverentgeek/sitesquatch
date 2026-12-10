@@ -31,7 +31,7 @@ SiteSquatch is a young one (0.x), so expect some breaking changes between minor 
 
 <img align="right" src="docs/assets/stickers/backpack.svg" alt="" width="96">
 
-You'll need [Node.js](https://nodejs.org) 22.18 or newer. In a site with a `package.json`, add ssqch as a dev dependency, so the lockfile pins the version you built with:
+You'll need [Node.js](https://nodejs.org) 24 or newer. In a site with a `package.json`, add ssqch as a dev dependency, so the lockfile pins the version you built with:
 
 ```sh
 npm install --save-dev ssqch
