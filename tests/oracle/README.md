@@ -3,12 +3,12 @@
 Black-box tests for ssqch: arguments in; files, standard output, standard error and the exit code out. They were written against ssqch 0.7 (the Rust implementation) and held the Node implementation (`packages/ssqch/`) to the same expectations while it was built; 0.7 is gone from this repository now (it's on the `release/0.7` branch and the `v0.7.x` tags), and the tests and the frozen output it left are the contract. The move is in `docs/node-migration.md`.
 
 ```sh
-cd tests/oracle && node --test                       # everything, with ssqch from its source (Node 22.18 or newer, no dependencies)
+cd tests/oracle && node --test                       # everything, with ssqch from its source (Node 24 or newer, no dependencies)
 node --test cli/init.test.js                         # one file
 SSQCH_BIN=/path/to/node_modules/ssqch/bin/ssqch.js node --test   # another ssqch, such as an installed package
 ```
 
-`SSQCH_BIN` is the ssqch under test, as a path from the repository root or an absolute one (default `packages/ssqch/bin/ssqch.ts`); a `.js` or `.ts` file runs with the Node that runs the tests. `SSQCH_EXPECT_VERSION` overrides the version the tests expect (otherwise `packages/ssqch/package.json`'s). `SSQCH_KEEP=1` keeps the temporary folders. CI runs the whole oracle on Linux, macOS and Windows, on Node 22.18.0, 24 and 26, against the packed npm package (`packages/ssqch/scripts/check-package.ts --oracle`, run from `packages/ssqch/`): that's what users run, and it starts faster than the source, which matters when the oracle starts ssqch about 1,900 times (Node 22 strips the types of every `.ts` file again in every process). Run it with ssqch from its source here.
+`SSQCH_BIN` is the ssqch under test, as a path from the repository root or an absolute one (default `packages/ssqch/bin/ssqch.ts`); a `.js` or `.ts` file runs with the Node that runs the tests. `SSQCH_EXPECT_VERSION` overrides the version the tests expect (otherwise `packages/ssqch/package.json`'s). `SSQCH_KEEP=1` keeps the temporary folders. CI runs the whole oracle on Linux, macOS and Windows, on Node 24 and 26, against the packed npm package (`packages/ssqch/scripts/check-package.ts --oracle`, run from `packages/ssqch/`): that's what users run, and it starts faster than the source, which matters when the oracle starts ssqch about 1,900 times. Run it with ssqch from its source here.
 
 ## What's here
 

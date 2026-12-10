@@ -59,19 +59,20 @@ jobs:
           echo "No passing run has this tree ($tree): running CI."
           echo "skip=false" >> "$GITHUB_OUTPUT"
 
-  # ssqch (packages/ssqch), on the lowest Node it supports and the two after it: the type check,
-  # the unit tests (from the source), and the oracle (tests/oracle), black-box tests and the
-  # sites' frozen output, against the npm package as a site gets it. scripts/check-package.ts
-  # builds it (scripts/build.ts) and packs it, installs the tarball into an empty folder, builds
-  # every example, a starter, and a site with images, the .wasm files and a Rust plugin to the
-  # bytes the source builds, and then runs the oracle with it (--oracle). Node doesn't strip
+  # ssqch (packages/ssqch), on the two newest Node lines (the owner's rule, 2026-12-10: the
+  # Current and the LTS, or the two newest LTS lines when there's no Current), each at its newest
+  # release: the type check, the unit tests (from the source), and the oracle (tests/oracle),
+  # black-box tests and the sites' frozen output, against the npm package as a site gets it.
+  # scripts/check-package.ts builds it (scripts/build.ts) and packs it, installs the tarball
+  # into an empty folder, builds every example, a starter, and a site with images, the .wasm
+  # files and a Rust plugin to the bytes the source builds, and then runs the oracle with it
+  # (--oracle). Node doesn't strip
   # types under node_modules, so this is what catches a package that works from the repository
   # and not from npm. Users always run the package, and it starts faster: the oracle starts ssqch
-  # about 1,900 times, and from the source Node 22 strips every .ts file again in each process
-  # (22.18's oracle took twice as long as 24's), and a small build loads 156 modules from the
-  # source where the package loads 32. In the run that compared them (2026-12-10), 22.18's step
-  # against the package took 222 s on Ubuntu, building and installing it included, and 26's from
-  # the source 313 s. Run the oracle from the source locally (AGENTS.md, "Commands").
+  # about 1,900 times, and a small build loads 156 modules from the source where the package
+  # loads 32. On Ubuntu, 24's and 26's oracle steps went from 331 and 313 s from the source to
+  # 225 to 283 s against the package, building and installing it included (PR #112). Run the
+  # oracle from the source locally (AGENTS.md, "Commands").
   node:
     name: node ${{ matrix.node }} (${{ matrix.os }})
     needs: already-tested
@@ -82,7 +83,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        node: [22.18.0, 24, 26]
+        node: [24, 26]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -91,7 +92,7 @@ jobs:
       - run: npm ci
         working-directory: packages/ssqch
       - name: type check
-        if: runner.os == 'Linux' && matrix.node == 24
+        if: runner.os == 'Linux' && matrix.node == 26
         working-directory: packages/ssqch
         run: npx tsc --noEmit
       - name: unit tests
@@ -116,7 +117,7 @@ jobs:
           fetch-depth: 2
       - uses: actions/setup-node@v6
         with:
-          node-version: 22.18.0
+          node-version: 24
       - run: npm ci
         working-directory: packages/ssqch
       - name: the parent commit's Node build

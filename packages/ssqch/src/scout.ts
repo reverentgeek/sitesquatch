@@ -523,7 +523,7 @@ function referenceBuild(dir: string, id: string): { command: string; output: str
 		// `outDir` is from VitePress's root, as `.vitepress/dist` is.
 		output = outDir !== undefined ? path.posix.normalize(`${root}${outDir.replace(/^\.\//, "")}`).replace(/\/+$/, "") : `${root}.vitepress/dist`;
 	}
-	// The Node the site asks for: an old generator may need it, and ssqch needs 22.18 or later.
+	// The Node the site asks for: an old generator may need it, and ssqch needs 24 or later.
 	if (["eleventy", "docusaurus", "astro", "vitepress", "hexo", "gatsby", "next"].includes(id)) {
 		let engines: unknown;
 		try { engines = JSON.parse(readUtf8(path.join(dir, "package.json")) ?? "{}").engines?.node; } catch { /* no package.json */ }
@@ -531,7 +531,7 @@ function referenceBuild(dir: string, id: string): { command: string; output: str
 		// A range open at the top (`>=16`) takes ssqch's Node too.
 		const found = pinned.find(([, v]) => v !== undefined && /\d/.test(v) && !/^\s*>|\|\|/.test(v));
 		const major = found === undefined ? undefined : Number(/(\d+)/.exec(found[1]!)![1]);
-		if (found && major !== undefined && major < 22) needs.push(`The site asks for Node ${trim(found[1]!).replace(/^v/, "")} (${found[0]}), and ssqch needs 22.18 or later. Try the reference build on ssqch's Node first (old generators often build the same there); if it fails, give baseline the command with that Node (\`ssqch baseline "npx -y -p node@${major} -c '${command.replace(/'/g, "")}'"\`)`);
+		if (found && major !== undefined && major < 24) needs.push(`The site asks for Node ${trim(found[1]!).replace(/^v/, "")} (${found[0]}), and ssqch needs 24 or later. Try the reference build on ssqch's Node first (old generators often build the same there); if it fails, give baseline the command with that Node (\`ssqch baseline "npx -y -p node@${major} -c '${command.replace(/'/g, "")}'"\`)`);
 	}
 	if (id === "mkdocs") {
 		const requirements = ["requirements.txt", "requirements-docs.txt", "docs/requirements.txt", "requirements/docs.txt"].filter((f) => isFile(path.join(dir, f)));

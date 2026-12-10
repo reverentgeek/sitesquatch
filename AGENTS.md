@@ -126,7 +126,7 @@ Run from `packages/ssqch/` unless it says otherwise.
 - The oracle (`tests/oracle/`, see its README) is the black-box suite: arguments in; files,
   output and exit codes out. From `tests/oracle/`, `node --test` runs all of it with ssqch from
   its source (one file: add its path, such as `cli/init.test.js`; `SSQCH_BIN` runs another
-  ssqch). Run it on Node 22.18 (the lowest supported), 24 and 26 before calling something done;
+  ssqch). Run it on Node 24 and 26 before calling something done;
   every test passes. `node freeze.js <site>...` freezes a site's output again, which is how a
   deliberate change to it is accepted (the oracle's README, "Changing a site's output").
 - `node bench/bench.ts` is the speed check: 10,000 pages in 2 s on one thread and v8.dev in
@@ -197,10 +197,10 @@ Run from `packages/ssqch/` unless it says otherwise.
   <0.8 output>`.
 - CI (`.github/workflows/ci.yml`) runs the Node build's unit tests from the source, and builds
   and checks the npm package and runs the whole oracle against it (`check-package.ts --oracle`,
-  see "Releasing"), on Linux, macOS and Windows on Node 22.18, 24 and 26: a user runs the
-  package, and it starts faster than the source (Node 22 strips every `.ts` again in every
-  process, and the oracle starts ssqch about 1,900 times), so the oracle from the source is run
-  locally (above); runs `node-benchmark` (below); and runs the Rust's tests and clippy, natively
+  see "Releasing"), on Linux, macOS and Windows on Node 24 and 26: a user runs the package,
+  and it starts faster than the source (the oracle starts ssqch about 1,900 times), so the
+  oracle from the source is run locally (above); runs `node-benchmark` (below); and runs the
+  Rust's tests and clippy, natively
   and for `wasm32-wasip1` (`rust`). Keep clippy clean. A push
   whose tree a pull request's CI already passed with (a merge commit, when the branch was up to
   date) skips those jobs and passes (`already-tested`), and a change only to `site/` (and its
@@ -249,6 +249,15 @@ Run from `packages/ssqch/` unless it says otherwise.
 - **Errors point at the spot.** A library's error (nunjucks, liquidjs, edge.js, a site's
   filter) becomes ssqch's: the site's file and line, an excerpt, the diagnostic code, and
   "did you mean". Each engine has a test for an unknown filter and for a filter that throws.
+- **Node: the two newest lines** (the owner, 2026-12-10). ssqch supports the Current line and
+  the LTS line before it, or the two newest LTS lines while there's no Current (Node 24 and 26
+  today; from Node 27, every line becomes LTS and there's one a year, in April). `engines` names
+  the older line's major (`>=24`), not a release in it, and CI tests the newest release of each
+  line (24.0 to 24.2 print an experimental warning for a site's `.ts` files, which nobody is
+  expected to run). When a new line arrives, the oldest is dropped in the same release that adds
+  it, with a "Breaking" changelog entry: `engines`, `@types/node`, esbuild's `target` in
+  `scripts/build.ts`, the matrices in `ci.yml` and `release.yml`, scout's check (`src/scout.ts`)
+  and the docs that name the version.
 - **Windows:** paths through `node:path`, URLs and output paths with forward slashes, and no
   shell-only commands in code or tests.
 - **`ssqch serve` builds in a second process** (`src/serve/builder.ts`), which it starts again

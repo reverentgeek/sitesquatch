@@ -17,9 +17,9 @@ platform. `docs/node-migration.md` ("Stage 8") says why each piece is as it is.
 - **The check:** `node scripts/check-package.ts` (or `--tarball <tgz>`) installs it in an empty
   folder outside the repository, builds every example, a starter, and a site with images,
   Markdown, minify, Sass and the example Rust plugin, and compares the output with the source's,
-  byte for byte. `--oracle` runs the oracle with it too. CI runs it with the oracle on Node 22.18,
-  24 and 26 on Linux, macOS and Windows (the `node` job), and the release on Linux on the same
-  three, without the oracle.
+  byte for byte. `--oracle` runs the oracle with it too. CI runs it with the oracle on Node 24
+  and 26 on Linux, macOS and Windows (the `node` job), and the release on Linux on the same two,
+  without the oracle.
 - **The Homebrew formula:** `scripts/release-files.mjs` writes it (`ssqch.rb`) and `sha256.sum`
   from the packed tarball. The formula is Homebrew's pattern for an npm package: `depends_on
   "node"`, `npm install` with `std_npm_args` from the registry's tarball URL and the tarball's
@@ -51,7 +51,7 @@ skips, see `already-tested` in `ci.yml`):
 4. Wait for CI on the merge commit (it skips in a minute when its tree passed on the pull
    request), then tag that commit and push: `git tag v<version> && git push origin
    v<version>`. The release workflow refuses a tag that isn't the package's version; builds and
-   packs the package; checks the tarball on Linux on Node 22.18, 24 and 26 (`check-package.ts`,
+   packs the package; checks the tarball on Linux on Node 24 and 26 (`check-package.ts`,
    without the oracle, which CI ran on the commit); waits for CI to pass on the tagged commit
    (`check-ci.yml`); and
    only then publishes the GitHub release, with the npm tarball and its checksum. Then it

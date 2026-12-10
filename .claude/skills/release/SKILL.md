@@ -68,7 +68,7 @@ git tag v<version> "$sha" && git push origin v<version>
 
 ## 4. The release workflow
 
-`gh run list --workflow release.yml --limit 1 --json databaseId,status,conclusion`, then `gh run view <id> --json jobs`. Its jobs, in order: `plan` (the tag is the package's version, the changelog has its section, no notes are left), `package`, `npm-test` on Node 22.18, 24 and 26, `check-ci`, then `release` (the GitHub release), `npm`, and `homebrew`.
+`gh run list --workflow release.yml --limit 1 --json databaseId,status,conclusion`, then `gh run view <id> --json jobs`. Its jobs, in order: `plan` (the tag is the package's version, the changelog has its section, no notes are left), `package`, `npm-test` on Node 24 and 26, `check-ci`, then `release` (the GitHub release), `npm`, and `homebrew`.
 
 - **A failure before `release`:** nothing is published. Fix it on `main` through a pull request, delete the tag (`git push origin :refs/tags/v<version>`, `git tag -d v<version>`), and tag the fixed commit with the same version.
 - **`npm` succeeded but the version 404s:** that's normal. npm validates a new version for some minutes before it serves it. Wait; don't rerun, and don't tag again. Check with `npm view ssqch@<version> version`. Don't `curl` the tarball's own URL to check: npm's CDN keeps a 404 for five minutes, and that would keep `brew install` failing after the package is there.

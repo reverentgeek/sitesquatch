@@ -2,7 +2,7 @@
 title: "Netlify"
 description: "Netlify can build the site itself, with no deploy token to manage."
 ---
-Netlify can build the site itself, with no deploy token to manage. With `ssqch` in the site's `devDependencies` (see [Install](install.md)), Netlify installs it with the site's other packages, at the version in the lockfile, and runs it on the Node it has: set `NODE_VERSION` to 22.18 or newer. The `netlify.toml` for a site that `ssqch init` started is in [The build](#the-build), next.
+Netlify can build the site itself, with no deploy token to manage. With `ssqch` in the site's `devDependencies` (see [Install](install.md)), Netlify installs it with the site's other packages, at the version in the lockfile, and runs it on the Node it has: set `NODE_VERSION` to 24 or newer. The `netlify.toml` for a site that `ssqch init` started is in [The build](#the-build), next.
 
 ## The build
 
@@ -24,7 +24,7 @@ A site that `ssqch init` started builds with `npx ssqch build` (or `npm run buil
 ```
 
 - **The `ssqch` dev dependency** pins the version, so a new SiteSquatch release can't surprise a deploy. Pin it exactly (`npm install -D -E ssqch@0.18.3`, or `pnpm add -D -E ssqch@0.18.3`: without `-E`, both write `^0.18.2`) and bump it when you're ready.
-- **`NODE_VERSION`** is the Node that runs the build: anything from 22.18 on. ssqch builds the same bytes on every supported Node, so pick the one your other build tools like.
+- **`NODE_VERSION`** is the Node that runs the build: anything from 24 on. ssqch builds the same bytes on every supported Node, so pick the one your other build tools like.
 - **Git dates:** the starters date pages from their commits (`lastModified: "git"`, `dateFallback: "git"`), which needs the repository's whole history. Netlify's clone has it (it leaves files' contents to fetch when they're read, and keeps every commit), so the dates are the same as on your machine. A build that has only part of the history warns about it (`lastModified: this is a shallow clone, so dates come from the commits it has`): then add `git fetch --unshallow && ` at the start of `command`.
 - **[`netlify-plugin-cache`](https://github.com/jakejarvis/netlify-plugin-cache)** carries `.cache/ssqch` (the encoded images and their hashes, highlighted code, and any `fetch` copies) over to the next build. Add it to your `devDependencies`.
 

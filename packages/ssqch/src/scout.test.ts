@@ -474,7 +474,7 @@ test("the_reference_build_is_the_sites_own", () => {
 	assert.equal(report.build.command, "eleventy && gulp");
 	assert.equal(report.build.output, "dist");
 	assert.equal(report.build.baseline, "ssqch baseline \"eleventy && gulp\" --from dist");
-	assert.ok(report.build.needs.some((n) => n.startsWith("The site asks for Node 16 (.nvmrc), and ssqch needs 22.18 or later")), JSON.stringify(report.build.needs));
+	assert.ok(report.build.needs.some((n) => n.startsWith("The site asks for Node 16 (.nvmrc), and ssqch needs 24 or later")), JSON.stringify(report.build.needs));
 	// Mid-move, the script runs ssqch: the reference is Eleventy again, with gulp after it.
 	fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ scripts: { publish: "ssqch build & gulp" }, engines: { node: ">=16" } }));
 	fs.rmSync(path.join(dir, ".nvmrc"));

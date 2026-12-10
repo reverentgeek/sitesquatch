@@ -224,7 +224,7 @@ test("a fresh reply with cache is the saved one: cookies once, no content-encodi
 test("cache: null and a Request with ssqch's cache work as in 0.7", async () => {
 	const n = count;
 	assert.equal(await get("/count?null", { cache: null }), `${n + 1}:network`);
-	const request = new Request(`${base}/count?request`, { cache: "1h" } as RequestInit);
+	const request = new Request(`${base}/count?request`, { cache: "1h" } as unknown as RequestInit);
 	assert.equal((request as { cache: unknown }).cache, "1h");
 	assert.ok(request instanceof Request);
 	assert.equal(`${await (await fetch(request)).text()}`, String(n + 2));

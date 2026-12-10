@@ -49,9 +49,9 @@ const checks = [
 	{ name: "Types", because: [...code, ...dts, ...packaging], commands: ["cd packages/ssqch && npx tsc --noEmit"] },
 	{ name: "Unit tests", because: [...code, ...packaging], commands: ["cd packages/ssqch && node --test"] },
 	{
-		name: "The oracle, on Node 22.18, 24 and 26",
+		name: "The oracle, on Node 24 and 26",
 		because: [...code, ...bundled, ...wasm, ...docsPages, ...oracle, ...examples],
-		commands: ["cd tests/oracle && for v in 22.18 24 26; do nvm exec $v node --test || break; done"],
+		commands: ["cd tests/oracle && for v in 24 26; do nvm exec $v node --test || break; done"],
 	},
 	{ name: "Speed (alone, with nothing else running)", because: [...built, ...wasm], commands: ["cd packages/ssqch && node bench/bench.ts"] },
 	{
@@ -74,7 +74,8 @@ const checks = [
 			"cargo clippy --workspace --lib --target wasm32-wasip1 -- -D warnings",
 		],
 	},
-	{ name: "The site", because: site, commands: ['cd site && node build.ts && node --test "tests/*.test.ts"'] },
+	// The site's type check reads ssqch's @types (site/tsconfig.json), so a change to them runs it too.
+	{ name: "The site", because: [...site, ...some(/^packages\/ssqch\/package(-lock)?\.json$/)], commands: ['cd site && ../packages/ssqch/node_modules/.bin/tsc -p tsconfig.json && node build.ts && node --test "tests/*.test.ts"'] },
 	{ name: "Stickers for the drawings", because: drawings, commands: ["node scripts/stickers.mjs"] },
 ];
 
