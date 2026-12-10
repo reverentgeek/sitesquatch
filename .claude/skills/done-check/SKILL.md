@@ -32,7 +32,7 @@ Run what the script listed. What each is for, so you can judge the edge cases:
 | The blog | `SSQCH_BIN=../ssqch/packages/ssqch/bin/ssqch.ts pnpm test` in `../blog` | Anything that could change a site's output. |
 | The package | `node scripts/build.ts && node scripts/check-package.ts` in `packages/ssqch/` | A new module, a new dependency, a dynamic `import()`, the bundled files, or the build scripts. |
 | The Rust | `node scripts/build-wasm.ts`, `node --test scripts/wasm-inputs.test.ts`, `cargo test --workspace`, clippy natively and for `wasm32-wasip1` | Anything under `crates/` or the example plugin. Never `cargo fmt`. |
-| The site | `node build.ts && node --test "tests/*.test.ts"` in `site/` | Anything under `site/`, docs pages included. |
+| The site | `../packages/ssqch/node_modules/.bin/tsc -p tsconfig.json && node build.ts && node --test "tests/*.test.ts"` in `site/` | Anything under `site/`, docs pages included, and a change to ssqch's `package.json` (the site's type check reads its `@types`). |
 
 Notes on running them:
 

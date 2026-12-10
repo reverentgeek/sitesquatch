@@ -74,7 +74,8 @@ const checks = [
 			"cargo clippy --workspace --lib --target wasm32-wasip1 -- -D warnings",
 		],
 	},
-	{ name: "The site", because: site, commands: ['cd site && node build.ts && node --test "tests/*.test.ts"'] },
+	// The site's type check reads ssqch's @types (site/tsconfig.json), so a change to them runs it too.
+	{ name: "The site", because: [...site, ...some(/^packages\/ssqch\/package(-lock)?\.json$/)], commands: ['cd site && ../packages/ssqch/node_modules/.bin/tsc -p tsconfig.json && node build.ts && node --test "tests/*.test.ts"'] },
 	{ name: "Stickers for the drawings", because: drawings, commands: ["node scripts/stickers.mjs"] },
 ];
 
