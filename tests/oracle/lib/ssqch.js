@@ -6,7 +6,7 @@
 //                                        file runs with this Node)
 //
 // Every run gets TZ=UTC, so dates don't depend on the machine.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -39,6 +39,40 @@ export function ssqch(args, { cwd, env = {}, input, timeout = 120_000 } = {}) {
 	if (r.error) throw r.error;
 	const stdout = r.stdout ?? "", stderr = r.stderr ?? "";
 	return { ok: r.status === 0, code: r.status, signal: r.signal, stdout, stderr, log: stdout + stderr };
+}
+
+/**
+ * `ssqch`, without blocking: resolves to the same `{ ok, code, signal, stdout, stderr, log }`, so a
+ * test can run checks that don't depend on each other at once (`pool`). `input` isn't supported.
+ */
+export function ssqchAsync(args, { cwd, env = {}, timeout = 120_000 } = {}) {
+	const [command, argv] = SCRIPT ? [process.execPath, [BIN, ...args]] : [BIN, args];
+	const { SOURCE_DATE_EPOCH: _, ...inherited } = process.env;
+	return new Promise((resolve, reject) => {
+		const child = spawn(command, argv, { cwd, timeout, stdio: ["ignore", "pipe", "pipe"], env: { ...inherited, TZ: "UTC", NO_COLOR: "1", ...env } });
+		let stdout = "", stderr = "";
+		child.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
+		child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
+		child.on("error", reject);
+		child.on("close", (code, signal) => resolve({ ok: code === 0, code, signal, stdout, stderr, log: stdout + stderr }));
+	});
+}
+
+/**
+ * Calls `fn` on each of `items`, `width` at a time (four, or fewer on a machine with fewer
+ * cores), and resolves when every call has. The first call that throws rejects it: the rest
+ * still finish, so no ssqch is left running.
+ */
+export async function pool(items, fn, width = Math.min(4, os.availableParallelism())) {
+	let next = 0, failure;
+	const worker = async () => {
+		while (next < items.length) {
+			const item = items[next++];
+			try { await fn(item); } catch (e) { failure ??= { e }; }
+		}
+	};
+	await Promise.all(Array.from({ length: Math.max(1, width) }, worker));
+	if (failure) throw failure.e;
 }
 
 /** `ssqch` that must succeed: returns the log, or throws with it. */

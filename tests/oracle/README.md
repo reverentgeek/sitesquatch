@@ -8,13 +8,13 @@ node --test cli/init.test.js                         # one file
 SSQCH_BIN=/path/to/node_modules/ssqch/bin/ssqch.js node --test   # another ssqch, such as an installed package
 ```
 
-`SSQCH_BIN` is the ssqch under test, as a path from the repository root or an absolute one (default `packages/ssqch/bin/ssqch.ts`); a `.js` or `.ts` file runs with the Node that runs the tests. `SSQCH_EXPECT_VERSION` overrides the version the tests expect (otherwise `packages/ssqch/package.json`'s). `SSQCH_KEEP=1` keeps the temporary folders. CI runs the whole oracle on Linux, macOS and Windows, on Node 22.18.0, 24 and 26, and `packages/ssqch/scripts/check-package.ts --oracle` runs it against the packed npm package.
+`SSQCH_BIN` is the ssqch under test, as a path from the repository root or an absolute one (default `packages/ssqch/bin/ssqch.ts`); a `.js` or `.ts` file runs with the Node that runs the tests. `SSQCH_EXPECT_VERSION` overrides the version the tests expect (otherwise `packages/ssqch/package.json`'s). `SSQCH_KEEP=1` keeps the temporary folders. CI runs the whole oracle on Linux, macOS and Windows, on Node 22.18.0, 24 and 26: on 22.18 against the packed npm package (`packages/ssqch/scripts/check-package.ts --oracle`, run from `packages/ssqch/`), since Node 22 strips the types of every `.ts` file again in every process and the oracle starts ssqch about 1,900 times, and on 24 and 26 with ssqch from its source.
 
 ## What's here
 
 | Path | What it is |
 | --- | --- |
-| `lib/ssqch.js` | Running ssqch (`ssqch`, `ssqchOk`, `ssqchFails`), temporary projects (`project`, `tempDir`, `write`, `read`), `expectedVersion()`, `hasCapability()` |
+| `lib/ssqch.js` | Running ssqch (`ssqch`, `ssqchOk`, `ssqchFails`; `ssqchAsync` and `pool` for checks that don't depend on each other, run four at a time), temporary projects (`project`, `tempDir`, `write`, `read`), `expectedVersion()`, `hasCapability()` |
 | `lib/serve.js` | `ssqch serve` in the background (`start`, `serveSite`), `waitFor`, `changeAndWait`, raw HTTP (`httpGet`, `live`) |
 | `lib/sites.js` | The frozen sites: building in a copy, normalizing, snapshots |
 | `contract/` | The frozen contract: `shapes.json` (every JSON document's keys and types, 0.7.0's, and documents added since, each listed in `ADDED` in `shapes.test.js` with the version that froze it: `SSQCH_FREEZE_SHAPES=new node --test contract/shapes.test.js` adds those and changes nothing else) and the diagnostic codes |

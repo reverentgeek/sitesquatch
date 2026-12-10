@@ -9,13 +9,17 @@
 // `ssqch docs --from <generator>`, the same table as ssqch prints it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ssqch, expectedVersion } from "../lib/ssqch.js";
+import { ssqch, ssqchAsync, pool, expectedVersion } from "../lib/ssqch.js";
 
-test("docs_answer_for_every_name", () => {
-	const json = (args) => {
-		const r = ssqch(["docs", "--format", "json", ...args]);
+// It asks ssqch about 490 times, one name at a time, so the lookups that don't depend on each
+// other run four at a time (`pool`): one after another, this was the oracle's slowest test (706 s
+// of the oracle's 1000 on Windows on Node 22.18, 2026-12-10).
+test("docs_answer_for_every_name", async () => {
+	const parse = (args, r) => {
 		try { return JSON.parse(r.stdout); } catch (e) { throw new Error(`${JSON.stringify(args)}: ${e.message}: ${r.stdout}${r.stderr}`); }
 	};
+	const json = (args) => parse(args, ssqch(["docs", "--format", "json", ...args]));
+	const jsonAsync = async (args) => parse(args, await ssqchAsync(["docs", "--format", "json", ...args]));
 	const caps = JSON.parse(ssqch(["capabilities", "--format", "json"]).stdout);
 	const names = (value, key) => value.map((v) => (v !== null && typeof v === "object" ? v[key] : undefined) ?? v);
 
@@ -41,22 +45,22 @@ test("docs_answer_for_every_name", () => {
 	}
 
 	// Each name has an answer: a command its --help, the rest a part of the docs that writes it as code.
-	for (const command of names(card.commands, "name")) {
-		const a = json([command]);
+	await pool(names(card.commands, "name"), async (command) => {
+		const a = await jsonAsync([command]);
 		assert.ok(typeof a.help === "string" && a.help.includes(`Usage: ssqch ${command}`), `${command}: ${JSON.stringify(a)}`);
-	}
+	});
 	const documented = [...names(card.configOptions, "name"), ...names(card.templateFunctions, "name")];
 	for (const module of card.modules) documented.push(...names(module.exports, "name"));
-	for (const name of documented) {
-		const a = json([name]);
+	await pool(documented, async (name) => {
+		const a = await jsonAsync([name]);
 		assert.ok(a.found === true && Array.isArray(a.names) && a.names.length > 0, `${name}: ${JSON.stringify(a)}`);
 		assert.ok(typeof a.section?.text === "string" && a.section.text.includes(`\`${name}`), `the docs don't document \`${name}\`: ${JSON.stringify(a)}`);
-	}
+	});
 
 	// Another generator's word says ssqch's, and its hint's `More:` answers.
 	const generators = /There are: (.*)$/m.exec(ssqch(["docs", "--from", "nope"]).log)?.[1].split(", ");
 	assert.ok(generators && generators.length >= 5, "no list of generators");
-	let words = 0;
+	const words = [];
 	for (const generator of generators) {
 		const { ok, stdout } = ssqch(["docs", "--from", generator]);
 		assert.ok(ok, `${generator}: ${stdout}`);
@@ -66,23 +70,24 @@ test("docs_answer_for_every_name", () => {
 			if (!/^  \S/.test(line)) continue;
 			const word = line.trim().split(/\s{2,}/)[0].replace(/ \(works\)$/, "");
 			// The table prints a word that ends a family (`eleventy.*`) with its star; the row itself is `eleventy.`.
-			const row = word.replace(/\*$/, "");
-			words++;
-			const a = json(["--", row]);
-			// A word that's ssqch's too, as something else (`watch`, a command elsewhere, is a config option), answers as ssqch's.
-			assert.ok(a.equivalent?.word === row || (Array.isArray(a.names) && a.names.length > 0), `${word}: ${JSON.stringify(a)}`);
-			const more = a.equivalent?.more;
-			if (typeof more !== "string") continue;
-			if (more.startsWith("ssqch docs ")) {
-				const query = more.slice("ssqch docs ".length).replace(/^"+|"+$/g, "");
-				const answer = json(["--", query]);
-				assert.ok(typeof answer.help === "string" || typeof answer.section?.text === "string", `${word}: More: ${more} has no answer: ${JSON.stringify(answer)}`);
-			} else {
-				assert.ok(more.endsWith("--help"), `${word}: More: ${more} is neither \`ssqch docs\` nor --help`);
-			}
+			words.push([word, word.replace(/\*$/, "")]);
 		}
 	}
-	assert.ok(words > 20, `only ${words} words`);
+	await pool(words, async ([word, row]) => {
+		const a = await jsonAsync(["--", row]);
+		// A word that's ssqch's too, as something else (`watch`, a command elsewhere, is a config option), answers as ssqch's.
+		assert.ok(a.equivalent?.word === row || (Array.isArray(a.names) && a.names.length > 0), `${word}: ${JSON.stringify(a)}`);
+		const more = a.equivalent?.more;
+		if (typeof more !== "string") return;
+		if (more.startsWith("ssqch docs ")) {
+			const query = more.slice("ssqch docs ".length).replace(/^"+|"+$/g, "");
+			const answer = await jsonAsync(["--", query]);
+			assert.ok(typeof answer.help === "string" || typeof answer.section?.text === "string", `${word}: More: ${more} has no answer: ${JSON.stringify(answer)}`);
+		} else {
+			assert.ok(more.endsWith("--help"), `${word}: More: ${more} is neither \`ssqch docs\` nor --help`);
+		}
+	});
+	assert.ok(words.length > 20, `only ${words.length} words`);
 
 	// As text.
 	let r = ssqch(["docs", "pathPrefix"]);
@@ -92,15 +97,15 @@ test("docs_answer_for_every_name", () => {
 	r = ssqch(["docs", "content", "schemas"]);
 	assert.ok(r.ok && r.log.startsWith("## Content schemas\n"), r.log);
 	// A paragraph's bold label answers its words; a sub-option it defines, its name.
-	for (const query of [["your", "own", "languages"], ["languages"], ["custom", "syntax", "highlighter"]]) {
-		r = ssqch(["docs", ...query]);
+	await pool([["your", "own", "languages"], ["languages"], ["custom", "syntax", "highlighter"]], async (query) => {
+		const r = await ssqchAsync(["docs", ...query]);
 		assert.ok(r.ok && r.log.includes("**Your own languages:**"), `${JSON.stringify(query)}: ${r.log}`);
-	}
+	});
 	// New features answer with their whole explanation, not only a line.
-	for (const [query, want] of [[["files"], "**Files as data:**"], [["files"], "{ dimensions: true }` adds `width`"], [["dates", "that", "changed"], "**Dates that changed:**"], [["release", "age"], "under `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`"], [["javascript", "properties", "and", "methods"], "`.length` counts a list's items"], [["your", "own", "markdown"], "**Your own Markdown:**"], [["setLibrary"], "give it to `engines` as `md`"], [["caching", "an", "engine"], "With `cache: true`, an engine keeps"], [["markdown-it", "habits"], "so `node.js` stays text"], [["another", "highlighter's", "classes"], "`classes: \"prism\"` gives every token Prism's names"], [["tags"], "**A page for each tag,**"], [["serve.ignore"], "`serve.ignore` lists the files only a watcher reads"], [["watchIgnores"], "In ssqch it's `serve.ignore`"], [["tag", "pages"], "pagination over `collections` itself"], [["cloudflare"], "wrangler.jsonc"], [["Workers", "Builds"], "Workers Builds"], [["a", "move,", "step", "by", "step"], "baseline"], [["a", "feed", "for", "a", "blog"], "writes `dist/feed.xml`, an Atom feed"], [["on", "your", "phone"], "On your network: http://"], [["stopped", "making", "progress"], "something that never finished"], [["a", "jinja", "layout,", "worked", "through"], "The rows above, in one site"], [["a", "sidebar", "from", "front", "matter"], "`pagesTree` builds the sidebar"], [["photo", "album"], "A page for each album"], [["your", "own", "highlighter,", "step", "by", "step"], "highlighters/trail-log.js"], [["what", "a", "hook", "and", "a", "transform", "get"], "**The hooks' order:**"], [["equal", "dates"], "**Equal dates:**"], [["multilingual"], "`multilingual` example"], [["SSQCH_INCREMENTAL"], "**What a rebuild renders:**"], [["what", "a", "rebuild", "renders"], "renders every page on every rebuild"], [["afterBuild"], "`{ run, reads: \"output\" }`"], [["reads", "output"], "`{ run, reads: \"output\" }`"], [["page.updated"], "the first commit after `ssqch init` doesn't make every post"], [["date", "without", "a", "schema"], "ssqch checks a page's `date` itself, on every page"], [["a", "post's", "updated", "line"], "{% set changed = updated or page.updated %}"], [["a", "page", "that", "looks", "out", "of", "date"], "Serve again with every page rendered on every rebuild: `SSQCH_INCREMENTAL=0 ssqch serve`"], [["Images", "from", "eleventy-img"], "An animated GIF"], [["Keeping", "markdown-it"], "md.disable(\"code\")"], [["sharpAvifOptions"], "avifQuality"], [["sindresorhus"], "decamelize: false"], [["redirects.json", "and", "robots.txt"], "jekyll-redirect-from's redirects.json"], [["Image", "quality"], "which Hugo 0.163 deprecated for one per format"], [["Helpers", "that", "read", "the", "page"], "otherHelper.call(this"], [["A", "filter", "that", "needs", "the", "page"], "pageRelative: function"], [["pycon"], "pycon: \"python\""], [["MDX", "codemod"], "const CONTAINERS = {"], [["Beyond", "the", "pages"], "process.loadEnvFile"], [["extra_syntaxes_and_themes"], "Your `.sublime-syntax` files load as they are"], [["--from", "zola"], "only dates changed (2025 -> 2026)"], [["--from", "astro"], "webpQuality: 80"], [["titles", "repeat"], "### A page per item when titles repeat"], [["avifSpeed"], "becomes `avifEffort: 2`"], [["quality", "numbers", "from", "0.7"], "| 60 | `48` | `72` |"], [["AVIF", "effort", "costs"], "`4` takes 4 to 5 times as long"], [["ssqch's", "cache"], "- **ssqch's cache:**"]]) {
-		r = ssqch(["docs", ...query]);
+	await pool([[["files"], "**Files as data:**"], [["files"], "{ dimensions: true }` adds `width`"], [["dates", "that", "changed"], "**Dates that changed:**"], [["release", "age"], "under `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`"], [["javascript", "properties", "and", "methods"], "`.length` counts a list's items"], [["your", "own", "markdown"], "**Your own Markdown:**"], [["setLibrary"], "give it to `engines` as `md`"], [["caching", "an", "engine"], "With `cache: true`, an engine keeps"], [["markdown-it", "habits"], "so `node.js` stays text"], [["another", "highlighter's", "classes"], "`classes: \"prism\"` gives every token Prism's names"], [["tags"], "**A page for each tag,**"], [["serve.ignore"], "`serve.ignore` lists the files only a watcher reads"], [["watchIgnores"], "In ssqch it's `serve.ignore`"], [["tag", "pages"], "pagination over `collections` itself"], [["cloudflare"], "wrangler.jsonc"], [["Workers", "Builds"], "Workers Builds"], [["a", "move,", "step", "by", "step"], "baseline"], [["a", "feed", "for", "a", "blog"], "writes `dist/feed.xml`, an Atom feed"], [["on", "your", "phone"], "On your network: http://"], [["stopped", "making", "progress"], "something that never finished"], [["a", "jinja", "layout,", "worked", "through"], "The rows above, in one site"], [["a", "sidebar", "from", "front", "matter"], "`pagesTree` builds the sidebar"], [["photo", "album"], "A page for each album"], [["your", "own", "highlighter,", "step", "by", "step"], "highlighters/trail-log.js"], [["what", "a", "hook", "and", "a", "transform", "get"], "**The hooks' order:**"], [["equal", "dates"], "**Equal dates:**"], [["multilingual"], "`multilingual` example"], [["SSQCH_INCREMENTAL"], "**What a rebuild renders:**"], [["what", "a", "rebuild", "renders"], "renders every page on every rebuild"], [["afterBuild"], "`{ run, reads: \"output\" }`"], [["reads", "output"], "`{ run, reads: \"output\" }`"], [["page.updated"], "the first commit after `ssqch init` doesn't make every post"], [["date", "without", "a", "schema"], "ssqch checks a page's `date` itself, on every page"], [["a", "post's", "updated", "line"], "{% set changed = updated or page.updated %}"], [["a", "page", "that", "looks", "out", "of", "date"], "Serve again with every page rendered on every rebuild: `SSQCH_INCREMENTAL=0 ssqch serve`"], [["Images", "from", "eleventy-img"], "An animated GIF"], [["Keeping", "markdown-it"], "md.disable(\"code\")"], [["sharpAvifOptions"], "avifQuality"], [["sindresorhus"], "decamelize: false"], [["redirects.json", "and", "robots.txt"], "jekyll-redirect-from's redirects.json"], [["Image", "quality"], "which Hugo 0.163 deprecated for one per format"], [["Helpers", "that", "read", "the", "page"], "otherHelper.call(this"], [["A", "filter", "that", "needs", "the", "page"], "pageRelative: function"], [["pycon"], "pycon: \"python\""], [["MDX", "codemod"], "const CONTAINERS = {"], [["Beyond", "the", "pages"], "process.loadEnvFile"], [["extra_syntaxes_and_themes"], "Your `.sublime-syntax` files load as they are"], [["--from", "zola"], "only dates changed (2025 -> 2026)"], [["--from", "astro"], "webpQuality: 80"], [["titles", "repeat"], "### A page per item when titles repeat"], [["avifSpeed"], "becomes `avifEffort: 2`"], [["quality", "numbers", "from", "0.7"], "| 60 | `48` | `72` |"], [["AVIF", "effort", "costs"], "`4` takes 4 to 5 times as long"], [["ssqch's", "cache"], "- **ssqch's cache:**"]], async ([query, want]) => {
+		const r = await ssqchAsync(["docs", ...query]);
 		assert.ok(r.ok && r.log.includes(want), `${JSON.stringify(query)}: ${r.log}`);
-	}
+	});
 	// Added in 0.14 (Squatch Snacks, D1): a plain word counts more where it's written as code, so
 	// `picture` finds `<picture>` and not slugger's "Misc Pictures".
 	r = ssqch(["docs", "picture"]);
@@ -108,10 +113,10 @@ test("docs_answer_for_every_name", () => {
 	assert.ok(r.ok && r.log.startsWith("From \"Images\"") && r.log.includes("`<picture>`") && !r.log.includes("slugger"), r.log);
 	// Added with the Squatch Snacks rerun: the plugin option, and the topics its agent looked for
 	// and didn't find.
-	for (const [query, want] of [[["notFound"], "`notFound: \"/404.html\"` (with `hostFile: true`)"], [["moving", "a", "page"], "### Moving a page"], [["structured", "data"], "### Structured data (JSON-LD)"], [["analytics"], "A script for production only, such as analytics"], [["csv"], "**A spreadsheet's export (CSV):**"], [["money", "and", "units"], "### Money and units"], [["a", "default", "date"], "### A default date that a page's own beats"], [["stylus"], "Stylus as a `beforeBuild` command, with nib"], [["math"], "`math: { render: \"katex\" }`"], [["katex"], "katex"], [["mathjax"], "MathJax"], [["reactPlugin"], "reactPlugin()"], [["ssqch/react"], "React components in a site's pages and layouts"], [["React", "components"], "## React components"], [["when", "the", "reference", "isn't", "what", "it", "seems"], "**Bundlers and linked installs.**"], [["fence"], "{# src/_includes/hooks/fence.njk #}"]]) {
-		r = ssqch(["docs", ...query]);
+	await pool([[["notFound"], "`notFound: \"/404.html\"` (with `hostFile: true`)"], [["moving", "a", "page"], "### Moving a page"], [["structured", "data"], "### Structured data (JSON-LD)"], [["analytics"], "A script for production only, such as analytics"], [["csv"], "**A spreadsheet's export (CSV):**"], [["money", "and", "units"], "### Money and units"], [["a", "default", "date"], "### A default date that a page's own beats"], [["stylus"], "Stylus as a `beforeBuild` command, with nib"], [["math"], "`math: { render: \"katex\" }`"], [["katex"], "katex"], [["mathjax"], "MathJax"], [["reactPlugin"], "reactPlugin()"], [["ssqch/react"], "React components in a site's pages and layouts"], [["React", "components"], "## React components"], [["when", "the", "reference", "isn't", "what", "it", "seems"], "**Bundlers and linked installs.**"], [["fence"], "{# src/_includes/hooks/fence.njk #}"]], async ([query, want]) => {
+		const r = await ssqchAsync(["docs", ...query]);
 		assert.ok(r.ok && r.log.includes(want), `${JSON.stringify(query)}: ${r.log}`);
-	}
+	});
 	// The image quality options, on sharp's scale, with their defaults.
 	r = ssqch(["docs", "avifEffort"]);
 	// DELIBERATE (0.16.3): the image plugin's options are a table on its own "Images" section, and a
