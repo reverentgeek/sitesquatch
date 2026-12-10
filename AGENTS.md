@@ -196,8 +196,10 @@ Run from `packages/ssqch/` unless it says otherwise.
   `<dir>/node_modules/@ssqch/<platform>/bin/ssqch`) and compare with `ssqch diff <0.7 output>
   <0.8 output>`.
 - CI (`.github/workflows/ci.yml`) runs the Node build's unit tests and the whole oracle on
-  Linux, macOS and Windows on Node 22.18, 24 and 26; builds and checks the npm package on Linux
-  on the same three (`package`, see "Releasing"); runs `node-benchmark` (below); and runs the
+  Linux, macOS and Windows on Node 22.18, 24 and 26, the oracle against the npm package on 22.18
+  (`check-package.ts --oracle`: Node 22 strips every `.ts` again in every process, which made
+  22.18's oracle twice as slow from the source) and against the source on 24 and 26; builds and
+  checks the npm package on Linux on 24 and 26 too (`package`, see "Releasing"); runs `node-benchmark` (below); and runs the
   Rust's tests and clippy, natively and for `wasm32-wasip1` (`rust`). Keep clippy clean. A push
   whose tree a pull request's CI already passed with (a merge commit, when the branch was up to
   date) skips those jobs and passes (`already-tested`), and a change only to `site/` (and its

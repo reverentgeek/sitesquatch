@@ -61,6 +61,13 @@ jobs:
 
   # ssqch (packages/ssqch), on the lowest Node it supports and the two after it: the type check,
   # the unit tests, and the oracle (tests/oracle), black-box tests and the sites' frozen output.
+  # On 22.18 the oracle runs against the npm package, installed from its tarball
+  # (scripts/check-package.ts --oracle, which builds and packs it first and checks the examples
+  # with it), and on 24 and 26 against the source. A 22.18 user always runs the package, and
+  # Node 22 strips the types of every .ts file again in every process (163 ms of a 280 ms start,
+  # where 24 and 26 cache it), and the oracle starts ssqch about 1,900 times: from the source,
+  # 22.18's oracle took twice as long as 24's and set every pull request's wait (2026-12-10).
+  # The unit tests still run the source on 22.18.
   node:
     name: node ${{ matrix.node }} (${{ matrix.os }})
     needs: already-tested
@@ -87,16 +94,21 @@ jobs:
         working-directory: packages/ssqch
         run: node --test
       - name: oracle
+        if: matrix.node != '22.18.0'
         working-directory: tests/oracle
         run: node --test --test-concurrency=4
+      - name: oracle, against the npm package
+        if: matrix.node == '22.18.0'
+        working-directory: packages/ssqch
+        run: node scripts/check-package.ts --oracle
 
   # The npm package as a site gets it (packages/ssqch/scripts/build.ts, then `npm pack`), installed
   # from its tarball into an empty folder: every example, a starter, and a site with images, the
   # .wasm files and a Rust plugin build to the bytes the source builds (scripts/check-package.ts).
-  # On the lowest Node, the oracle runs against it too. Node doesn't strip types under
-  # node_modules, so this is what catches a package that works from the repository and not from npm.
-  # Linux only: the package is the same JavaScript everywhere, and the `node` job already runs the
-  # code and the oracle on macOS and Windows.
+  # Node doesn't strip types under node_modules, so this is what catches a package that works from
+  # the repository and not from npm. On 24 and 26, on Linux: the package is the same JavaScript
+  # everywhere (the same bytes whichever Node builds it), and on 22.18 the `node` job runs this
+  # check, and the oracle with it, on all three systems.
   package:
     name: package (node ${{ matrix.node }})
     needs: already-tested
@@ -106,7 +118,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [22.18.0, 24, 26]
+        node: [24, 26]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -120,7 +132,7 @@ jobs:
           node scripts/build.ts
           npm pack ./dist --pack-destination "$RUNNER_TEMP"
       - name: install the tarball and build with it
-        run: node packages/ssqch/scripts/check-package.ts --tarball "$RUNNER_TEMP/ssqch-$(node -p 'require("./packages/ssqch/package.json").version').tgz" ${{ matrix.node == '22.18.0' && '--oracle' || '' }}
+        run: node packages/ssqch/scripts/check-package.ts --tarball "$RUNNER_TEMP/ssqch-$(node -p 'require("./packages/ssqch/package.json").version').tgz"
 
   # Speed is part of done: this commit's Node build against its parent's (a pull request's
   # merge against its base), on the same runner, building the 10,000-page site on one thread.

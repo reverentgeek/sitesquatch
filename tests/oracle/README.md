@@ -8,7 +8,7 @@ node --test cli/init.test.js                         # one file
 SSQCH_BIN=/path/to/node_modules/ssqch/bin/ssqch.js node --test   # another ssqch, such as an installed package
 ```
 
-`SSQCH_BIN` is the ssqch under test, as a path from the repository root or an absolute one (default `packages/ssqch/bin/ssqch.ts`); a `.js` or `.ts` file runs with the Node that runs the tests. `SSQCH_EXPECT_VERSION` overrides the version the tests expect (otherwise `packages/ssqch/package.json`'s). `SSQCH_KEEP=1` keeps the temporary folders. CI runs the whole oracle on Linux, macOS and Windows, on Node 22.18.0, 24 and 26, and `packages/ssqch/scripts/check-package.ts --oracle` runs it against the packed npm package.
+`SSQCH_BIN` is the ssqch under test, as a path from the repository root or an absolute one (default `packages/ssqch/bin/ssqch.ts`); a `.js` or `.ts` file runs with the Node that runs the tests. `SSQCH_EXPECT_VERSION` overrides the version the tests expect (otherwise `packages/ssqch/package.json`'s). `SSQCH_KEEP=1` keeps the temporary folders. CI runs the whole oracle on Linux, macOS and Windows, on Node 22.18.0, 24 and 26: on 22.18 against the packed npm package (`packages/ssqch/scripts/check-package.ts --oracle`, run from `packages/ssqch/`), since Node 22 strips the types of every `.ts` file again in every process and the oracle starts ssqch about 1,900 times, and on 24 and 26 with ssqch from its source.
 
 ## What's here
 

@@ -17,8 +17,9 @@ platform. `docs/node-migration.md` ("Stage 8") says why each piece is as it is.
 - **The check:** `node scripts/check-package.ts` (or `--tarball <tgz>`) installs it in an empty
   folder outside the repository, builds every example, a starter, and a site with images,
   Markdown, minify, Sass and the example Rust plugin, and compares the output with the source's,
-  byte for byte. `--oracle` runs the oracle with it too. CI runs it on Linux on Node 22.18, 24
-  and 26 (with the oracle on 22.18), and the release on the same three, without the oracle.
+  byte for byte. `--oracle` runs the oracle with it too. CI runs it with the oracle on Node 22.18
+  on Linux, macOS and Windows (the `node` job), without it on Linux on 24 and 26 (`package`), and
+  the release on Linux on the same three, without the oracle.
 - **The Homebrew formula:** `scripts/release-files.mjs` writes it (`ssqch.rb`) and `sha256.sum`
   from the packed tarball. The formula is Homebrew's pattern for an npm package: `depends_on
   "node"`, `npm install` with `std_npm_args` from the registry's tarball URL and the tarball's
