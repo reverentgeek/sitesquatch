@@ -9,6 +9,30 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## Unreleased
+
+### Breaking
+
+- A YAML number too large for JavaScript (`1e400`) is now text, where it was `Infinity`, and
+  `!!float 1e400` stops the build with js-yaml's "cannot resolve" error. This comes with
+  js-yaml 4.3.3 (below). Write `.inf` (or `-.inf`) for infinity, which still reads as one, or
+  quote the value to keep it as text.
+
+### Fixed
+
+- `base` now prefixes CSS URLs with mixed-case function names or literal query separators.
+- Cached fetches keep the final redirect URL so relative links resolve the same way. Redirects
+  with credentials, queries or fragments stay in memory for this build only. Refresh older
+  redirected copies online once before building offline.
+- Cloned requests keep their cache duration and credentials. Interrupted downloads fall back to
+  an older copy when available. Explicit cancellation still stops the request.
+- Fetch ignores mismatched cache bodies and metadata after concurrent or interrupted writes, and
+  asks again; a copy whose write was cut short is gone rather than half new. Copies are now saved
+  in a new layout. An older ssqch reading the same `.cache/ssqch` fetches them again instead of
+  reading them.
+- Update the bundled js-yaml to 4.3.3 to address excessive CPU use when parsing YAML. Numbers with
+  digit separators (`1_000`, `0xFF_FF`) still read as numbers, by the same rules as before.
+
 ## 0.19.0 - 2026-12-10
 
 ### Breaking

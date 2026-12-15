@@ -146,11 +146,18 @@ export default async function () {
 }
 ```
 
-- **A duration** (`"90s"`, `"30m"`, `"1h"`, `"7d"`, `"2w"`, or seconds as a number): a successful response is saved in `.cache/ssqch/fetch/`, and requests reuse it until it's that old. The key is the method, URL, request headers and body, so another query or token is another entry. The URL, request headers and cookies aren't written to disk (an API key is usually in one of them), only the response.
+- **A duration** (`"90s"`, `"30m"`, `"1h"`, `"7d"`, `"2w"`, or seconds as a number): a successful response is saved in `.cache/ssqch/fetch/`, and requests reuse it until it's that old. The key is the method, URL, request headers and body, so another query or token is another entry. The original request URL, request headers and cookies aren't written to disk (an API key is usually in one of them), only the response.
 - **When a refresh fails** (the network is down, or the server answers 5xx or 429) and there's an older copy, the build uses it and warns: `warn: fetch: https://api.example.com/snacks answered 503; using the copy saved 3 hours ago`. Without a copy, the failure is the response, as usual. `cache: "0s"` asks every time and keeps the copy only for that. A data file that throws on a failed response fails the build, and a host that fails a build keeps serving the last deploy, which is usually what a shop wants (yesterday's stock, not a page with none); keep `.cache/ssqch` between builds so the copy is there ([Keep the image cache between builds](deploying.md#keep-the-image-cache-between-builds) has the host's side).
 - **The standard modes** work too: `"force-cache"` (a copy of any age, else ask), `"reload"` (ask, and save), `"only-if-cached"` (a copy, or fail) and `"no-store"` (the default).
 - **Offline:** `ssqch build --offline` (or `SSQCH_OFFLINE=1`) answers every request from its saved copy, whatever its age, and fails a request that has none, so a build on a plane or in a sandbox never touches the network.
 - **Seeing it:** a response from a copy has an `x-ssqch-cache` header (`hit`, or `stale` after a failed refresh), and the build summary counts them: `Fetch   12 requests, 9 from the cache`, and when a refresh failed, `Fetch   1 request, 1 from the cache (1 out of date: its request failed, so the last copy was used)`, one request for each call.
+
+> [!NOTE]
+> **Not released yet.** This ships with the next version of ssqch.
+>
+> `request.clone()` keeps the cache duration. If a download breaks after the headers arrive, the same fallback applies. Cancelling the request with `AbortController.abort()` still stops it. Copies whose body and metadata disagree count as missing.
+>
+> After a redirect, `new URL("cover.jpg", response.url)` resolves against the final URL even on a cache hit. The cache stores the destination on disk unless it contains credentials, a query or a fragment. Those redirects are reused only during this build. For offline builds, request a stable URL directly. Run once online to replace older redirected entries that lack a destination. Keep the cache private if paths or responses contain secrets.
 
 CI starts without `.cache/`, so production builds fetch fresh data unless you restore that folder.
 

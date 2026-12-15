@@ -108,15 +108,41 @@ function frontMatterObject(v: unknown, format: string): Data {
 	throw new BuildError(`${format} front matter must be an object, not ${Array.isArray(v) || v === null ? "object" : typeof v}`);
 }
 
-// js-yaml's default schema with one change: its timestamps are made with `Date.UTC`, which
+// js-yaml's default schema with two changes. Its timestamps are made with `Date.UTC`, which
 // reads the years 0 to 99 as 1900 to 1999 (`0099-12-31` was 1999). The 1900 years it added are
 // taken back off, after any offset in the text has moved the date.
 // (`@types/js-yaml` leaves out the built-in types, which js-yaml exports as `types`.)
 type BuiltIn = yaml.Type & { resolve(text: string): boolean; construct(text: string): unknown; represent?: (value: object) => string };
-const types = (yaml as unknown as { types: Record<"timestamp" | "merge" | "binary" | "omap" | "pairs" | "set", BuiltIn> }).types;
+const types = (yaml as unknown as { types: Record<"int" | "float" | "timestamp" | "merge" | "binary" | "omap" | "pairs" | "set", BuiltIn> }).types;
 const timestamp = types.timestamp;
+
+// And js-yaml 4.3 stopped reading digit separators (`1_000`), which 4.1 read as numbers. A number
+// with a `_` in it is read by 4.1's rules, so front matter and data files mean what they meant;
+// one without is js-yaml's own. 4.1's patterns, from its `type/int.js` and `type/float.js`:
+const INT_WITH_SEPARATORS = /^[-+]?(?:0b[01_]*[01]|0x[0-9a-fA-F_]*[0-9a-fA-F]|0o[0-7_]*[0-7]|[1-9][0-9_]*[0-9]|0[0-9](?:[0-9_]*[0-9])?)$/;
+const FLOAT_WITH_SEPARATORS = /^[-+]?(?:[0-9][0-9_]*)(?:\.[0-9_]*)?(?:[eE][-+]?[0-9]+)?$|^\.[0-9_]+(?:[eE][-+]?[0-9]+)?$/;
+
+function separated(name: "int" | "float"): yaml.Type {
+	const type = types[name];
+	const pattern = name === "int" ? INT_WITH_SEPARATORS : FLOAT_WITH_SEPARATORS;
+	return new yaml.Type(`tag:yaml.org,2002:${name}`, {
+		kind: "scalar",
+		resolve: (text: string | null) => (text !== null && text.includes("_") ? pattern.test(text) && !text.endsWith("_") : type.resolve(text as string)),
+		construct(text: string) {
+			if (!text.includes("_")) return type.construct(text);
+			const digits = text.replaceAll("_", "").toLowerCase();
+			const sign = digits[0] === "-" ? -1 : 1;
+			const unsigned = /^[-+]/.test(digits) ? digits.slice(1) : digits;
+			if (name === "float") return sign * Number.parseFloat(unsigned);
+			const radix = unsigned.startsWith("0b") ? 2 : unsigned.startsWith("0x") ? 16 : unsigned.startsWith("0o") ? 8 : 10;
+			return sign * Number.parseInt(radix === 10 ? unsigned : unsigned.slice(2), radix);
+		},
+	});
+}
+
 const YAML_SCHEMA = yaml.CORE_SCHEMA.extend({
 	implicit: [
+		separated("int"), separated("float"),
 		new yaml.Type("tag:yaml.org,2002:timestamp", {
 			kind: "scalar",
 			resolve: timestamp.resolve,

@@ -195,3 +195,16 @@ test("a_proto_key_is_a_key", () => {
 	assert.equal(merged.polluted, undefined);
 	assert.equal(Object.getPrototypeOf(merged), Object.prototype);
 });
+
+test("YAML digit separators keep their numeric values after the parser update", () => {
+	assert.deepEqual(loadYaml('[1_000, -2_000.5, !!int 0xFF_FF, "1_000", _12, 12_, trail_name]'), [1000, -2000.5, 65535, "1_000", "_12", "12_", "trail_name"]);
+	// js-yaml 4.1's edges: where a separator may go, and that an exponent takes none.
+	assert.deepEqual(loadYaml("[1__000, 0x_FF, 0b_1, 0o_7, 0_7, 1._5, .5_0, 1e1_0, -_1, 0x_]"), [1000, 255, 1, 7, 7, 1.5, 0.5, "1e1_0", "-_1", "0x_"]);
+	assert.deepEqual(loadYaml("[!!int 1__0, !!float 1__0.5]"), [10, 10.5]);
+});
+
+test("a float too large for a number stays text, as js-yaml 4.3 reads it (deliberate)", () => {
+	// js-yaml 4.1 read these as Infinity. `.inf` is the way to write it, and still reads as one.
+	assert.deepEqual(loadYaml("[1e400, -1e400, 1e308, .inf, -.inf]"), ["1e400", "-1e400", 1e308, Infinity, -Infinity]);
+	assert.throws(() => loadYaml("!!float 1e400"), /cannot resolve a node with !<tag:yaml.org,2002:float> explicit tag/);
+});

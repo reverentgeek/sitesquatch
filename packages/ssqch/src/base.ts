@@ -45,7 +45,7 @@ const SRCSET_ATTRIBUTES = ["srcset", "imagesrcset"];
 
 // The quote can be written as an entity, as it is inside a `style` attribute that a serializer
 // or a minifier wrote: `url(&quot;/hero.jpg&quot;)`.
-const CSS_URL = /url\(\s*(["']|&quot;|&#34;|&#39;|&apos;)?\/((?:[^/)"'&]|&amp;)(?:[^)"'&]|&amp;)*)?(["')]|&quot;|&#34;|&#39;|&apos;)/g;
+const CSS_URL = /(url\(\s*)(["']|&quot;|&#34;|&#39;|&apos;)?\/((?:[^/)"'&]|&(?!(?:quot|#34|#39|apos);))(?:[^)"'&]|&(?!(?:quot|#34|#39|apos);))*)?(["')]|&quot;|&#34;|&#39;|&apos;)/gi;
 const REFRESH = /^(\s*[\d.]+\s*[;,]\s*url\s*=\s*["']?)(\/.*)$/is;
 const SPACE = /[\t\n\f\r ]/;
 
@@ -87,7 +87,7 @@ export function srcsetWithBase(base: string, srcset: string): string {
 /** `css` with `base` in front of every `url()` from the site's root. */
 export function cssWithBase(base: string, css: string): string {
 	if (base === "") return css;
-	return css.replace(CSS_URL, (_, open: string | undefined, rest: string | undefined, close: string) => `url(${open ?? ""}${base}/${rest ?? ""}${close}`);
+	return css.replace(CSS_URL, (_, start: string, open: string | undefined, rest: string | undefined, close: string) => `${start}${open ?? ""}${base}/${rest ?? ""}${close}`);
 }
 
 /**
@@ -109,12 +109,12 @@ export function rewriteBase(html: string, base: string): string {
 				if (changed !== v) el.set(attr, changed);
 			}
 			const style = el.get("style");
-			if (style?.includes("url(")) el.set("style", cssWithBase(base, style));
+			if (style && /url\(/i.test(style)) el.set("style", cssWithBase(base, style));
 			if (el.name === "meta" && el.get("http-equiv")?.toLowerCase() === "refresh") {
 				const found = REFRESH.exec(el.get("content") ?? "");
 				if (found && fromRoot(found[2])) el.set("content", `${found[1]}${base}${found[2]}`);
 			}
 		},
-		style: (css) => (css.includes("url(") ? cssWithBase(base, css) : css),
+		style: (css) => cssWithBase(base, css),
 	});
 }
