@@ -11,7 +11,7 @@
 // for one of the standard's blocked ports, or with a `Host`, `Keep-Alive`, `Transfer-Encoding`,
 // `Upgrade` or `Expect` header, goes out through node:http, as fetch would answer it otherwise.
 
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import type { IncomingMessage } from "node:http";
 import type { RequestOptions } from "node:https";
@@ -127,11 +127,24 @@ const SsqchRequest = new Proxy(NodeRequest, {
 			}
 		}
 		const request = Reflect.construct(target, [input, init], newTarget) as Request;
-		if (cache !== undefined || href !== undefined) extras.set(request, { cache, href });
-		if (cache !== undefined) Object.defineProperty(request, "cache", { value: cache, enumerable: true, configurable: true });
-		return request;
+		return withExtras(request, cache, href);
 	},
 });
+
+// Native cloning copies the body and signal, but not our per-instance properties.
+function withExtras(request: Request, cache: unknown, href?: string): Request {
+	if (cache === undefined && href === undefined) return request;
+	extras.set(request, { cache, href });
+	if (cache !== undefined) Object.defineProperty(request, "cache", { value: cache, enumerable: true, configurable: true });
+	Object.defineProperty(request, "clone", {
+		configurable: true, writable: true,
+		value(this: Request) {
+			const from = extras.get(this);
+			return withExtras(NodeRequest.prototype.clone.call(this), from?.cache, from?.href);
+		},
+	});
+	return request;
+}
 
 // ---- the wrapper ------------------------------------------------------------------------------
 
@@ -159,8 +172,6 @@ const NODE_HTTP_HEADERS = ["host", "keep-alive", "transfer-encoding", "upgrade",
 const BLOCKED_PORTS = new Set([1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080]);
 
 const send = (request: Request, viaNodeHttp: boolean) => (viaNodeHttp ? nodeHttpFetch(request) : original(request));
-
-const isAbort = (e: unknown) => e instanceof DOMException && (e.name === "AbortError" || e.name === "TimeoutError");
 
 /** Why Node's `fetch failed`: the cause's message, or its code when the message is empty (an AggregateError from a refused connection). */
 function reasonOf(e: unknown): string {
@@ -247,12 +258,20 @@ async function answer(request: Request, ask: Ask, shown: string, cache: Cache, i
 	let response: Response | undefined;
 	let failure: string | undefined;
 	let thrown: unknown;
+	let bytes: Uint8Array | undefined;
 	try {
 		response = await send(request, viaNodeHttp);
+		// A connection can fail after the headers arrive. Only a complete body replaces a copy.
+		if (response.ok) bytes = new Uint8Array(await response.arrayBuffer());
 		// 5xx, or 429 (asked too often): the server's trouble, not the request's.
 		if (response.status >= 500 || response.status === 429) failure = `answered ${response.status}`;
 	} catch (e) {
-		if (isAbort(e) && (e as DOMException).name !== "TimeoutError") throw e;
+		response = undefined;
+		if (request.signal.aborted) {
+			e = request.signal.reason;
+			if (!(e instanceof DOMException && e.name === "TimeoutError")) throw e;
+		}
+		if (e instanceof DOMException && e.name === "AbortError") throw e;
 		thrown = worded(e, shown);
 		failure = (e as DOMException).name === "TimeoutError" ? "timed out (TimeoutError)" : reasonOf(e);
 	}
@@ -266,14 +285,12 @@ async function answer(request: Request, ask: Ask, shown: string, cache: Cache, i
 	}
 	counts.asked++;
 	if (failure !== undefined && response === undefined) throw thrown;
-	if (response && response.status >= 200 && response.status < 300) {
-		// Read now, to save it and to hand the build a response that has its body in hand. The
-		// body is decoded, so what described its encoding goes, as 0.7's HTTP library dropped it.
-		const bytes = new Uint8Array(await response.arrayBuffer());
+	if (response && bytes) {
+		// The body is decoded, so drop the headers that described its encoding.
 		const codings = (response.headers.get("content-encoding") ?? "").toLowerCase().split(",").map((c) => c.trim()).filter((c) => c !== "");
 		const decoded = codings.length > 0 && codings.every((c) => DECODED.has(c));
 		const headers = [...response.headers].filter(([k]) => !decoded || (k !== "content-encoding" && k !== "content-length"));
-		const reply: Reply = { status: response.status, statusText: response.statusText, redirected: response.redirected, headers, body: bytes };
+		const reply: Reply = { finalUrl: response.redirected ? response.url : undefined, status: response.status, statusText: response.statusText, redirected: response.redirected, headers, body: bytes };
 		try { await save(ask, reply); } catch (e) {
 			warn(warning("fetch", `fetch: couldn't save ${shown} in ${cacheDir}: ${(e as Error).message}`));
 		}
@@ -403,14 +420,16 @@ function toResponse({ stream: { Readable, pipeline }, zlib }: Modules, res: Inco
 // ---- saved responses --------------------------------------------------------------------------
 
 interface Ask { method: string; url: string; headers: Array<[string, string]>; body: Uint8Array }
-interface Reply { status: number; statusText: string; redirected: boolean; headers: Array<[string, string]>; body: Uint8Array }
+interface Reply { finalUrl?: string; status: number; statusText: string; redirected: boolean; headers: Array<[string, string]>; body: Uint8Array }
 
 /**
- * The files a request's saved response is in: `<key>.json` (the status, headers and when it was
- * saved) and `<key>.body`. The key covers the method, URL, request headers and body, so a
- * different query or token is a different entry. Neither the URL nor the request headers are
- * written anywhere: an API key is often in one of them, and CI caches keep this folder. The key is
- * 0.7's, so a folder it filled still answers.
+ * The files a request's saved response is in: `<key>.json` (the status, headers, when it was
+ * saved, and its body's file and digest) and that body, `<key>.<digest>-<random>.body`, a file of
+ * its own for each save. The key covers the method, URL, request headers and body, so a different
+ * query or token is a different entry. Neither the request URL nor the request headers are written
+ * anywhere: an API key is often in one of them, and CI caches keep this folder. The key is 0.7's,
+ * so a folder it filled still answers. Up to 0.19 the body was `<key>.body`, with no digest, which
+ * is still read (and removed by the next save).
  */
 function cachePaths(ask: Ask): [string, string] {
 	const hash = createHash("sha256");
@@ -442,13 +461,48 @@ function saved(ask: Ask): (Reply & { old: number }) | undefined {
 	if (kept) return { ...kept.reply, old: Math.max(0, Date.now() - kept.savedAt * 1000) };
 	try {
 		const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
-		const body = fs.readFileSync(bodyPath);
+		// A copy from 0.19 or before has no digest, and its body is `<key>.body`.
+		const own = meta.sha256 === undefined ? bodyPath : bodyOf(metaPath, meta);
+		if (own === undefined) return undefined;
+		const body = fs.readFileSync(own);
+		if (meta.sha256 !== undefined && digest(body) !== meta.sha256) return undefined;
+		if (meta.redirected && !publicRedirect(meta.finalUrl)) return undefined;
 		if (!Number.isInteger(meta.savedAt) || !Number.isInteger(meta.status) || !Array.isArray(meta.headers)) return undefined;
 		const headers = (meta.headers as unknown[]).flatMap((pair) => Array.isArray(pair) && typeof pair[0] === "string" && typeof pair[1] === "string" ? [[pair[0], pair[1]] as [string, string]] : []);
-		return { status: meta.status, statusText: typeof meta.statusText === "string" ? meta.statusText : "", redirected: meta.redirected === true, headers, body, old: Math.max(0, Date.now() - meta.savedAt * 1000) };
+		return { finalUrl: meta.redirected ? meta.finalUrl : undefined, status: meta.status, statusText: typeof meta.statusText === "string" ? meta.statusText : "", redirected: meta.redirected === true, headers, body, old: Math.max(0, Date.now() - meta.savedAt * 1000) };
 	} catch {
 		return undefined;
 	}
+}
+
+/** The body file a copy's metadata names, beside it, or nothing when it names none of its own key's. */
+function bodyOf(metaPath: string, meta: unknown): string | undefined {
+	const name = (meta as { body?: unknown } | null)?.body;
+	const key = path.basename(metaPath, ".json");
+	if (typeof name !== "string" || !new RegExp(`^${key}\\.[0-9a-f]{16}-[0-9a-f]{12}\\.body$`).test(name)) return undefined;
+	return path.join(path.dirname(metaPath), name);
+}
+
+/** The body file the copy on disk names now, or nothing. */
+async function currentBody(metaPath: string): Promise<string | undefined> {
+	try { return bodyOf(metaPath, JSON.parse(await fs.promises.readFile(metaPath, "utf8"))); } catch { return undefined; }
+}
+
+/** Called between a save's body and its metadata, for tests: a write cut short there, or another one beside it. */
+let betweenBodyAndMeta: (() => Promise<void> | void) | undefined;
+export function pauseSavesForTest(hook: (() => Promise<void> | void) | undefined): void {
+	betweenBodyAndMeta = hook;
+}
+
+function digest(body: Uint8Array): string {
+	return createHash("sha256").update(body).digest("hex");
+}
+
+// Signed redirects often carry credentials in the query. Keep those in memory only.
+function publicRedirect(value: unknown): boolean {
+	if (typeof value !== "string" || !URL.canParse(value)) return false;
+	const url = new URL(value);
+	return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !/[?#]/.test(value);
 }
 
 let writes = 0;
@@ -456,7 +510,14 @@ let writes = 0;
 async function save(ask: Ask, reply: Reply): Promise<void> {
 	const [metaPath, bodyPath] = cachePaths(ask);
 	await fs.promises.mkdir(cacheDir, { recursive: true });
+	const sha256 = digest(reply.body);
+	// A name no other save uses, this process's or another's, so a save never writes over the body
+	// the metadata names now, and the one it later removes is one only its own metadata named.
+	const bodyFile = path.join(cacheDir, `${path.basename(metaPath, ".json")}.${sha256.slice(0, 16)}-${randomBytes(6).toString("hex")}.body`);
 	const meta = {
+		body: path.basename(bodyFile),
+		sha256,
+		finalUrl: reply.finalUrl,
 		method: ask.method,
 		status: reply.status,
 		statusText: reply.statusText,
@@ -466,20 +527,36 @@ async function save(ask: Ask, reply: Reply): Promise<void> {
 		savedAt: Math.floor(Date.now() / 1000),
 	};
 	savedThisBuild.set(metaPath, { reply: { ...reply, headers: meta.headers }, savedAt: meta.savedAt });
-	// Each file is written beside its place and moved in, so a request for the same thing at the
-	// same moment never reads (or leaves) half a file.
-	const put = async (file: string, bytes: Uint8Array | string) => {
-		const temp = `${file.replace(/\.[^./\\]+$/, "")}.${process.pid}-${writes++}.tmp`;
-		try {
-			await fs.promises.writeFile(temp, bytes);
-			await fs.promises.rename(temp, file);
-		} catch (e) {
-			await fs.promises.rm(temp, { force: true });
-			throw e;
-		}
-	};
-	await put(bodyPath, reply.body);
-	await put(metaPath, JSON.stringify(meta, null, 2));
+	if (reply.redirected && !publicRedirect(reply.finalUrl)) {
+		// Retire any previous copy for this key, so no other destination answers for it.
+		const named = await currentBody(metaPath);
+		for (const file of [metaPath, named, bodyPath]) if (file !== undefined) await fs.promises.rm(file, { force: true });
+		return;
+	}
+	// The body first, under its own name: until the metadata names it, the copy saved before still
+	// answers, so a save cut short (a killed build, a full disk) leaves the last good copy.
+	try {
+		await fs.promises.writeFile(bodyFile, reply.body, { flag: "wx" });
+		await betweenBodyAndMeta?.();
+	} catch (e) {
+		await fs.promises.rm(bodyFile, { force: true });
+		throw e;
+	}
+	// The metadata is written beside its place and moved in, so a request at the same moment reads
+	// the old copy or the new one, never half a file.
+	const replaced = await currentBody(metaPath);
+	const temp = path.join(cacheDir, `${path.basename(metaPath, ".json")}.${process.pid}-${writes++}.tmp`);
+	try {
+		await fs.promises.writeFile(temp, JSON.stringify(meta, null, 2));
+		await fs.promises.rename(temp, metaPath);
+	} catch (e) {
+		for (const file of [temp, bodyFile]) await fs.promises.rm(file, { force: true });
+		throw e;
+	}
+	// Then the bodies nothing names: the one this metadata replaced (only its own save's metadata
+	// ever named it, so another save's copy is never the one removed), and 0.19's `<key>.body`, so an
+	// older ssqch reading this folder finds no copy rather than this metadata with an older body.
+	for (const file of [replaced, bodyPath]) if (file !== undefined && file !== bodyFile) await fs.promises.rm(file, { force: true });
 }
 
 /** A response with `reply`'s parts. `Response`'s own `url`, `redirected` and `type` are read-only, so they're set on the instance (`type` is `"basic"`, as a network response's is). */
@@ -496,8 +573,7 @@ function make(reply: Reply, url: string): Response {
 function fromCache(copy: Reply, url: string, how: "hit" | "stale"): Response {
 	const headers = copy.headers.filter(([k]) => k.toLowerCase() !== "x-ssqch-cache");
 	headers.push(["x-ssqch-cache", how]);
-	// The response's own URL isn't saved (see `save`); the request's stands in for it.
-	return make({ ...copy, headers }, url);
+	return make({ ...copy, headers }, copy.finalUrl ?? url);
 }
 
 function age(ms: number): string {

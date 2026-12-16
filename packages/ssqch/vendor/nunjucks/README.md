@@ -35,4 +35,6 @@ Everything else ssqch adds (its filters, tests, globals, tags from a site's func
 
 ## Updating
 
-There's nothing upstream to take: nunjucks' repository has had no release since 3.2.4. A security fix found there would be applied here by hand, with a comment, like the changes above.
+Run `npm audit` in `packages/ssqch/` to check the locked dependencies, including libraries bundled into ssqch and the external sharp package. The published package lists only sharp. Check the local fork separately because its version differs from upstream.
+
+Compare `npm view nunjucks version` and [upstream advisories](https://github.com/mozilla/nunjucks/security/advisories) with the 3.2.4 baseline in commit `3a501c9`. From the repository root, review `git diff 3a501c9 -- packages/ssqch/vendor/nunjucks/src` for local changes that overlap each fix. Apply relevant fixes here with an `ssqch:` comment and regression tests for the affected template engines.

@@ -10,11 +10,11 @@
 // options and module exports, the command line's grammar for commands, and `BUILTIN_FILTERS`
 // for template functions. A test checks that every name `ssqch capabilities` lists has a
 // description and a section. Ported from `crates/ssqch/src/docs.rs`.
-import yaml from "js-yaml";
 import { longHelp } from "../args.ts";
 import type { Grammar } from "../args.ts";
 import { bundled, bundledNames, types } from "../bundled.ts";
 import { configOptions } from "../config.ts";
+import { loadYaml } from "../data.ts";
 import { red } from "../diagnostics.ts";
 import * as equivalents from "../equivalents.ts";
 import type { Equivalent } from "../equivalents.ts";
@@ -36,7 +36,7 @@ const SITE_URL = "https://sitesquatch.dev";
  */
 export function docsPage(text: string): { title: string; body: string; wordSearch: boolean } {
 	const front = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
-	const data = front ? (yaml.load(front[1]) as Record<string, unknown> | null) ?? {} : {};
+	const data = front ? (loadYaml(front[1]) as Record<string, unknown> | null) ?? {} : {};
 	return { title: String(data.title ?? ""), body: front ? text.slice(front[0].length) : text, wordSearch: data.wordSearch !== false };
 }
 
@@ -69,7 +69,7 @@ export function docsText(): string {
 
 /** The docs pages' files, in `nav.yml`'s order, without the trailheads. */
 function docsFiles(): string[] {
-	const nav = (yaml.load(bundled("docs/nav.yml")) as Array<{ pages: unknown[] }> | null) ?? [];
+	const nav = (loadYaml(bundled("docs/nav.yml")) as Array<{ pages: unknown[] }> | null) ?? [];
 	return nav.flatMap((group) => group.pages).filter((p): p is string => typeof p === "string" && !p.startsWith("trailheads/"));
 }
 
@@ -802,7 +802,7 @@ function from(generator: string, json: boolean): string {
 function pageNamed(query: string): { file: string; title?: string; trailhead?: string } | undefined {
 	const name = query.trim().replace(/^.*\/docs\//, "").replace(/^\/+|\/+$/g, "").replace(/\.md$/, "");
 	if (!/^[\w-]+(\/[\w-]+)?$/.test(name)) return undefined;
-	const nav = (yaml.load(bundled("docs/nav.yml")) as Array<{ pages: unknown[] }> | null) ?? [];
+	const nav = (loadYaml(bundled("docs/nav.yml")) as Array<{ pages: unknown[] }> | null) ?? [];
 	const files = nav.flatMap((group) => group.pages).filter((p): p is string => typeof p === "string");
 	const file = files.find((f) => f.replace(/\.md$/, "") === name || (!name.includes("/") && f.replace(/\.md$/, "").split("/").pop() === name));
 	if (file === undefined) return undefined;

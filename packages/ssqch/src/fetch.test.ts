@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -6,13 +7,17 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import zlib from "node:zlib";
 import { takeWarnings, capture } from "./diagnostics.ts";
-import { installFetch, summary } from "./fetch.ts";
+import { installFetch, pauseSavesForTest, summary } from "./fetch.ts";
 import { VERSION } from "./version.ts";
 
 let server: http.Server;
 let base = "";
 let count = 0;
 let flaky = 0;
+let interrupted = false;
+let hanging = false;
+let signing = false;
+let cancel: AbortController | undefined;
 let active = 0;
 let mostActive = 0;
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "ssqch-fetch-"));
@@ -20,6 +25,30 @@ const cacheDir = path.join(root, ".cache/ssqch/fetch");
 
 before(async () => {
 	server = http.createServer((req, res) => {
+		if (req.url === "/signing" && !signing) {
+			res.writeHead(200, { connection: "close", "content-length": "6" });
+			res.end("public");
+			return;
+		}
+		if (req.url === "/latest" || req.url === "/signed" || req.url === "/signing") {
+			res.writeHead(302, { location: req.url === "/latest" ? "/issues/42/data" : "/data?key=private-signature" });
+			res.end();
+			return;
+		}
+		if (hanging && req.url!.startsWith("/issues/")) {
+			// Headers and part of the body, then nothing: the request's own timeout ends it.
+			res.writeHead(200, { "content-length": "100" });
+			res.write("partial");
+			return;
+		}
+		if (interrupted && req.url!.startsWith("/issues/")) {
+			res.writeHead(200, { connection: "close", "content-length": "100" });
+			res.write("partial", () => setTimeout(() => {
+				if (cancel) cancel.abort(new Error("stop reading"));
+				else res.destroy();
+			}, 30));
+			return;
+		}
 		if (req.url!.startsWith("/slow")) {
 			active++;
 			mostActive = Math.max(mostActive, active);
@@ -244,4 +273,203 @@ test("requests that never go out aren't counted, and a bad URL is 0.7's TypeErro
 	await fails(`${base}/count`, { method: "GET", body: "x" });
 	await fails(`${base}/count`, { signal: AbortSignal.abort() });
 	assert.equal(summary(), undefined);
+});
+
+test("clones carry cache duration and URL credentials through an offline read", async () => {
+	const request = new Request(base.replace("http://", "http://ranger:cone@") + "/echo?clone", { cache: "1h" } as object);
+	const clone = request.clone().clone();
+	assert.equal(clone.cache, "1h");
+	await fetch(request);
+	summary();
+	process.env.SSQCH_OFFLINE = "1";
+	try {
+		const reply = await fetch(clone);
+		assert.equal(reply.headers.get("x-ssqch-cache"), "hit");
+		assert.match(await reply.text(), /Basic /);
+	} finally {
+		delete process.env.SSQCH_OFFLINE;
+	}
+});
+
+test("redirects resolve links identically from memory, disk and after a broken refresh", async () => {
+	const url = base + "/latest";
+	const check = (reply: Response, hit: string | null) => {
+		assert.equal(reply.headers.get("x-ssqch-cache"), hit);
+		assert.equal(new URL("cover.jpg", reply.url).href, base + "/issues/42/cover.jpg");
+	};
+	check(await fetch(url, { cache: "reload" }), null);
+	check(await fetch(url, { cache: "force-cache" }), "hit");
+	summary();
+	const offline = execFileSync(process.execPath, ["--input-type=module", "-e", `
+		import { installFetch } from "${new URL("./fetch.ts", import.meta.url).href}";
+		installFetch(process.argv[1]);
+		const response = await fetch(process.argv[2], { cache: "force-cache" });
+		process.stdout.write(new URL("cover.jpg", response.url).href);
+	`, root, url], { env: { ...process.env, SSQCH_OFFLINE: "1" }, encoding: "utf8" });
+	assert.equal(offline, base + "/issues/42/cover.jpg");
+	takeWarnings();
+	interrupted = true;
+	try {
+		const stale = await fetch(url, { cache: "reload" });
+		check(stale, "stale");
+		assert.equal(await stale.text(), "ok");
+		assert.equal(takeWarnings().length, 1);
+		assert.match(summary()!, /^1 request, 1 from the cache .*1 out of date/);
+		await assert.rejects(fetch(base + "/issues/new", { cache: "reload" }));
+		cancel = new AbortController();
+		await assert.rejects(fetch(url, { cache: "reload", signal: cancel.signal }), /stop reading/);
+		assert.equal(takeWarnings().length, 0);
+	} finally {
+		cancel = undefined;
+		interrupted = false;
+	}
+	summary();
+	// A timeout while the body is on its way is a failed refresh too.
+	hanging = true;
+	try {
+		const late = await fetch(url, { cache: "reload", signal: AbortSignal.timeout(200) });
+		check(late, "stale");
+		assert.equal(await late.text(), "ok");
+		assert.match(takeWarnings()[0].message, /timed out \(TimeoutError\); using the copy saved/);
+		assert.match(summary()!, /1 out of date/);
+	} finally {
+		hanging = false;
+	}
+});
+
+test("signed destinations stay in memory", async () => {
+	const url = base + "/signed";
+	const reply = await fetch(url, { cache: "reload" });
+	assert.equal((await fetch(url, { cache: "only-if-cached" })).url, reply.url);
+	summary();
+	for (const file of fs.readdirSync(cacheDir)) assert.ok(!fs.readFileSync(path.join(cacheDir, file), "utf8").includes("private-signature"));
+	await assert.rejects(fetch(url, { cache: "only-if-cached" }), /no saved copy/);
+});
+
+test("a destination that isn't kept takes the key's older copy with it", async () => {
+	const before = new Set(fs.readdirSync(cacheDir));
+	const url = base + "/signing";
+	await fetch(url, { cache: "reload" });
+	summary();
+	const files = fs.readdirSync(cacheDir).filter((file) => !before.has(file));
+	assert.deepEqual(files.map((file) => file.replace(/^[^.]+/, "").replace(/^\.[0-9a-f]{16}-[0-9a-f]{12}\.body$/, ".<digest>.body")).sort(), [".<digest>.body", ".json"]);
+	// Left by an older ssqch beside the new copy: it goes too.
+	fs.writeFileSync(path.join(cacheDir, files[0].replace(/\..*$/, ".body")), "older");
+	signing = true;
+	try {
+		assert.match((await fetch(url, { cache: "reload" })).url, /private-signature/);
+		summary();
+		assert.deepEqual(fs.readdirSync(cacheDir).filter((file) => !before.has(file)), []);
+	} finally {
+		signing = false;
+	}
+});
+
+test("a body replaced before its metadata is a miss", async () => {
+	const before = new Set(fs.readdirSync(cacheDir));
+	const url = base + "/count?interrupted";
+	await Promise.all([fetch(url, { cache: "reload" }), fetch(url, { cache: "reload" })]);
+	summary();
+	// The body the metadata names (two saves at once can leave the other's beside it, named by nothing).
+	fs.writeFileSync(path.join(cacheDir, bodiesOf(before).named), "another generation");
+	await assert.rejects(fetch(url, { cache: "only-if-cached" }), /no saved copy/);
+});
+
+test("legacy copies still work unless the final redirect destination is missing", async () => {
+	const before = new Set(fs.readdirSync(cacheDir));
+	const url = base + "/legacy";
+	await fetch(url, { cache: "reload" });
+	summary();
+	const file = path.join(cacheDir, fs.readdirSync(cacheDir).find((name) => !before.has(name) && name.endsWith(".json"))!);
+	const meta = JSON.parse(fs.readFileSync(file, "utf8"));
+	delete meta.sha256;
+	fs.writeFileSync(file, JSON.stringify(meta));
+	fs.writeFileSync(file.replace(/\.json$/, ".body"), "legacy");
+	assert.equal(await (await fetch(url, { cache: "only-if-cached" })).text(), "legacy");
+	meta.redirected = true;
+	fs.writeFileSync(file, JSON.stringify(meta));
+	await assert.rejects(fetch(url, { cache: "only-if-cached" }), /no saved copy/);
+	// A refresh writes the new layout and removes the old body, so an older ssqch finds no copy
+	// rather than this metadata with that body.
+	await fetch(url, { cache: "reload" });
+	summary();
+	assert.equal(fs.existsSync(file.replace(/\.json$/, ".body")), false);
+	const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+	assert.ok(saved.sha256);
+	assert.equal(fs.readFileSync(path.join(cacheDir, saved.body), "utf8"), "ok");
+});
+
+/** What a new process reads for `url` offline, from the cache alone: the in-memory copy can't hide the disk's. */
+function readFresh(url: string): Promise<string> {
+	return new Promise((resolve, reject) => execFile(process.execPath, ["--input-type=module", "-e", `
+		import { installFetch } from "${new URL("./fetch.ts", import.meta.url).href}";
+		installFetch(process.argv[1]);
+		try { process.stdout.write(await (await fetch(process.argv[2], { cache: "force-cache" })).text()); } catch (e) { process.stdout.write("miss: " + e.message); }
+	`, root, url], { env: { ...process.env, SSQCH_OFFLINE: "1" }, encoding: "utf8" }, (e, out) => (e ? reject(e) : resolve(out))));
+}
+
+/** The bodies saved for `url`'s key and the one its metadata names. */
+function bodiesOf(before: Set<string>): { named: string; bodies: string[] } {
+	const files = fs.readdirSync(cacheDir).filter((file) => !before.has(file));
+	const meta = files.find((file) => file.endsWith(".json"))!;
+	return { named: JSON.parse(fs.readFileSync(path.join(cacheDir, meta), "utf8")).body, bodies: files.filter((file) => file.endsWith(".body")).sort() };
+}
+
+test("a save cut short leaves the last good copy", async () => {
+	const before = new Set(fs.readdirSync(cacheDir));
+	const url = base + "/count?cut-short";
+	const first = await (await fetch(url, { cache: "reload" })).text();
+	summary();
+	// A build killed between the new body and its metadata.
+	const killed = await new Promise<number | null>((resolve) => execFile(process.execPath, ["--input-type=module", "-e", `
+		import { installFetch, pauseSavesForTest } from "${new URL("./fetch.ts", import.meta.url).href}";
+		installFetch(process.argv[1]);
+		pauseSavesForTest(() => process.exit(3));
+		await fetch(process.argv[2], { cache: "reload" });
+	`, root, url], (e) => resolve(e ? (e as { code?: number }).code ?? null : 0)));
+	assert.equal(killed, 3);
+	assert.equal(await readFresh(url), first);
+	// Its body is left behind, unnamed, and the next save leaves it be; the copy is still whole.
+	assert.equal(bodiesOf(before).bodies.length, 2);
+	const next = await (await fetch(url, { cache: "reload" })).text();
+	summary();
+	assert.notEqual(next, first);
+	assert.equal(await readFresh(url), next);
+	const { named, bodies } = bodiesOf(before);
+	assert.ok(bodies.includes(named) && bodies.length === 2, bodies.join(", "));
+});
+
+test("two saves for one key each leave a whole copy", async () => {
+	const before = new Set(fs.readdirSync(cacheDir));
+	const url = base + "/count?two-writers";
+	await fetch(url, { cache: "reload" });
+	summary();
+	for (const order of ["first finishes first", "second finishes first"]) {
+		// Each save stops after its body until it's let go; both wait there before either goes on.
+		const paused: Array<() => void> = [];
+		let bothPaused!: () => void;
+		const both = new Promise<void>((resolve) => { bothPaused = resolve; });
+		pauseSavesForTest(() => new Promise<void>((resolve) => {
+			paused.push(resolve);
+			if (paused.length === 2) bothPaused();
+		}));
+		const replies = [fetch(url, { cache: "reload" }).then((r) => r.text()), fetch(url, { cache: "reload" }).then((r) => r.text())];
+		await both;
+		// Both bodies are written and neither metadata is: the copy before them answers.
+		const old = await readFresh(url);
+		assert.doesNotMatch(old, /^miss/, order);
+		pauseSavesForTest(undefined);
+		const [one, two] = order === "first finishes first" ? [paused[0], paused[1]] : [paused[1], paused[0]];
+		one();
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		const between = await readFresh(url);
+		assert.doesNotMatch(between, /^miss/, order);
+		two();
+		const texts = await Promise.all(replies);
+		summary();
+		const last = await readFresh(url);
+		assert.ok(texts.includes(last), `${order}: ${last} is one of ${texts.join(", ")}`);
+		const { named, bodies } = bodiesOf(before);
+		assert.ok(bodies.includes(named), `${order}: ${named} in ${bodies.join(", ")}`);
+	}
 });

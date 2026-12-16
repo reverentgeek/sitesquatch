@@ -80,3 +80,11 @@ test("a page is otherwise left as it was written", () => {
 	const untouched = "<!doctype html>\n<!-- <a href=\"/in-a-comment/\"> -->\n<textarea><a href=\"/in-text/\"></textarea>\n<p title=\"a > b\" data-x='/y/'>1 < 2</p>\n";
 	assert.equal(rewriteBase(untouched, "/repo"), untouched);
 });
+
+test("base keeps mixed-case CSS functions and raw query separators", () => {
+	for (const css of ["URL(/pine)", "url(/pine?a=1&b=2)", "UrL('/pine?a=1&amp;b=2')", "URL(//cdn/pine)"]) {
+		for (const html of [`<style>a{background:${css}}</style>`, `<p style="background:${css}"></p>`]) {
+			assert.equal(rewriteBase(html, "/repo"), html.replace("(/pine", "(/repo/pine").replace("('/pine", "('/repo/pine"));
+		}
+	}
+});

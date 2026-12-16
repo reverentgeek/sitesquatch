@@ -1,9 +1,9 @@
 // Front matter, data files and the data cascade's merge.
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "js-yaml";
+import * as yaml from "js-yaml";
 import { parse as parseToml, TomlDate, TomlError } from "smol-toml";
-import { BuildError, context } from "./diagnostics.ts";
+import { BuildError, context, warn, warning } from "./diagnostics.ts";
 
 /**
  * The build's time: `now()` in templates, and the date of a page that has none of its own.
@@ -41,7 +41,7 @@ export const typeOf = (v: unknown): string => typeof v;
  * Splits front matter from a template body: `---` YAML (or `---yaml`, `---json`, `---toml`), or
  * `+++` TOML. A file without front matter is all body.
  */
-export function parseFrontMatter(src: string): { data: Data; body: string; duplicate?: { key: string; line: number } } {
+export function parseFrontMatter(src: string): { data: Data; body: string; duplicate?: { key: string; line: number }; indented?: number[] } {
 	let format: "yaml" | "json" | "toml";
 	let fence: string;
 	let rest: string;
@@ -83,15 +83,19 @@ export function parseFrontMatter(src: string): { data: Data; body: string; dupli
 				try { value = readToml(text); } catch (e) { throw new BuildError(`invalid TOML front matter: ${tomlReason(e, FENCE_LINES)}`); }
 				return { data: frontMatterObject(value, "TOML"), body };
 			}
-			try { return { data: parseYaml(text), body }; } catch (e) {
+			try {
+				if (text.trim() === "") return { data: {}, body };
+				const { value, indented } = readYaml(text);
+				return { data: yamlData(value), body, ...(indented.length ? { indented: indented.map((line) => line + 1 + FENCE_LINES) } : {}) };
+			} catch (e) {
 				// A key written twice (a translation that kept the English `title:`): the last one
 				// wins, as in Jekyll (Ruby's YAML), and the page says which (www.ruby-lang.org's 4 posts).
 				if (e instanceof yaml.YAMLException && /duplicated mapping key/.test(e.reason)) {
 					try {
-						const value = yaml.load(text, { schema: YAML_SCHEMA, json: true });
+						const { value, indented } = readYaml(text, { json: true });
 						const line = e.mark ? e.mark.line + 1 : 0;
 						const key = e.mark ? /^\s*["']?([^"':]+)["']?\s*:/.exec(text.split("\n")[e.mark.line] ?? "")?.[1]?.trim() : undefined;
-						return { data: frontMatterObject(value ?? {}, "YAML"), body, duplicate: { key: key ?? "", line } };
+						return { data: frontMatterObject(value ?? {}, "YAML"), body, duplicate: { key: key ?? "", line }, ...(indented.length ? { indented: indented.map((l) => l + 1 + FENCE_LINES) } : {}) };
 					} catch { /* the error below says what's wrong */ }
 				}
 				const hint = colonHint(e, text);
@@ -108,48 +112,147 @@ function frontMatterObject(v: unknown, format: string): Data {
 	throw new BuildError(`${format} front matter must be an object, not ${Array.isArray(v) || v === null ? "object" : typeof v}`);
 }
 
-// js-yaml's default schema with one change: its timestamps are made with `Date.UTC`, which
-// reads the years 0 to 99 as 1900 to 1999 (`0099-12-31` was 1999). The 1900 years it added are
-// taken back off, after any offset in the text has moved the date.
-// (`@types/js-yaml` leaves out the built-in types, which js-yaml exports as `types`.)
-type BuiltIn = yaml.Type & { resolve(text: string): boolean; construct(text: string): unknown; represent?: (value: object) => string };
-const types = (yaml as unknown as { types: Record<"timestamp" | "merge" | "binary" | "omap" | "pairs" | "set", BuiltIn> }).types;
-const timestamp = types.timestamp;
-const YAML_SCHEMA = yaml.CORE_SCHEMA.extend({
-	implicit: [
-		new yaml.Type("tag:yaml.org,2002:timestamp", {
-			kind: "scalar",
-			resolve: timestamp.resolve,
-			construct(text: string) {
-				// A day that doesn't exist (`2026-02-30`) stays text, as 0.7 kept it, where js-yaml
-				// would roll it over to March 2: a schema can say so, and nothing moves silently.
-				const [year, month, day] = text.slice(0, 10).split("-").map(Number);
-				const real = new Date(Date.UTC(2000, month - 1, day));
-				if (month < 1 || month > 12 || real.getUTCMonth() !== month - 1 || (month === 2 && day === 29 && !leapYear(year))) return text;
-				if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(text.trim())) return dayDate(year, month, day);
-				const date = timestamp.construct(text) as Date;
-				if (year < 100) date.setUTCFullYear(date.getUTCFullYear() - 1900);
-				return date;
-			},
-			instanceOf: Date,
-			represent: timestamp.represent,
-		}),
-		types.merge,
-	],
-	explicit: [types.binary, types.omap, types.pairs, types.set],
-});
+// The YAML schema front matter and data files are read with: what js-yaml 4 read by default (its
+// core schema with timestamps, `<<` merges, and `!!binary`, `!!omap`, `!!pairs` and `!!set`), so a
+// page means what it meant before js-yaml 5, which reads YAML 1.2's core schema alone:
+//
+// - Numbers by js-yaml 4.3's rules (`0b101`, `-0x1F` and `+12` are numbers; `+.5` is text), and
+//   digit separators (`1_000`) by 4.1's, which 4.3 stopped reading as numbers.
+// - A date (`2026-01-02`) is that day (`dayDate`, which `localDays` moves into the machine's time
+//   zone), and a day that doesn't exist (`2026-02-30`) stays text, as 0.7 kept it.
+// - A mapping's key that isn't text (`[1, 2]: x`) becomes text, and `!!set` is an object of nulls.
 
-const leapYear = (year: number) => (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+// js-yaml 4.3's integers (its `type/int.js`): decimal, `0b`, `0x` and `0o`, any of them signed.
+function v4Integer(text: string): number | typeof yaml.NOT_RESOLVED {
+	const found = /^([-+]?)(?:0b([01]+)|0x([0-9a-fA-F]+)|0o([0-7]+)|([0-9]+))$/.exec(text);
+	if (!found) return yaml.NOT_RESOLVED;
+	const [, sign, binary, hex, octal, decimal] = found;
+	// A lone `0` has no sign (`-0` is 0), as 4.3 read it.
+	if (decimal === "0") return 0;
+	const value = (sign === "-" ? -1 : 1) * (binary !== undefined ? Number.parseInt(binary, 2) : hex !== undefined ? Number.parseInt(hex, 16) : octal !== undefined ? Number.parseInt(octal, 8) : Number.parseInt(decimal, 10));
+	return Number.isFinite(value) ? value : yaml.NOT_RESOLVED;
+}
 
-/** YAML text as a value, by js-yaml's rules and with the years before 100 kept. */
-export function loadYaml(text: string): unknown {
-	return yaml.load(text, { schema: YAML_SCHEMA });
+// And its floats (`type/float.js`): a sign only before digits or `.inf`, and a number too large to
+// be finite stays text.
+const V4_FLOAT = /^(?:[-+]?[0-9]+(?:\.[0-9]*)?(?:[eE][-+]?[0-9]+)?|\.[0-9]+(?:[eE][-+]?[0-9]+)?|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$/;
+function v4Float(text: string): number | typeof yaml.NOT_RESOLVED {
+	if (!V4_FLOAT.test(text)) return yaml.NOT_RESOLVED;
+	const lower = text.toLowerCase();
+	const sign = lower[0] === "-" ? -1 : 1;
+	const unsigned = /^[-+]/.test(lower) ? lower.slice(1) : lower;
+	if (unsigned === ".inf") return sign * Number.POSITIVE_INFINITY;
+	if (unsigned === ".nan") return Number.NaN;
+	const value = sign * Number.parseFloat(unsigned);
+	return Number.isFinite(value) ? value : yaml.NOT_RESOLVED;
+}
+
+// 4.1's patterns for a number with a `_` in it, from its `type/int.js` and `type/float.js`.
+const INT_WITH_SEPARATORS = /^[-+]?(?:0b[01_]*[01]|0x[0-9a-fA-F_]*[0-9a-fA-F]|0o[0-7_]*[0-7]|[1-9][0-9_]*[0-9]|0[0-9](?:[0-9_]*[0-9])?)$/;
+const FLOAT_WITH_SEPARATORS = /^[-+]?(?:[0-9][0-9_]*)(?:\.[0-9_]*)?(?:[eE][-+]?[0-9]+)?$|^\.[0-9_]+(?:[eE][-+]?[0-9]+)?$/;
+
+function separated(name: "int" | "float", text: string): number | typeof yaml.NOT_RESOLVED {
+	if (!(name === "int" ? INT_WITH_SEPARATORS : FLOAT_WITH_SEPARATORS).test(text) || text.endsWith("_")) return yaml.NOT_RESOLVED;
+	const digits = text.replaceAll("_", "").toLowerCase();
+	const sign = digits[0] === "-" ? -1 : 1;
+	const unsigned = /^[-+]/.test(digits) ? digits.slice(1) : digits;
+	if (name === "float") return sign * Number.parseFloat(unsigned);
+	const radix = unsigned.startsWith("0b") ? 2 : unsigned.startsWith("0x") ? 16 : unsigned.startsWith("0o") ? 8 : 10;
+	return sign * Number.parseInt(radix === 10 ? unsigned : unsigned.slice(2), radix);
+}
+
+const SET = "tag:yaml.org,2002:set";
+
+const YAML_SCHEMA = yaml.CORE_SCHEMA.withTags(
+	{ ...yaml.intCoreTag, resolve: (text: string) => (text.includes("_") ? separated("int", text) : v4Integer(text)) },
+	{ ...yaml.floatCoreTag, resolve: (text: string) => (text.includes("_") ? separated("float", text) : v4Float(text)) },
+	{
+		...yaml.timestampTag,
+		resolve(text: string, explicit: boolean, tag: string) {
+			const date = yaml.timestampTag.resolve(text, explicit, tag);
+			if (date === yaml.NOT_RESOLVED) return date;
+			const day = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text.trim());
+			return day ? dayDate(Number(day[1]), Number(day[2]), Number(day[3])) : date;
+		},
+	},
+	yaml.mergeTag,
+	yaml.legacyMapTag,
+	yaml.binaryTag,
+	yaml.omapTag,
+	yaml.pairsTag,
+	yaml.defineMappingTag<Data>(SET, {
+		create: () => ({}),
+		addPair(set, key, value) {
+			if (value !== null) return `a !!set's items have no values, and ${String(key)} has one`;
+			setOwn(set, String(key), null);
+			return "";
+		},
+		has: (set, key) => Object.hasOwn(set, String(key)),
+		keys: (set) => Object.keys(set),
+		get: (set, key) => set[String(key)],
+		identify: () => false,
+	}),
+);
+
+/** YAML text as a value, by js-yaml 4's rules (above): empty or comments only is `undefined`, as `load` gave it before. */
+export function loadYaml(text: string, options: { json?: boolean } = {}): unknown {
+	return readYaml(text, options).value;
+}
+
+/** The most lines `readYaml` indents in one text before it says the first error instead. */
+const MAX_INDENTED = 20;
+
+/**
+ * YAML text as a value, and the lines (from 0) that had to be indented to be read: a quoted value
+ * or a `[...]` list that goes on to a line at the left edge (a description wrapped at 100 columns,
+ * as Ghost exports it). js-yaml 4 read that line as part of the value, as Jekyll's YAML does;
+ * js-yaml 5 holds YAML 1.2 to the letter, which wants it indented past its key, and stops the
+ * build with "deficient indentation". The spaces at the start of such a line aren't part of the
+ * value, so it's indented and read again, and means what it meant: the page is built, and a
+ * warning says which line to indent (`indentedLines`).
+ */
+function readYaml(text: string, options: { json?: boolean } = {}): { value: unknown; indented: number[] } {
+	const indented: number[] = [];
+	let first: unknown;
+	for (;;) {
+		try {
+			// `load` throws on a stream with no document in it; `loadAll` says there's none.
+			const documents = yaml.loadAll(text, { schema: YAML_SCHEMA, ...options });
+			if (documents.length > 1) throw new yaml.YAMLException("expected a single document in the stream, but found more");
+			return { value: documents[0], indented };
+		} catch (e) {
+			first ??= e;
+			const mark = e instanceof yaml.YAMLException && e.reason === "deficient indentation" ? e.mark : undefined;
+			// Any other mistake is the YAML's own (indenting moves no line, so its line stands), and a
+			// line that's still short after indenting says what it said the first time.
+			if (!mark) throw e;
+			// And a quote that's never closed would make every line after it a repair, each one a
+			// whole read again: a value wraps onto a line or two, so past a few it's the quote.
+			if (indented.includes(mark.line) || indented.length >= MAX_INDENTED) throw first;
+			indented.push(mark.line);
+			// Past every line above it, which is past its key whatever the key's depth.
+			const start = mark.position - mark.column;
+			let deepest = 0;
+			for (const line of text.slice(0, start).split("\n")) deepest = Math.max(deepest, line.length - line.trimStart().length);
+			text = text.slice(0, start) + " ".repeat(deepest + 1) + text.slice(start);
+		}
+	}
+}
+
+/** The warning for the lines `readYaml` indented, in `where` (a file, or a file's front matter). */
+export function indentedLines(where: string, lines: number[]): string {
+	const more = lines.length > 1 ? ` (and ${lines.length - 1} more line${lines.length > 2 ? "s" : ""} after it)` : "";
+	return `${where}: line ${lines[0]}${more} goes on with the value above it from the left edge. It's read as part of that value, as before, but YAML wants it indented past its key: indent it`;
 }
 
 /** YAML as a site's data: an empty document is no data, and the top level is a mapping. */
 export function parseYaml(src: string): Data {
 	if (src.trim() === "") return {};
-	const value = loadYaml(src);
+	return yamlData(loadYaml(src));
+}
+
+/** A YAML document as a site's data: none is no data, and the top level is a mapping. */
+function yamlData(value: unknown): Data {
 	if (value === null || value === undefined) return {};
 	if (isPlainObject(value)) return value;
 	throw new BuildError("expected a mapping at the top level");
@@ -544,7 +647,7 @@ export const stripBom = (text: string) => (text.charCodeAt(0) === 0xfeff ? text.
 export type DataLoader = (file: string) => unknown | Promise<unknown>;
 
 /** The value of a JSON, YAML or TOML data file. `undefined` means the format isn't one of those. */
-export function loadStaticDataFile(file: string): unknown {
+export function loadStaticDataFile(file: string, shown = file): unknown {
 	const ext = path.extname(file).slice(1);
 	const read = () => {
 		try { return readText(file); } catch (e) { throw context(e, `reading ${file}`); }
@@ -555,7 +658,10 @@ export function loadStaticDataFile(file: string): unknown {
 	}
 	if (ext === "yaml" || ext === "yml") {
 		const text = read();
-		try { return loadYaml(text) ?? null; } catch (e) { throw new BuildError(`invalid YAML in ${file}: ${yamlReason(e)}`); }
+		let loaded: { value: unknown; indented: number[] };
+		try { loaded = readYaml(text); } catch (e) { throw new BuildError(`invalid YAML in ${file}: ${yamlReason(e)}`); }
+		if (loaded.indented.length) warn(warning("data", indentedLines(shown, loaded.indented.map((line) => line + 1)), { file: shown, line: loaded.indented[0] + 1 }));
+		return loaded.value ?? null;
 	}
 	if (ext === "toml") {
 		const text = read();
@@ -571,9 +677,9 @@ export const STATIC_DATA_EXTENSIONS = ["json", "yaml", "yml", "toml"];
  * answer is a promise only when the file's loader gave one, so sites without JavaScript data
  * stay on the synchronous path. `NOT_DATA` means the format isn't known.
  */
-export function loadDataFile(file: string, extra: ReadonlyMap<string, DataLoader>): unknown | Promise<unknown> {
+export function loadDataFile(file: string, extra: ReadonlyMap<string, DataLoader>, shown = file): unknown | Promise<unknown> {
 	const ext = path.extname(file).slice(1);
-	if (STATIC_DATA_EXTENSIONS.includes(ext)) return loadStaticDataFile(file);
+	if (STATIC_DATA_EXTENSIONS.includes(ext)) return loadStaticDataFile(file, shown);
 	const load = extra.get(ext);
 	return load ? load(file) : NOT_DATA;
 }
