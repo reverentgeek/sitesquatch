@@ -11,7 +11,7 @@
 // for one of the standard's blocked ports, or with a `Host`, `Keep-Alive`, `Transfer-Encoding`,
 // `Upgrade` or `Expect` header, goes out through node:http, as fetch would answer it otherwise.
 
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import type { IncomingMessage } from "node:http";
 import type { RequestOptions } from "node:https";
@@ -423,11 +423,13 @@ interface Ask { method: string; url: string; headers: Array<[string, string]>; b
 interface Reply { finalUrl?: string; status: number; statusText: string; redirected: boolean; headers: Array<[string, string]>; body: Uint8Array }
 
 /**
- * The files a request's saved response is in: `<key>.json` (the status, headers and when it was
- * saved) and `<key>.body.v2`. The key covers the method, URL, request headers and body, so a
- * different query or token is a different entry. Neither the request URL nor the request headers are
- * written anywhere: an API key is often in one of them, and CI caches keep this folder. The key is
- * 0.7's, so a folder it filled still answers.
+ * The files a request's saved response is in: `<key>.json` (the status, headers, when it was
+ * saved, and its body's file and digest) and that body, `<key>.<digest>-<random>.body`, a file of
+ * its own for each save. The key covers the method, URL, request headers and body, so a different
+ * query or token is a different entry. Neither the request URL nor the request headers are written
+ * anywhere: an API key is often in one of them, and CI caches keep this folder. The key is 0.7's,
+ * so a folder it filled still answers. Up to 0.19 the body was `<key>.body`, with no digest, which
+ * is still read (and removed by the next save).
  */
 function cachePaths(ask: Ask): [string, string] {
 	const hash = createHash("sha256");
@@ -459,9 +461,10 @@ function saved(ask: Ask): (Reply & { old: number }) | undefined {
 	if (kept) return { ...kept.reply, old: Math.max(0, Date.now() - kept.savedAt * 1000) };
 	try {
 		const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
-		// Older copies keep their body in `<key>.body`, with no digest. A new write never replaces that
-		// file: it writes `.body.v2` and then removes it, so a refresh can't mix two generations.
-		const body = meta.sha256 === undefined ? fs.readFileSync(bodyPath) : fs.readFileSync(bodyPath + ".v2");
+		// A copy from 0.19 or before has no digest, and its body is `<key>.body`.
+		const own = meta.sha256 === undefined ? bodyPath : bodyOf(metaPath, meta);
+		if (own === undefined) return undefined;
+		const body = fs.readFileSync(own);
 		if (meta.sha256 !== undefined && digest(body) !== meta.sha256) return undefined;
 		if (meta.redirected && !publicRedirect(meta.finalUrl)) return undefined;
 		if (!Number.isInteger(meta.savedAt) || !Number.isInteger(meta.status) || !Array.isArray(meta.headers)) return undefined;
@@ -470,6 +473,25 @@ function saved(ask: Ask): (Reply & { old: number }) | undefined {
 	} catch {
 		return undefined;
 	}
+}
+
+/** The body file a copy's metadata names, beside it, or nothing when it names none of its own key's. */
+function bodyOf(metaPath: string, meta: unknown): string | undefined {
+	const name = (meta as { body?: unknown } | null)?.body;
+	const key = path.basename(metaPath, ".json");
+	if (typeof name !== "string" || !new RegExp(`^${key}\\.[0-9a-f]{16}-[0-9a-f]{12}\\.body$`).test(name)) return undefined;
+	return path.join(path.dirname(metaPath), name);
+}
+
+/** The body file the copy on disk names now, or nothing. */
+async function currentBody(metaPath: string): Promise<string | undefined> {
+	try { return bodyOf(metaPath, JSON.parse(await fs.promises.readFile(metaPath, "utf8"))); } catch { return undefined; }
+}
+
+/** Called between a save's body and its metadata, for tests: a write cut short there, or another one beside it. */
+let betweenBodyAndMeta: (() => Promise<void> | void) | undefined;
+export function pauseSavesForTest(hook: (() => Promise<void> | void) | undefined): void {
+	betweenBodyAndMeta = hook;
 }
 
 function digest(body: Uint8Array): string {
@@ -488,8 +510,13 @@ let writes = 0;
 async function save(ask: Ask, reply: Reply): Promise<void> {
 	const [metaPath, bodyPath] = cachePaths(ask);
 	await fs.promises.mkdir(cacheDir, { recursive: true });
+	const sha256 = digest(reply.body);
+	// A name no other save uses, this process's or another's, so a save never writes over the body
+	// the metadata names now, and the one it later removes is one only its own metadata named.
+	const bodyFile = path.join(cacheDir, `${path.basename(metaPath, ".json")}.${sha256.slice(0, 16)}-${randomBytes(6).toString("hex")}.body`);
 	const meta = {
-		sha256: digest(reply.body),
+		body: path.basename(bodyFile),
+		sha256,
 		finalUrl: reply.finalUrl,
 		method: ask.method,
 		status: reply.status,
@@ -502,26 +529,34 @@ async function save(ask: Ask, reply: Reply): Promise<void> {
 	savedThisBuild.set(metaPath, { reply: { ...reply, headers: meta.headers }, savedAt: meta.savedAt });
 	if (reply.redirected && !publicRedirect(reply.finalUrl)) {
 		// Retire any previous copy for this key, so no other destination answers for it.
-		for (const file of [metaPath, bodyPath + ".v2", bodyPath]) await fs.promises.rm(file, { force: true });
+		const named = await currentBody(metaPath);
+		for (const file of [metaPath, named, bodyPath]) if (file !== undefined) await fs.promises.rm(file, { force: true });
 		return;
 	}
-	// Each file is written beside its place and moved in, so a request for the same thing at the
-	// same moment never reads (or leaves) half a file.
-	const put = async (file: string, bytes: Uint8Array | string) => {
-		const temp = `${file.replace(/\.[^./\\]+$/, "")}.${process.pid}-${writes++}.tmp`;
-		try {
-			await fs.promises.writeFile(temp, bytes);
-			await fs.promises.rename(temp, file);
-		} catch (e) {
-			await fs.promises.rm(temp, { force: true });
-			throw e;
-		}
-	};
-	await put(bodyPath + ".v2", reply.body);
-	await put(metaPath, JSON.stringify(meta, null, 2));
-	// The old layout's body goes, once nothing here reads it: an older ssqch reading this folder then
-	// finds no copy, where it would have paired this metadata with an older body.
-	await fs.promises.rm(bodyPath, { force: true });
+	// The body first, under its own name: until the metadata names it, the copy saved before still
+	// answers, so a save cut short (a killed build, a full disk) leaves the last good copy.
+	try {
+		await fs.promises.writeFile(bodyFile, reply.body, { flag: "wx" });
+		await betweenBodyAndMeta?.();
+	} catch (e) {
+		await fs.promises.rm(bodyFile, { force: true });
+		throw e;
+	}
+	// The metadata is written beside its place and moved in, so a request at the same moment reads
+	// the old copy or the new one, never half a file.
+	const replaced = await currentBody(metaPath);
+	const temp = path.join(cacheDir, `${path.basename(metaPath, ".json")}.${process.pid}-${writes++}.tmp`);
+	try {
+		await fs.promises.writeFile(temp, JSON.stringify(meta, null, 2));
+		await fs.promises.rename(temp, metaPath);
+	} catch (e) {
+		for (const file of [temp, bodyFile]) await fs.promises.rm(file, { force: true });
+		throw e;
+	}
+	// Then the bodies nothing names: the one this metadata replaced (only its own save's metadata
+	// ever named it, so another save's copy is never the one removed), and 0.19's `<key>.body`, so an
+	// older ssqch reading this folder finds no copy rather than this metadata with an older body.
+	for (const file of [replaced, bodyPath]) if (file !== undefined && file !== bodyFile) await fs.promises.rm(file, { force: true });
 }
 
 /** A response with `reply`'s parts. `Response`'s own `url`, `redirected` and `type` are read-only, so they're set on the instance (`type` is `"basic"`, as a network response's is). */
