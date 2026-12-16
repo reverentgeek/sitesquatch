@@ -1,5 +1,6 @@
-// EJS, for `.ejs`: the ejs package itself (3.1.10, whose output 0.7 matched with its own copy of
-// EJS's compiler on QuickJS, `crates/sitesquatch-js/src/ejs.js`). What's ssqch's is around it, as
+// EJS, for `.ejs`: the ejs package's reading of a template (`generateSource`, the same code from
+// 3.1.10, whose output 0.7 matched with its own copy of EJS's compiler on QuickJS,
+// `crates/sitesquatch-js/src/ejs.js`, to 7). What's ssqch's is around it, as
 // 0.7 had it: the page's data and the config's functions as variables, includes from the
 // includes folders (and the themes') or from the template's own folder, a date printed in UTC,
 // and errors that name the template and the line.
@@ -109,16 +110,16 @@ function makeEjs(env: EngineEnv): TemplateEngine {
 	const compile = (source: string, name: string): Compiled => {
 		// Most Markdown pages have no tags: their text is their output.
 		if (!source.includes("<%") && !source.includes("%%>")) return { name, text: source };
-		const template = new (ejs as any).Template(source, { client: true, filename: name, async: /\bawait\b/.test(source), compileDebug: true });
+		const async = /\bawait\b/.test(source);
+		const template = new (ejs as any).Template(source, { filename: name, async, compileDebug: true });
 		try {
 			template.generateSource();
 		} catch (e) {
 			const open = unclosed(source);
 			throw new Located(`${name}:${open?.line ?? 1}: ${open ? `this ${open.tag} tag is never closed (with %>)` : (e as Error).message}`);
 		}
-		template.source = BEFORE + template.source + AFTER;
 		try {
-			return { name, fn: template.compile() };
+			return { name, fn: functionFor(BEFORE + template.source + AFTER, template.templateText, name, async) };
 		} catch (e) {
 			// A syntax error in the template's code, at the last tag (JavaScript can't say which line
 			// of the template it was). An unclosed block runs into the code around the template.
@@ -249,6 +250,21 @@ function makeEjs(env: EngineEnv): TemplateEngine {
 		},
 		included: () => [...loaded],
 	};
+}
+
+const AsyncFunction = (async () => {}).constructor as FunctionConstructor;
+
+/**
+ * A template's code as a function of the four things ssqch gives it, the function ejs 3's
+ * `client` option returned: the code between `__line` updates goes in a `try`, and an error
+ * goes to `rethrow` with the template's text and the line it was on. ejs 5 removed `client`,
+ * and ejs 6's own `compile()` copies the data's own properties, which would drop what the page
+ * inherits, so ssqch takes only ejs's reading of the template and builds the function here.
+ */
+function functionFor(code: string, text: string, name: string, async: boolean): Compiled["fn"] {
+	const file = JSON.stringify(name);
+	const body = `var __line = 1\n  , __lines = ${JSON.stringify(text)}\n  , __filename = ${file};\ntry {\n${code}} catch (e) {\n  rethrow(e, __lines, __filename, __line, escapeFn);\n}\n\n//# sourceURL=${file}\n`;
+	return new (async ? AsyncFunction : Function)("locals, escapeFn, include, rethrow", body) as Compiled["fn"];
 }
 
 /** The tags of a template as ejs splits it (`<%`, `%>` and the others between the text). */

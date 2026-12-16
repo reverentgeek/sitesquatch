@@ -109,7 +109,7 @@ test("a JSON error says where, whatever V8 says", () => {
 	assert.throws(() => parseFrontMatter("---json\n{\n  \"a\": 1,\n}\n---\n"), /invalid JSON front matter: .* at line 4 column 1$/);
 });
 
-// js-yaml reads the years 0 to 99 as 1900 to 1999 (Date.UTC's rule); ssqch keeps them.
+// js-yaml 4 read the years 0 to 99 as 1900 to 1999 (Date.UTC's rule), which ssqch took back off; js-yaml 5 keeps them.
 test("yaml_dates_before_the_year_100_keep_their_year", () => {
 	const at = (text: string) => (loadYaml(`d: ${text}`) as { d: Date }).d.toISOString();
 	assert.equal(at("0099-12-31"), "0099-12-31T00:00:00.000Z");
@@ -207,4 +207,39 @@ test("a float too large for a number stays text, as js-yaml 4.3 reads it (delibe
 	// js-yaml 4.1 read these as Infinity. `.inf` is the way to write it, and still reads as one.
 	assert.deepEqual(loadYaml("[1e400, -1e400, 1e308, .inf, -.inf]"), ["1e400", "-1e400", 1e308, Infinity, -Infinity]);
 	assert.throws(() => loadYaml("!!float 1e400"), /cannot resolve a node with !<tag:yaml.org,2002:float> explicit tag/);
+});
+
+// js-yaml 5 reads YAML 1.2's core schema alone; ssqch reads what js-yaml 4 read by default, so a
+// page means what it meant (`data.ts`, "The YAML schema").
+test("yaml_reads_what_js_yaml_4_read", () => {
+	// Numbers: binary and signed hex are numbers, and a sign before `.5` is text.
+	assert.deepEqual(loadYaml("[0b101, -0x1F, +12, 012, 0o17, -0, +.5, .5, 1., 0B1, 0X1F]"), [5, -31, 12, 12, 15, 0, "+.5", 0.5, 1, "0B1", "0X1F"]);
+	assert.ok(Object.is(loadYaml("-00"), -0));
+	// YAML 1.1's tags: `!!set` is an object of nulls, as it was.
+	assert.deepEqual(loadYaml("!!set { pine, cedar }"), { pine: null, cedar: null });
+	assert.deepEqual(loadYaml("!!omap [{ a: 1 }, { b: 2 }]"), [{ a: 1 }, { b: 2 }]);
+	assert.deepEqual(loadYaml("!!pairs [{ a: 1 }, { a: 2 }]"), [["a", 1], ["a", 2]]);
+	assert.deepEqual([...(loadYaml("!!binary aGk=") as Uint8Array)], [104, 105]);
+	// A key that isn't text becomes text, and `__proto__` is a key like any other.
+	assert.deepEqual(loadYaml("[1, 2]: x"), { "1,2": "x" });
+	const proto = loadYaml("__proto__: { p: 1 }") as Record<string, unknown>;
+	assert.ok(Object.hasOwn(proto, "__proto__") && Object.getPrototypeOf(proto) === Object.prototype);
+	// Nothing, or comments only, is no document; two are an error, as they were.
+	assert.equal(loadYaml(""), undefined);
+	assert.equal(loadYaml("# a comment"), undefined);
+	assert.deepEqual(parseFrontMatter("---\n# nothing yet\n---\nbody").data, {});
+	assert.throws(() => loadYaml("a: 1\n---\nb: 2"), /expected a single document in the stream, but found more/);
+});
+
+// js-yaml 5 refuses a quoted value or a `[...]` list that goes on from the left edge ("deficient
+// indentation"); js-yaml 4 read the line as part of the value, and so does ssqch, saying which line.
+test("yaml_values_that_go_on_from_the_left_edge_are_read_as_before", () => {
+	assert.deepEqual(loadYaml('a: "one two,\nthree"\nb: \'it\'\'s\nfine\'\nc: [x,\ny]'), { a: "one two, three", b: "it's fine", c: ["x", "y"] });
+	assert.deepEqual(loadYaml('a:\n  b:\n    c: "one\ntwo\n three"\n  d: 1'), { a: { b: { c: "one two three" }, d: 1 } });
+	const front = parseFrontMatter('---\ntitle: "Squatch\nSnacks"\nslug: s\n---\nbody');
+	assert.deepEqual(front.data, { title: "Squatch Snacks", slug: "s" });
+	assert.deepEqual(front.indented, [3]);
+	// Indenting only goes so far: a mistake in the YAML is still the YAML's, at its own line.
+	assert.throws(() => loadYaml('a: "one\ntwo"\n b: 1'), /bad indentation of a mapping entry/);
+	assert.throws(() => parseFrontMatter('---\na: "one\ntwo"\nb: [x\n---\n'), /invalid YAML front matter: .*at line 5/);
 });

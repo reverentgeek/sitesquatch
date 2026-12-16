@@ -58,7 +58,7 @@ export function readData(file: unknown): unknown {
 	if (!/\.(json|ya?ml|toml)$/i.test(rel)) throw new BuildError(`${call}: not a JSON, YAML or TOML file`);
 	if (!fs.statSync(abs, { throwIfNoEntry: false })?.isFile()) throw new BuildError(`${call}: no such file (reading ${abs})`);
 	readValues(abs);
-	const value = loadStaticDataFile(abs);
+	const value = loadStaticDataFile(abs, rel);
 	if (value === undefined) throw new BuildError(`${call}: not a JSON, YAML or TOML file`);
 	return value;
 }

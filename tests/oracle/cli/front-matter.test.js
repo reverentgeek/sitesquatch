@@ -88,3 +88,23 @@ test("a_date_without_a_time_is_that_day_in_every_zone", () => {
 		assert.ok(!traced.stdout.includes("2026-11-02T08:") && !traced.stdout.includes("2026-11-01T15:"), traced.log);
 	}
 });
+
+// DELIBERATE (unreleased, js-yaml 5): a quoted value that goes on from the left edge (a description
+// wrapped at 100 columns, as Ghost exports it) is read as js-yaml 4 and Jekyll read it, where js-yaml
+// 5 holds YAML 1.2 to the letter and would stop the build with "deficient indentation". The page
+// builds, and a warning names the line to indent: in front matter, and in a data file.
+test("a_quoted_value_that_goes_on_from_the_left_edge_is_read_with_a_warning", () => {
+	const dir = tempDir("front-matter-edge");
+	write(dir, {
+		"ssqch.config.js": CONFIG,
+		"src/_data/trail.yml": "name: \"Cedar\nTrail\"\nstops: [stump,\npine cone]\n",
+		"src/wrapped.edge": `---\na: "Squatch Snacks for the trail,\nfrom the ranger station"\nb: 'it''s a\nlong way'\nc:\n  d: "one\ntwo"\nd: [stump,\npine cone]\n---${PRINT}`,
+		"src/page.edge": "{{ trail.name }}/{{ trail.stops[1] }}",
+	});
+	const r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok, r.log);
+	assert.equal(read(dir, "dist/wrapped/index.html").trim(), JSON.stringify(["Squatch Snacks for the trail, from the ranger station", "it's a long way", { d: "one two" }, ["stump", "pine cone"]]));
+	assert.equal(read(dir, "dist/page/index.html").trim(), "Cedar Trail/pine cone");
+	assert.ok(r.log.includes("warn: ./src/wrapped.edge's front matter: line 3 (and 3 more lines after it) goes on with the value above it from the left edge. It's read as part of that value, as before, but YAML wants it indented past its key: indent it"), r.log);
+	assert.ok(/warn: \S*trail\.yml: line 2 \(and 1 more line after it\) goes on with the value above it from the left edge/.test(r.log), r.log);
+});

@@ -14,9 +14,22 @@ where that version matches.
 ### Breaking
 
 - A YAML number too large for JavaScript (`1e400`) is now text, where it was `Infinity`, and
-  `!!float 1e400` stops the build with js-yaml's "cannot resolve" error. This comes with
-  js-yaml 4.3.3 (below). Write `.inf` (or `-.inf`) for infinity, which still reads as one, or
-  quote the value to keep it as text.
+  `!!float 1e400` stops the build with js-yaml's "cannot resolve" error. This came with
+  js-yaml 4.3.3, and stays with js-yaml 5 (below). Write `.inf` (or `-.inf`) for infinity, which
+  still reads as one, or quote the value to keep it as text.
+
+### Changed
+
+- ssqch's libraries are up to date: js-yaml 5, ejs 7, he 2, edge.js 6.5.3, liquidjs 10.31.0
+  and sharp 0.35.6. Pages build as they did: front matter and YAML data files are read with
+  js-yaml 4's numbers (`0b101`, `-0x1F`), dates, `!!set` and keys, and an empty or
+  comments-only document is still no data, so no value changes (checked on 36,000 front matter
+  blocks from real sites). Some YAML errors are worded as js-yaml 5 words them (`unknown scalar
+  tag`), and an unclosed quote or bracket is pointed at where the text ends. EJS templates see
+  the page's data as before.
+- A quoted YAML value or `[...]` list that goes on to a line at the left edge (a description an
+  export wrapped at 100 columns) now builds with a warning naming the line to indent. js-yaml 5
+  holds YAML 1.2 to the letter and refuses it; ssqch reads it as part of the value, as before.
 
 ### Fixed
 
@@ -30,8 +43,9 @@ where that version matches.
   asks again; a copy whose write was cut short is gone rather than half new. Copies are now saved
   in a new layout. An older ssqch reading the same `.cache/ssqch` fetches them again instead of
   reading them.
-- Update the bundled js-yaml to 4.3.3 to address excessive CPU use when parsing YAML. Numbers with
-  digit separators (`1_000`, `0xFF_FF`) still read as numbers, by the same rules as before.
+- Update the bundled js-yaml (now 5.6.0, above) to address excessive CPU use when parsing YAML.
+  Numbers with digit separators (`1_000`, `0xFF_FF`) still read as numbers, by the same rules as
+  before.
 
 ## 0.19.0 - 2026-12-10
 

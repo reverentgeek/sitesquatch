@@ -19,7 +19,7 @@ import { buildNav, loadMkdocs, mkdocsFilters, relativeUrl, sitePath } from "./mk
 import type { MkDocs, NavPage } from "./mkdocs.ts";
 import { withPage } from "./rendering.ts";
 import type { Data } from "./data.ts";
-import { NOT_DATA, decodeText, getPath, isPlainObject, loadDataFile, merge, normalizeTags, parseFrontMatter, readText, sameValue, setOwn, sourceDateEpoch, STATIC_DATA_EXTENSIONS, toDate, dateAdvice } from "./data.ts";
+import { NOT_DATA, decodeText, getPath, indentedLines, isPlainObject, loadDataFile, merge, normalizeTags, parseFrontMatter, readText, sameValue, setOwn, sourceDateEpoch, STATIC_DATA_EXTENSIONS, toDate, dateAdvice } from "./data.ts";
 import type { Diagnostic } from "./diagnostics.ts";
 import { BuildError, Diagnostics, aliasUsed, bail, context, error as errorOf, messageOf, progress, warn, warning, warnedCount } from "./diagnostics.ts";
 import { edgeEngine } from "./engines/edge.ts";
@@ -266,7 +266,7 @@ export class Site {
 
 	private loadData(file: string): ReturnType<typeof loadDataFile> {
 		this.dataFilesRead.add(file);
-		const load = () => loadDataFile(file, this.config.dataExtensions);
+		const load = () => loadDataFile(file, this.config.dataExtensions, this.display(file));
 		return this.profile.detailed ? this.profile.time("data", shown(this.dirs.root, file), false, load) : load();
 	}
 
@@ -955,7 +955,8 @@ export class Site {
 		const rel = relative(root, file);
 		try {
 			const src = decodeText(source);
-			const { data: front, body, duplicate } = parseFrontMatter(src);
+			const { data: front, body, duplicate, indented } = parseFrontMatter(src);
+			if (indented) warn(warning("front-matter", indentedLines(`${this.display(file)}'s front matter`, indented), { file: this.display(file), line: indented[0] }));
 			if (duplicate) warn(warning("front-matter", `${this.display(file)}: front matter has \`${duplicate.key}\` twice (line ${duplicate.line + 1}); the last one is used, as Jekyll uses it. Take one out`, { file: this.display(file), line: duplicate.line + 1, field: duplicate.key }));
 			const frontKeys = Object.keys(front);
 			aliasDataKeys(front);
