@@ -152,12 +152,9 @@ export default async function () {
 - **Offline:** `ssqch build --offline` (or `SSQCH_OFFLINE=1`) answers every request from its saved copy, whatever its age, and fails a request that has none, so a build on a plane or in a sandbox never touches the network.
 - **Seeing it:** a response from a copy has an `x-ssqch-cache` header (`hit`, or `stale` after a failed refresh), and the build summary counts them: `Fetch   12 requests, 9 from the cache`, and when a refresh failed, `Fetch   1 request, 1 from the cache (1 out of date: its request failed, so the last copy was used)`, one request for each call.
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
->
-> `request.clone()` keeps the cache duration. If a download breaks after the headers arrive, the same fallback applies. Cancelling the request with `AbortController.abort()` still stops it. Copies whose body and metadata disagree count as missing.
->
-> After a redirect, `new URL("cover.jpg", response.url)` resolves against the final URL even on a cache hit. The cache stores the destination on disk unless it contains credentials, a query or a fragment. Those redirects are reused only during this build. For offline builds, request a stable URL directly. Run once online to replace older redirected entries that lack a destination. Keep the cache private if paths or responses contain secrets.
+`request.clone()` keeps the cache duration. If a download breaks after the headers arrive, the same fallback applies. Cancelling the request with `AbortController.abort()` still stops it. A refresh cut short (a killed build, a full disk) leaves the copy saved before it, and a copy whose body and metadata disagree counts as missing.
+
+After a redirect, `new URL("cover.jpg", response.url)` resolves against the final URL even on a cache hit. The cache stores the destination on disk unless it contains credentials, a query or a fragment. Those redirects are reused only during this build. For offline builds, request a stable URL directly. Run once online to replace older redirected entries that lack a destination. Keep the cache private if paths or responses contain secrets.
 
 CI starts without `.cache/`, so production builds fetch fresh data unless you restore that folder.
 
