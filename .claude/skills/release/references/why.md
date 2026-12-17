@@ -43,7 +43,7 @@ skips, see `already-tested` in `ci.yml`):
    for people:
    for a minor release, `site/src/changelog/<major>.<minor>.md` (the headlines, "What you might
    need to change" for every Breaking item, about 250 words, numbers only from `CHANGELOG.md`; a
-   first draft with the `write` skill, for the owner to edit), and for a patch release, its
+   first draft in the voice of the previous entry for the owner to edit), and for a patch release, its
    version in its minor's entry's `releases` and a dated paragraph about it.
    `site/tests/changelog.test.ts` fails until the package's version has an entry.
 3. Bring the branch up to date with `main` if it isn't (a merge commit with a tree the pull

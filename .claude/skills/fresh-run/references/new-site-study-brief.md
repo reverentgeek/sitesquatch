@@ -17,7 +17,7 @@ Keep the rest as it is, so runs can be compared.
 - **Site:** `<A, B, C or D, pasted below>`
 - **Deploy name:** `<ssqch-study-` and the run's folder name, such as `ssqch-study-2026-11-24-new-app`>`
 
-Before starting it, check that the host's command-line tools are signed in (`npx netlify-cli status`, `npx wrangler whoami`), and give the session permission to run them and to read `../requests/` (the run's `site/.claude/settings.json`), so it isn't stopped at the deploy or at a request. The agent deploys only to projects it creates with the deploy name; once the run is sorted, they're deleted, with the owner's go.
+Before starting it, check the session's access to `../requests/` and the hosts' command-line tools as described in [the setup steps](../SKILL.md#1-set-up). The agent deploys only to projects it creates with the deploy name. Delete them after sorting the run, with the owner's go.
 
 ---
 

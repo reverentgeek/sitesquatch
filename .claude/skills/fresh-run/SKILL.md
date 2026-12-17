@@ -29,7 +29,7 @@ Runs live outside this repository, in `../trials/fresh/`, whose `README.md` has 
    Write down which it was (the version, and the commit for a tarball) in the run's notes: `research/runs/<run>.md` in this repository (gitignored), named after the run's folder. Nothing about the run goes in the run's folder itself, which the agent can read: the Snacks rerun's agent read its `SSQCH.txt`, which said it was a rerun and named the first run's folder (the owner, 2026-11-24, moved the notes).
 3. **For a move, clone the site** into the run's folder (`git clone <url> <run>/<site>`), and note the commit. For a new site or a study, make an empty folder `<run>/site/`. One study doesn't start empty: Site D's `site/` holds a downloaded template, unpacked, and nothing else, and its newer version goes in `<run>/requests/08-template/` for request 8 (`research/new-site-studies-plan.md` names the template and both versions).
 4. **For a study, write the requests** into `<run>/requests/`, beside `site/` and not in it: `01.md` to `07.md`, each one request from the brief's "The requests" with the site's words filled in from its table. Leave out the upgrade unless the run has two versions of ssqch, a release and a tarball, and then number the files with no gap (`01.md` to `06.md`, the request's own number in its first line): The North Fake's agent, told not to read ahead, found no `06.md` and stopped before request 07. Site D has an eighth request of its own, numbered the same way (`07.md` without the upgrade, starting `Request 8.`). The agent opens them one at a time, so they mustn't be where a search of the site finds them.
-5. **For a study, let it deploy.** Check the hosts' command-line tools are signed in (`npx netlify-cli status`, `npx wrangler whoami`), and write `<run>/site/.claude/settings.json` allowing `npx netlify-cli`, `npx wrangler` and reading `../requests/` (`additionalDirectories`, and a `Read(//<absolute path>/**)` rule), or the session stops at both (The North Fake). The brief has it deploy only to projects named `ssqch-study-<run>`; delete them once the run is sorted, with the owner's go.
+5. **For a study, check access from `<run>/site/`.** The session needs to read `../requests/` and run the hosts' command-line tools. Check that `npx netlify-cli status` and `npx wrangler whoami` show signed-in accounts. If the session needs extra permissions, scope them to this run's requests and deploy commands. The brief allows deployment only to new projects named `ssqch-study-<run>`. Delete them once the run is sorted, with the owner's go.
 6. **Fill in the brief.** Copy the brief's text, and fill in the blanks at its top: the folder, the version or tarball, and for a new site, which task; for a study, paste the one site's spec. Change nothing else. The brief stays the same from run to run so that runs can be compared; if a brief needs to change, change the file in `references/` and say so in the run's notes. Save the filled-in brief as `<run>/BRIEF.md`, beside `site/` (the brief only, nothing about the run), so whoever starts the run has it where they start: the 2026-11-25 reruns were set up with the brief only in their notes, and couldn't be started from their folders.
 
    The run's folder then holds only what the agent may read: the site's folder, `requests/` for a study, the tarball, and `BRIEF.md`, which is the agent's own prompt. The notes (`research/runs/<run>.md`) have the version, the brief as filled in, when and how it started, anything said or fixed mid-run, and later the checks and the sorting.
@@ -37,7 +37,7 @@ Runs live outside this repository, in `../trials/fresh/`, whose `README.md` has 
 
 ## 2. Start the agent, and leave it alone
 
-Start one background agent for the run (the Agent tool, a general-purpose agent), with the filled-in brief as its whole prompt. A study is the exception: the owner starts it (below). One agent per run. Start several runs at once only when the user asked for several: each is a long session.
+For a move or a new site, start one agent with the contents of `<run>/BRIEF.md` as its whole prompt. Use a background agent with no conversation history or a separate session in the site's folder. The owner always starts a study (below). Start several runs at once only when the user asked for several.
 
 - **It must be fresh.** Don't tell it anything you know about ssqch, the site, or what earlier runs found. Don't hand it this repository's `research/` folder or another run's notes: an agent given the answers finds no friction.
 - **Know the limit of "fresh".** An agent started from this session may be handed this repository's `AGENTS.md`, which describes ssqch from the inside. For a move that's acceptable (the brief asks it to find causes in ssqch). For a new-site run it weakens the result: say so in the run's notes, or have the owner start a new session in the run's folder with the brief, which is cleaner.
@@ -45,7 +45,7 @@ Start one background agent for the run (the Agent tool, a general-purpose agent)
 - **Don't help it mid-run.** Each hint you give is a finding the run loses. If it's blocked by something that isn't ssqch (no network, a missing toolchain for the old generator), fix that, note it in the run's notes, and let it continue.
 - **Note when it started.** The time a run takes is one of its results.
 
-While it runs, carry on with other work. You're told when it finishes.
+While it runs, carry on with other work. Use the agent's completion notice or check its status before reading the report.
 
 ## 3. Read what it found, and check it
 
@@ -54,7 +54,7 @@ The agent leaves `ssqch-case-study/` in the site's folder: `README.md`, `frictio
 - **Check its headline claims yourself** before repeating them: build the site, run `ssqch diff` or `ssqch patrol` as the brief's "done" says, and count the hand edits (`git status`, `git diff --stat`). An agent reports its mistakes in the same confident voice as its findings.
 - **For a study, check the same things every time,** so studies can be compared: build a fresh copy of the folder from its lockfile, compare two builds with `ssqch diff`, run `ssqch patrol`, run its outside checks again (the tools and versions are in `checks.md`), and count the lines it wrote by kind (nothing is committed, so `git` can't count them). Then read `tour.md` against the answer key in `research/new-site-studies-plan.md`: a part of ssqch the site needed and the agent met only on the tour is a finding about the docs, and "couldn't tell what it's for" is one too. Check a cell of the key against the docs before calling something missed. And reproduce each bug it claims from its smallest site, with the release and with `main`, before it goes in "Bugs in what ships": the first study's agent took back eight of its own findings, six of them commands it had run with `2>/dev/null`.
 - **Read the friction log, not only the summary.** The summary is what the agent thought mattered. The log has the guesses and retries, which is where the missing docs are.
-- **Stop the agent** once its report is read.
+- **Close any background agent you started** once its report is read.
 
 ## 4. Sort the findings
 

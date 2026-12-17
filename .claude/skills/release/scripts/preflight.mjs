@@ -81,7 +81,7 @@ check(notes.status === 0, 'no "Not released yet" notes in the docs', `${(notes.s
 // The site's changelog, for people: one entry for each minor release.
 const entries = fs.readdirSync(path.join(root, "site/src/changelog")).filter((f) => f.endsWith(".md"));
 const entry = entries.find((f) => new RegExp(`^releases: \\[[^\\]]*\\b${version.replaceAll(".", "\\.")}\\b`, "m").test(read(`site/src/changelog/${f}`)) || new RegExp(`^release: ${version.replaceAll(".", "\\.")}$`, "m").test(read(`site/src/changelog/${f}`)));
-check(entry !== undefined, "the site's changelog has the release", patch === "0" ? `Write site/src/changelog/${major}.${minor}.md (the \`write\` skill, for the owner to edit).` : `In site/src/changelog/${major}.${minor}.md, add ${version} to \`releases\`, set \`lastRelease\` and \`lastDate\`, and add "## And in ${version}".`);
+check(entry !== undefined, "the site's changelog has the release", patch === "0" ? `Draft site/src/changelog/${major}.${minor}.md in the voice of the previous entry for the owner to edit.` : `In site/src/changelog/${major}.${minor}.md, add ${version} to \`releases\`, set \`lastRelease\` and \`lastDate\`, and add "## And in ${version}".`);
 if (entry && patch !== "0") {
 	const text = read(`site/src/changelog/${entry}`);
 	check(new RegExp(`^lastRelease: ${version.replaceAll(".", "\\.")}$`, "m").test(text), `${entry}: lastRelease`, `Set \`lastRelease: ${version}\` and \`lastDate\`.`);
