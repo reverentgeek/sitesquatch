@@ -707,5 +707,35 @@
   "scout (failed)": {
     "ok": "boolean",
     "error": "string"
+  },
+  "trace (failed)": {
+    "schemaVersion": "number",
+    "ok": "boolean",
+    "error": "string"
+  },
+  "new (failed)": {
+    "schemaVersion": "number",
+    "ok": "boolean",
+    "error": "string"
+  },
+  "patrol (failed)": {
+    "schemaVersion": "number",
+    "ok": "boolean",
+    "error": "string"
+  },
+  "diff (failed)": {
+    "schemaVersion": "number",
+    "ok": "boolean",
+    "error": "string"
+  },
+  "footprint (failed)": {
+    "schemaVersion": "number",
+    "ok": "boolean",
+    "error": "string"
+  },
+  "docs (failed)": {
+    "schemaVersion": "number",
+    "ok": "boolean",
+    "error": "string"
   }
 }

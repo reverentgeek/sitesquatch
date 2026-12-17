@@ -1,6 +1,9 @@
 ---
 title: "Images"
 ---
+> [!NOTE]
+> **Not released yet.** This ships with the next version of ssqch.
+
 `imagePlugin(options)`, from `ssqch/image`, turns every local `<img>` in HTML output into a `<picture>`: a `<source>` for each format, each at several widths, with the `<img>` as the fallback. Images are encoded with [sharp](https://sharp.pixelplumbing.com) and kept in a cache, so a later build encodes only what's new. `[ssqch] Encoded ...` lines come as each image's files are done, while pages go on rendering; the build waits for every file before the link checker, the other plugins' files, `afterBuild` hooks and the summary.
 
 ```js
@@ -65,7 +68,9 @@ export default async () => image("src/img/cedar.jpg", { widths: [1200], formats:
 
 Ask for a width no wider than the picture: a narrower one is named by its own width (`cedar-900.jpeg`). With `assetsPlugin()` listing the stylesheet, the `url()` points at a fingerprinted copy too.
 
-**`image()`'s own encoder settings:** `webpQuality`, `avifQuality`, `avifEffort` and `jpegQuality` encode one picture with numbers of its own instead of the plugin's (the options above, with the same ranges), for a picture that can take less, like a background under a dark wash: `image("src/img/bg.jpg", { widths: [1600], formats: ["avif", "jpeg"], jpegQuality: 55 })`. A hashed name changes with them, so the site's own copies of the same picture stay as they are, and a call with the site's numbers shares its files. A number out of range fails the build with what it takes (`image(): jpegQuality must be a whole number from 1 to 100 (sharp's quality), got 0`). A file with a `name` of its own is made again only when its source changes, with these numbers as with the plugin's: after changing one, delete the file from the output folder and from `.cache/ssqch/img/named/`.
+**`image()`'s own encoder settings:** `webpQuality`, `avifQuality`, `avifEffort` and `jpegQuality` encode one picture with numbers of its own instead of the plugin's (the options above, with the same ranges), for a picture that can take less, like a background under a dark wash: `image("src/img/bg.jpg", { widths: [1600], formats: ["avif", "jpeg"], jpegQuality: 55 })`. A hashed name changes with them, so the site's own copies of the same picture stay as they are, and a call with the site's numbers shares its files. A number out of range fails the build with what it takes (`image(): jpegQuality must be a whole number from 1 to 100 (sharp's quality), got 0`).
+
+**Named images:** `name` keeps the public URL stable for each width and format. The next build refreshes the file when the source contents or effective encoder settings change, including when a replacement source has an older modification time. Touching an unchanged source reuses the cached copy. With `cacheDir: false`, each build encodes named images straight into the output.
 
 **When an image fails:** images are encoded as many at once as there are cores, each on one thread, so a file's bytes don't depend on the machine (set `UV_THREADPOOL_SIZE` to change how many threads the pool has). A file that can't be made after a page that points at it was written (sharp failing on a source that read well, a full disk) fails the build with an `images` error that names the source and the pages, rather than publish markup for a file that isn't there; a source ssqch can't decode is found before any page points at it, and is a warning that leaves its tag as written.
 

@@ -20,6 +20,110 @@ function walk(dir) {
 	return out;
 }
 
+for (const failure of ["render error", "interruption"]) {
+	test(`production recovers draft output after a development ${failure}`, () => {
+		const dir = tempDir("draft-recovery");
+		const draft = "dist/a-draft/index.html";
+		const replaced = "dist/b-replaced/index.html";
+		write(dir, {
+			"ssqch.config.js": `import fs from "node:fs";
+import { setTimeout } from "node:timers/promises";
+export default { dirs: { input: "src", output: "dist" }, leaveNoTrace: true, strict: true, transforms: {
+  async stop(content, page) {
+    if (process.env.SSQCH_TEST_STOP !== "interruption" || page.url !== "/z-last/") return content;
+    const draft = new URL(${JSON.stringify(draft)}, import.meta.url);
+    const replaced = new URL(${JSON.stringify(replaced)}, import.meta.url);
+    for (let i = 0; i < 500; i++) {
+      if (fs.existsSync(replaced) && fs.readFileSync(draft, "utf8").includes("Draft notes")) process.exit(73);
+      await setTimeout(10);
+    }
+    throw new Error("the drafts were never written");
+  }
+} };`,
+			"src/z-last.md": "Public notes.\n",
+			"dist/companion.txt": "A different tool wrote this.\n",
+			[draft]: "A different tool used this path before the draft.\n",
+		});
+		const build = (args = [], options) => ssqch(["build", "--root", dir, "--format", "json", ...args], options);
+		let r = build(["--env", "production"]);
+		assert.ok(r.ok, r.log);
+		write(dir, {
+			"src/a-draft.md": "---\ndraft: true\n---\nDraft notes.\n",
+			"src/b-replaced.md": "---\ndraft: true\n---\nAnother draft.\n",
+		});
+		if (failure === "render error") write(dir, { "src/z-last.md": "{{ missingValue }}\n" });
+		r = build(["--env", "development"], { env: { SSQCH_TEST_STOP: failure } });
+		assert.equal(r.ok, false, r.log);
+		if (failure === "render error") assert.match(r.log, /missingValue/);
+		else assert.equal(r.code, 73, r.log);
+		assert.match(read(dir, draft), /Draft notes/);
+		const companionReplacement = read(dir, replaced);
+		// Even byte-for-byte identical contents can belong to another tool after a replacement.
+		write(dir, { "dist/tool-temp.html": companionReplacement });
+		fs.renameSync(path.join(dir, "dist/tool-temp.html"), path.join(dir, replaced));
+
+		write(dir, { "src/z-last.md": "Public notes.\n" });
+		r = build(["--env", "production", "--output", "fresh"]);
+		assert.ok(r.ok, r.log);
+		assert.equal(exists(dir, draft), true, "a different output leaves this folder alone");
+		r = build(["--env", "production"]);
+		assert.ok(r.ok, r.log);
+		const report = JSON.parse(r.stdout);
+		assert.equal(report.removed, 1);
+		assert.equal(report.drafts, 2);
+		assert.equal(report.pages.new, 0);
+		assert.equal(report.pages.gone, 0);
+		assert.equal(read(dir, replaced), companionReplacement);
+		assert.equal(read(dir, "dist/companion.txt"), "A different tool wrote this.\n");
+		assert.deepEqual(walk(path.join(dir, "dist")).filter((f) => f !== "companion.txt" && f !== "b-replaced/index.html"), walk(path.join(dir, "fresh")));
+		assert.equal(read(dir, "dist/z-last/index.html"), read(dir, "fresh/z-last/index.html"));
+	});
+}
+
+// DELIBERATE: a production build reports stale files it owns and retains when leaveNoTrace is off.
+test("production reports retained stale files from a development build", () => {
+	const dir = tempDir("retained-stale-output");
+	const configure = (leaveNoTrace) => write(dir, {
+		"ssqch.config.js": `export default { dirs: { input: "src", output: "dist" }, leaveNoTrace: ${leaveNoTrace} };`,
+	});
+	configure(false);
+	write(dir, {
+		"src/z-draft.md": "---\ndraft: true\n---\nLast draft.\n",
+		"src/a-draft.md": "---\ndraft: true\n---\nFirst draft.\n",
+		"src/index.md": "Public notes.\n",
+		"dist/companion.txt": "A different tool wrote this.\n",
+	});
+	const build = (...args) => {
+		const r = ssqch(["build", "--root", dir, ...args]);
+		assert.ok(r.ok, r.log);
+		return r;
+	};
+	const dev = build("--env", "development", "--format", "json");
+	assert.equal(JSON.parse(dev.stdout).stale, undefined);
+	const first = "a-draft/index.html";
+	const last = "z-draft/index.html";
+	const production = build("--env", "production", "--format", "json");
+	const report = JSON.parse(production.stdout);
+	assert.deepEqual(report.stale, [first, last]);
+	assert.deepEqual(report.warnings, []);
+	assert.equal(report.removed, 0);
+	assert.equal(exists(dir, `dist/${first}`), true);
+	assert.equal(exists(dir, `dist/${last}`), true);
+	const text = build("--env", "production").stdout;
+	assert.match(text, /^  Stale +2 stale files left in output \(e\.g\. `a-draft\/index\.html`\)\. Enable `leaveNoTrace` or clean the output before deploying\.$/m);
+	assert.ok(!text.includes(last), text);
+	assert.equal(build("--env", "production", "--quiet").stdout, "");
+
+	configure(true);
+	const cleaned = JSON.parse(build("--env", "production", "--format", "json").stdout);
+	assert.equal(cleaned.stale, undefined);
+	assert.equal(cleaned.removed, 2);
+	assert.equal(exists(dir, `dist/${first}`), false);
+	assert.equal(exists(dir, `dist/${last}`), false);
+	assert.equal(read(dir, "dist/companion.txt"), "A different tool wrote this.\n");
+	assert.doesNotMatch(build("--env", "production").stdout, /^  Stale\s/m);
+});
+
 // EJS tags in `permalink` and `computed` are rendered, and a relative include in a theme's page
 // or layout starts from that file's folder.
 test("ejs_data_strings_and_theme_includes", () => {

@@ -394,7 +394,7 @@ function readBlueprint(file: string, blueprints: string, shownInput: string): st
 }
 
 /** Creates the page `options` describe. Nothing is overwritten. */
-export function newPage(config: Config, options: NewOptions): Created {
+export function newPage(config: Config, options: NewOptions, format: "text" | "json" = "text"): Created {
 	const dirs = dirsOf(config);
 	let given = options.path.replace(/\\/g, "/");
 	while (given.startsWith("./")) given = given.slice(2);
@@ -456,6 +456,7 @@ export function newPage(config: Config, options: NewOptions): Created {
 	}
 	if (fs.existsSync(file)) {
 		const another = isFolder ? "give it another --title" : "choose another file name";
+		if (format === "json") bail(`${shownIn(file)} already exists. ${another[0].toUpperCase()}${another.slice(1)}. The file was left as it is.`);
 		bail(`${shownIn(file)} already exists. Those tracks are taken; ${another} (the file is left as it is)`);
 	}
 
@@ -496,7 +497,7 @@ export function runNew(config: Config, command: NewCommand): void {
 		if (eq === -1) bail(`--set ${pair}: give a key and a value, like --set draft=true`);
 		set.push([pair.slice(0, eq).trim(), pair.slice(eq + 1).trim()]);
 	}
-	const created = newPage(config, { path: command.path, title: command.title, date: command.date, blueprint: command.blueprint, set });
+	const created = newPage(config, { path: command.path, title: command.title, date: command.date, blueprint: command.blueprint, set }, command.format);
 	const dirs = dirsOf(config);
 	const root = realPath(dirs.root);
 	const shown = (file: string) => slashes(path.relative(root, file));

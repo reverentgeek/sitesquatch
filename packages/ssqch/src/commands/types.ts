@@ -1,6 +1,6 @@
 // `ssqch types`: writes `ssqch.d.ts`, the types editors use for `ssqch.config.js`, with the
-// site's content schemas added to the `Schemas` interface so `pages.byTag("posts")` knows each
-// page's fields. Ported from `run_types` in `crates/ssqch/src/init.rs`.
+// site's schema types for pages (`Schemas`) and for global data records (`DataSchemas`).
+// Ported from `run_types` in `crates/ssqch/src/init.rs`.
 import fs from "node:fs";
 import path from "node:path";
 import { types } from "../bundled.ts";
@@ -8,17 +8,27 @@ import { loadConfig } from "../config.ts";
 import type { Environment } from "../config.ts";
 import { messageOf, red } from "../diagnostics.ts";
 import { write } from "./init.ts";
-import { schemaTypes } from "../schema.ts";
+import { dataSchemaTypes, schemaTypes } from "../schema.ts";
 
-/** The site's schemas as an addition to the `Schemas` interface. */
-export function schemaDeclarations(schemas: Array<[name: string, typescript: string]>): string {
-	if (schemas.length === 0) return "";
-	let out = "\n// This site's `schemas`. Run `ssqch types` again after changing them.\ndeclare module \"ssqch\" {\n\tinterface Schemas {\n";
-	for (const [name, typescript] of schemas) {
-		const plain = /^[A-Za-z0-9_]+$/.test(name) && !/^\d/.test(name);
-		out += `\t\t${plain ? name : JSON.stringify(name)}: ${typescript};\n`;
+type SchemaTypes = Array<[name: string, typescript: string]>;
+
+/** The site's page and data schemas as additions to their respective interfaces. */
+export function schemaDeclarations(schemas: SchemaTypes, data: SchemaTypes = [], standalone = false): string {
+	if (schemas.length === 0 && data.length === 0) return standalone ? "\ndeclare module \"ssqch\" {\n\tinterface Schemas {}\n}\n" : "";
+	let out = "\n// This site's `schemas`. Run `ssqch types` again after changing them.\ndeclare module \"ssqch\" {\n";
+	for (const [kind, types] of [["Schemas", schemas], ["DataSchemas", data]] as const) {
+		if (!types.length) {
+			if (standalone && kind === "Schemas") out += "\tinterface Schemas {}\n";
+			continue;
+		}
+		out += `\tinterface ${kind} {\n`;
+		for (const [name, typescript] of types) {
+			const plain = /^[A-Za-z0-9_]+$/.test(name) && !/^\d/.test(name);
+			out += `\t\t${plain ? name : JSON.stringify(name)}: ${typescript};\n`;
+		}
+		out += "\t}\n";
 	}
-	return out + "\t}\n}\n";
+	return out + "}\n";
 }
 
 
@@ -28,18 +38,19 @@ export interface TypesOptions {
 	out: string;
 	/** `--quiet`: nothing on success (a `beforeBuild` command's line above every build's report). */
 	quiet?: boolean;
-	/** `--schemas-only`: only the `Schemas` interface, for a browser program, which mustn't see the config's Node `process`. */
+	/** `--schemas-only`: only schema interfaces, for a browser program, which mustn't see the config's Node `process`. */
 	schemasOnly?: boolean;
 }
 
 /**
- * The schemas alone: what browser code imports (`import type { Schemas } from "ssqch"`), without
+ * The schemas alone: what browser code imports, without
  * the config's types, whose global `process` told a browser program that `process.env` was
  * there (Pack Mule). An empty `Schemas` when the site has none, so the import still works.
  */
-export function schemasOnly(schemas: Array<[name: string, typescript: string]>): string {
-	const header = "// The site's `schemas` as types, for code that runs in the browser: `import type { Schemas } from \"ssqch\"`.\n// Written by `ssqch types --schemas-only`; run it again after changing them. The config's own\n// types, Node's `process` among them, are in ssqch.d.ts.\n";
-	return header + (schemas.length ? schemaDeclarations(schemas) : "\ndeclare module \"ssqch\" {\n\tinterface Schemas {}\n}\n");
+export function schemasOnly(schemas: SchemaTypes, data: SchemaTypes): string {
+	const names = data.length ? "Schemas, DataSchemas" : "Schemas";
+	const header = `// The site's \`schemas\` as types, for code that runs in the browser: \`import type { ${names} } from "ssqch"\`.\n// Written by \`ssqch types --schemas-only\`; run it again after changing them. The config's own\n// types, Node's \`process\` among them, are in ssqch.d.ts.\n`;
+	return header + schemaDeclarations(schemas, data, true);
 }
 
 /** Whether the root's jsconfig.json or tsconfig.json names `out` already, so the hint to list it is noise. */
@@ -63,9 +74,10 @@ export async function runTypes(options: TypesOptions): Promise<number> {
 	try {
 		const env: Environment = "development";
 		const config = await loadConfig({ root: root ?? ".", env, quiet: true });
-		const found = await schemaTypes(config);
-		schemas = found.length;
-		text += options.schemasOnly ? schemasOnly(found) : schemaDeclarations(found);
+		const pages = schemaTypes(config);
+		const data = dataSchemaTypes(config);
+		schemas = pages.length + data.length;
+		text += options.schemasOnly ? schemasOnly(pages, data) : schemaDeclarations(pages, data);
 	} catch (e) {
 		process.stderr.write(`warn: couldn't read the site's config, so its schemas aren't in the types: ${messageOf(e)}\n`);
 	}

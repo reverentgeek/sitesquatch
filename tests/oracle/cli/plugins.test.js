@@ -13,7 +13,6 @@ function build(root, args = []) {
 	return ssqch(["build", "--root", root, ...args]);
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const CONFIG = `
 import { defineConfig } from "ssqch";
@@ -578,7 +577,7 @@ test("a_hook_template_writes_redirect_pages_and_footnotes", () => {
 
 const mtime = (root, file) => fs.statSync(path.join(root, file)).mtimeMs;
 
-test("image_takes_a_name_for_its_files", async () => {
+test("image_takes_a_name_for_its_files", () => {
 	const root = project({
 		"ssqch.config.js": "export default { dirs: { input: \"src\", output: \"dist\" }, templateFormats: [\"edge\", \"md\"], markdownEngine: \"edge\" };",
 		"src/img/squatch.png": PNG,
@@ -600,16 +599,17 @@ export default { urls: [...named.webp, ...named.png, ...inside.webp].map((e) => 
 	for (const file of ["dist/assets/sponsors/acme-16.webp", "dist/assets/sponsors/acme-24.png", "dist/img/cards/pine-16.webp"]) {
 		assert.ok(fs.existsSync(path.join(root, file)), `${file} is missing`);
 	}
-	// A newer source is encoded again under the same name.
+	// DELIBERATE: named images have stable URLs and reuse their cache by contents. Touching the
+	// source, as a fresh checkout does, leaves the output alone.
 	const before = mtime(root, "dist/assets/sponsors/acme-16.webp");
 	({ ok, log } = build(root));
 	assert.ok(ok, log);
 	assert.equal(mtime(root, "dist/assets/sponsors/acme-16.webp"), before, "an unchanged source was encoded again");
-	await sleep(1100);
-	fs.writeFileSync(path.join(root, "src/img/squatch.png"), PNG);
+	const newer = new Date(Math.ceil(before) + 2000);
+	fs.utimesSync(path.join(root, "src/img/squatch.png"), newer, newer);
 	({ ok, log } = build(root));
 	assert.ok(ok, log);
-	assert.ok(mtime(root, "dist/assets/sponsors/acme-16.webp") > before, "a changed source wasn't encoded again");
+	assert.equal(mtime(root, "dist/assets/sponsors/acme-16.webp"), before, "the same bytes were encoded again");
 });
 
 // DELIBERATE (0.18.2): image() took no encoder settings ("encoder settings go on imagePlugin()"), so

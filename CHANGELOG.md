@@ -9,6 +9,39 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## Unreleased
+
+### Breaking
+
+- Development and production builds reject values such as `draft: "false"`, `draft: null` and
+  `computed.draft`. If a layout chosen by `computed.layout` would supply the draft flag after
+  page selection, set `draft: true` or `draft: false` in front matter or data so it's known early.
+  Choose another name for `pagination.alias` if it was `draft`.
+
+### Added
+
+- Data schemas validate global objects and lists of records before pagination and computed page
+  data. An optional key labels records and checks uniqueness. YAML and JSON errors can point to
+  the source field. JavaScript and TypeScript loaders can attach source locations with
+  `dataSource()` and throw located errors with `dataError()`. Both forms of `ssqch types` generate
+  `DataSchemas` record types. Newly initialized docs starters include the updated declarations.
+
+### Fixed
+
+- Generated config declarations can be type-checked with `@types/node` installed.
+- With `leaveNoTrace: true`, the next successful build into the same folder removes stale draft
+  pages written by a failed or interrupted development build that had cleanup enabled.
+- With `leaveNoTrace: false`, successful production builds report tracked output files left by
+  earlier builds. The text summary counts them and shows an example. JSON lists them in `stale`.
+- Named images keep their URLs and refresh their bytes when source content or effective encoder
+  settings change, even when a replacement source has an older timestamp. With caching enabled,
+  touching an unchanged source reuses its cached copy.
+- `ssqch docs` answers `draft`, `aliases`, `nav`, `render` and `date` with their front matter
+  definitions first.
+- `docs` and `scout` include `schemaVersion: 1` in their JSON successes and failures. Operational
+  errors from `trace`, `new`, `patrol`, `diff`, `footprint`, `docs` and `scout` return a JSON report
+  with `ok: false` and an `error` message. Each command keeps its exit codes.
+
 ## 0.21.0 - 2026-12-17
 
 ### Breaking

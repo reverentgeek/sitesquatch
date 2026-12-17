@@ -29,7 +29,7 @@ import path from "node:path";
 import { progressed, working } from "../activity.ts";
 import { createRequire } from "node:module";
 import { mapSrcset } from "../base.ts";
-import { blake3 } from "../blake3.ts";
+import { blake3, blake3Hex } from "../blake3.ts";
 import type { Config } from "../config.ts";
 import { BuildError, error, progress, warn, warning } from "../diagnostics.ts";
 import { rewriteHtml } from "../html.ts";
@@ -163,8 +163,10 @@ interface Job {
 	orientation: number;
 	/** Where it goes in the output, linked from `file` when there's a cache. */
 	out: string;
-	/** For a name of the site's own: the source's modification time, which the file has to be as new as. */
-	sourceTime: bigint | undefined;
+	/** A stable public name needs its output verified against the current cache entry. */
+	named: boolean;
+	/** The source must still match the key when a named encode is put into the cache. */
+	sourceChange?: string;
 	plan: ColorPlan;
 	/** sharp's settings for this file: the plugin's, or the ones an `image()` call gave. */
 	settings: EncodeSettings;
@@ -183,6 +185,8 @@ interface Source {
 	format: Decodable | "svg";
 	probe?: Probe;
 	id?: string;
+	namedId?: string;
+	namedChange?: string;
 	/** Why it can't be decoded (`null` when it can), once something of it had to be encoded. */
 	damage?: string | null;
 	/** Its bytes, while a request that read them for its id still needs them for `damage`. */
@@ -438,6 +442,41 @@ function linkOrCopy(from: string, to: string): void {
 	}
 }
 
+/** Named outputs can have the same size and time even when they come from a different cache key. */
+function sameImage(from: string, out: string, a = statOf(from)): boolean {
+	const b = statOf(out);
+	return !!(a && b?.isFile() && a.size === b.size && (
+		(a.ino !== 0n && a.ino === b.ino && a.dev === b.dev) || fs.readFileSync(from).equals(fs.readFileSync(out))
+	));
+}
+
+/** Replacing a name must leave the file (or cache link) that used to be there intact. */
+function publishNamed(cache: string, out: string, a = statOf(cache)): number {
+	if (!sameImage(cache, out, a)) {
+		const tmp = `${out}.${process.pid}.${temporary++}.tmp`;
+		try {
+			linkOrCopy(cache, tmp);
+			fs.renameSync(tmp, out);
+		} catch (e) {
+			try { fs.rmSync(tmp, { force: true }); } catch { /* nowhere to clean up */ }
+			throw e;
+		}
+	}
+	return Number(a?.size ?? statOf(out)?.size ?? 0);
+}
+
+async function copyImage(src: string, out: string): Promise<Error | undefined> {
+	const tmp = `${out}.${process.pid}.${temporary++}.tmp`;
+	try {
+		await fs.promises.copyFile(src, tmp);
+		await fs.promises.rename(tmp, out);
+	} catch (e) {
+		try { await fs.promises.rm(tmp, { force: true }); } catch { /* nowhere to clean up */ }
+		return new Error(`copying ${src} to ${out}: ${(e as Error).message}`);
+	}
+	return undefined;
+}
+
 /** What points at a source's files: a page (its path, and URL), a feed's `feedHtml()`, or `imageUrl()`. */
 interface Pointer {
 	name: string;
@@ -549,7 +588,7 @@ export class ImageProcessor {
 	readonly options: ImageOptions;
 	private ctx: Context | undefined;
 	private memo = new Map<string, ImageMetadata | Error>();
-	/** Each file this build makes or reuses, by where it's kept: a file two requests share is made once. */
+	/** Each file made or reused, keyed by its cache path or, for named files, its output path. */
 	private files = new Map<string, "reused" | Promise<"encoded" | "reused">>();
 	/** What each source's first bytes said this build, by its path as given. */
 	private headers = new Map<string, Source>();
@@ -853,8 +892,8 @@ export class ImageProcessor {
 	/**
 	 * `generate`, with file names of the site's own instead of ones from a hash: `name` is the
 	 * output's URL path without the width and extension (`/assets/sponsors/acme` writes
-	 * `/assets/sponsors/acme-200.webp`), inside the image folder without a leading `/`. A file is
-	 * encoded again when its source is newer than it.
+	 * `/assets/sponsors/acme-200.webp`), inside the image folder without a leading `/`. Each
+	 * named encode is cached by the source's contents and the format's encoder settings.
 	 */
 	generateNamed(src: string, widths: number[], formats: Format[], name: string | undefined, by?: string, quality?: Quality): ImageMetadata {
 		const call: PageImages["calls"][number] = [src, widths, formats, name, by, undefined, quality];
@@ -938,7 +977,7 @@ export class ImageProcessor {
 		if (name === undefined) {
 			outDir = path.join(ctx.output, this.options.outputSubdir);
 			urlPath = this.options.urlPath;
-			id = source.id ??= this.hashId(src, srcFormat === "svg" || srcFormat === "gif" ? undefined : readHeader, (contents) => { source.contents = contents; });
+			id = source.id ??= this.hashId(src, source, false);
 		} else {
 			const rel = name.replace(/^\//, "");
 			const slash = rel.lastIndexOf("/");
@@ -948,17 +987,7 @@ export class ImageProcessor {
 			id = stem;
 		}
 		this.makeDir(outDir);
-		// Encoded files live in the cache, and the output gets links to them. Names of the site's
-		// own get a folder there that mirrors the output.
-		let cacheDir: string | undefined;
-		if (this.options.cacheDir !== null) {
-			const base = path.join(ctx.root, this.options.cacheDir);
-			cacheDir = name === undefined ? base : path.join(base, "named", path.relative(ctx.output, outDir));
-			try { this.makeDir(cacheDir); } catch (e) { throw new Error(`creating the image cache ${cacheDir}: ${(e as Error).message}`); }
-		}
-		// A hashed name says what's in the file. A name of the site's own doesn't, so its file is
-		// stale when the source is newer.
-		const sourceTime = name === undefined ? undefined : mtimeOf(src);
+		const cacheDir = this.options.cacheDir === null ? undefined : path.join(ctx.root, this.options.cacheDir);
 		const entry = (format: Format, width: number, height: number, file: string): ImageEntry => ({
 			format, width, height, url: `${urlPath}${file}`, path: path.join(outDir, file), sourceType: mime(format), srcset: `${urlPath}${file} ${width}w`,
 		});
@@ -971,12 +1000,12 @@ export class ImageProcessor {
 			const copyId = name === undefined ? this.idFor(id, srcFormat, options) : id;
 			if (name === undefined && this.options.hashCache) this.hashes.addName(src, copyId);
 			const e = { ...entry(srcFormat, w, h, w > 0 ? `${copyId}-${w}.${srcFormat}` : `${copyId}.${srcFormat}`), copyOf: src };
-			const t = mtimeOf(e.path);
-			if (!(t !== undefined && (sourceTime === undefined || t >= sourceTime)) && !this.files.has(e.path)) {
+			if (!this.files.has(e.path) && !(name === undefined ? mtimeOf(e.path) !== undefined : sameImage(src, e.path))) {
 				// A copy of the source, not an encode: counted as copied, and made on the thread
 				// pool while pages go on rendering (settle waits for it).
-				const out = e.path;
-				this.placing.push(fs.promises.copyFile(src, out).then(() => undefined, (err) => new Error(`copying ${src} to ${out}: ${(err as Error).message}`)));
+				this.placing.push(name === undefined
+					? fs.promises.copyFile(src, e.path).then(() => undefined, (err) => new Error(`copying ${src} to ${e.path}: ${(err as Error).message}`))
+					: copyImage(src, e.path));
 				this.copied++;
 			}
 			this.files.set(e.path, "reused");
@@ -989,28 +1018,40 @@ export class ImageProcessor {
 		const meta: ImageMetadata = { formats: new Map(), auto: formats.includes("auto") ? srcFormat : undefined, ready: READY };
 		const plan = colorPlan(probed.icc);
 		const started: { at?: number } = {};
-		const fresh = (st: fs.BigIntStats | undefined) => st !== undefined && (sourceTime === undefined || st.mtimeNs >= sourceTime);
+		const named = name !== undefined;
+		const namedId = named && cacheDir !== undefined ? source.namedId ??= this.hashId(src, source, true) : undefined;
 		// Each file: made or found already this build, being made for another request, or new to
 		// this build: kept from the cache, taken in from the output (encoded there before there
 		// was a cache, or restored there by a deploy's cache), or to encode.
-		const steps: Array<{ e: ImageEntry; file: string; earlier?: "reused" | Promise<"encoded" | "reused">; found?: "cache" | "output"; stat?: fs.BigIntStats }> = [];
+		const steps: Array<{ e: ImageEntry; file: string; key: string; earlier?: "reused" | Promise<"encoded" | "reused">; found?: "cache" | "output"; stat?: fs.BigIntStats }> = [];
 		for (const asked of formats) {
 			const f = asked === "auto" ? srcFormat : asked;
 			if (meta.formats.has(f)) continue;
 			const entries: ImageEntry[] = [];
 			const formatId = name === undefined ? this.idFor(id, f, options) : id;
 			if (name === undefined && this.options.hashCache) this.hashes.addName(src, formatId);
+			let dir = cacheDir;
+			if (cacheDir !== undefined && namedId !== undefined) {
+				const encode = settings[f as keyof EncodeSettings];
+				const key = blake3Hex(Buffer.from(JSON.stringify([namedId, f, encode])));
+				dir = path.join(cacheDir, "named-v1", key, path.relative(ctx.output, outDir));
+			}
+			if (dir !== undefined) {
+				try { this.makeDir(dir); } catch (e) { throw new Error(`creating the image cache ${dir}: ${(e as Error).message}`); }
+			}
 			for (const w of targets) {
 				// Heights round down.
 				const h = Math.max(1, Math.floor((h0 * w) / w0));
 				const e = entry(f, w, h, `${formatId}-${w}.${f}`);
-				const file = cacheDir === undefined ? e.path : path.join(cacheDir, path.basename(e.path));
-				const step: (typeof steps)[number] = { e, file, earlier: this.files.get(file) };
+				const file = dir === undefined ? e.path : path.join(dir, path.basename(e.path));
+				// A site's name identifies one output. As before, its first request owns that path.
+				const key = named ? e.path : file;
+				const step: (typeof steps)[number] = { e, file, key, earlier: this.files.get(key) };
 				if (step.earlier === undefined) {
-					const inCache = statOf(file);
-					const inOutput = file !== e.path && !fresh(inCache) ? statOf(e.path) : undefined;
-					if (fresh(inCache)) [step.found, step.stat] = ["cache", inCache];
-					else if (fresh(inOutput)) [step.found, step.stat] = ["output", inOutput];
+					const inCache = !named || file !== e.path ? statOf(file) : undefined;
+					const inOutput = !named && file !== e.path && !inCache ? statOf(e.path) : undefined;
+					if (inCache) [step.found, step.stat] = ["cache", inCache];
+					else if (inOutput) [step.found, step.stat] = ["output", inOutput];
 				}
 				steps.push(step);
 				entries.push(e);
@@ -1033,7 +1074,9 @@ export class ImageProcessor {
 			if (s.found === undefined) continue;
 			const cached = s.file !== s.e.path;
 			if (s.found === "cache") {
-				if (cached) {
+				if (named && cached) {
+					try { this.sizes.set(s.e.path, publishNamed(s.file, s.e.path, s.stat)); } catch (e) { throw new Error(`copying ${s.e.path} into the output: ${(e as Error).message}`); }
+				} else if (cached) {
 					// Already there and as new: nothing to do. Otherwise it's linked on the thread
 					// pool (publishLater), and `settle` waits for it.
 					const [a, b] = [s.stat, statOf(s.e.path)];
@@ -1049,11 +1092,11 @@ export class ImageProcessor {
 				try { linkOrCopy(s.e.path, s.file); } catch (e) { throw new Error(`copying ${s.e.path} into the image cache: ${(e as Error).message}`); }
 				this.sizes.set(s.e.path, Number(s.stat!.size));
 			}
-			this.files.set(s.file, "reused");
+			this.files.set(s.key, "reused");
 		}
-		const jobs: Job[] = encodes.map(({ e, file }) => ({ src, source: probed.format, probe: probed, format: e.format, width: e.width, height: e.height, file, orientation: probed.orientation, out: e.path, sourceTime, plan, started, settings }));
+		const jobs: Job[] = encodes.map(({ e, file }) => ({ src, source: probed.format, probe: probed, format: e.format, width: e.width, height: e.height, file, orientation: probed.orientation, out: e.path, named, sourceChange: named ? source.namedChange : undefined, plan, started, settings }));
 		const made = this.encodeAll(jobs);
-		jobs.forEach((job, i) => this.files.set(job.file, made[i]));
+		encodes.forEach(({ key }, i) => this.files.set(key, made[i]));
 		// Others asked for these first; this request waits for them too.
 		const theirs = steps.flatMap((s) => (s.earlier !== undefined && s.earlier !== "reused" ? [s.earlier] : []));
 		if (!made.length && !theirs.length) return meta;
@@ -1099,7 +1142,8 @@ export class ImageProcessor {
 	private encodeAll(jobs: Job[]): Array<Promise<"encoded">> {
 		if (!jobs.length) return [];
 		// A 16-bit PNG's PNG files are made in 16 bits, from the file.
-		const shared = jobs.filter((j) => j.source === "png" && !(j.format === "png" && j.probe.sixteen));
+		// A named copy's encoding must be the same regardless of which other copies were cache hits.
+		const shared = jobs.filter((j) => !j.named && j.source === "png" && !(j.format === "png" && j.probe.sixteen));
 		let pixels: Promise<Pixels> | undefined;
 		if (shared.length > 1) {
 			const first = shared[0];
@@ -1122,7 +1166,7 @@ export class ImageProcessor {
 			return done.then(() => {
 				this.generated++;
 				if (job.file !== job.out) {
-					try { this.sizes.set(job.out, publish(job.file, job.out)); } catch (e) { throw new Error(`copying ${job.out} into the output: ${(e as Error).message}`); }
+					try { this.sizes.set(job.out, job.named ? publishNamed(job.file, job.out) : publish(job.file, job.out)); } catch (e) { throw new Error(`copying ${job.out} into the output: ${(e as Error).message}`); }
 				} else this.sizes.set(job.out, Number(statOf(job.out)?.size ?? 0));
 				return "encoded" as const;
 			});
@@ -1151,27 +1195,28 @@ export class ImageProcessor {
 	 * hash cache only saves reading files whose size and time haven't changed. An image that
 	 * gets converted to sRGB has that in its id too.
 	 */
-	private hashId(src: string, header: (() => Probe) | undefined, read?: (contents: Buffer) => void): string {
+	private hashId(src: string, source: Source, named: boolean): string {
 		const o = this.options;
 		// The source's own id, the same whatever the settings: each format's name is made from it
 		// and that format's settings (`idFor`), so the file is read once for them all.
 		const cacheKey = "content|color1";
-		let size: number;
-		let mtime: string;
-		try { ({ size, mtime } = stamp(src)); } catch { throw new Error(`image not found: ${src}`); }
+		let stat: ReturnType<typeof stamp>;
+		try { stat = stamp(src); } catch { throw new Error(`image not found: ${src}`); }
+		const { size, mtime, change } = stat;
+		if (named) source.namedChange = change;
 		if (o.hashCache) {
-			const id = this.hashes.get(src, size, mtime, cacheKey);
+			const id = this.hashes.get(src, size, mtime, cacheKey, named ? change : undefined);
 			if (id !== undefined) return id;
 		}
 		let contents: Buffer;
 		try { contents = fs.readFileSync(src); } catch (e) { throw new Error(`reading ${src}: ${(e as Error).message}`); }
-		read?.(contents);
+		source.contents = contents;
 		const parts = [contents];
-		if (header && colorPlan(header().icc).kind === "convert") parts.push(Buffer.from("|srgb"));
+		if (source.format !== "gif" && colorPlan(source.probe?.icc).kind === "convert") parts.push(Buffer.from("|srgb"));
 		const hash = blake3(Buffer.concat(parts));
 		let id = "";
 		for (let i = 0; i < 22; i++) id += ALPHABET[hash[i] & 63];
-		if (o.hashCache) this.hashes.put(src, size, mtime, cacheKey, id);
+		if (o.hashCache) this.hashes.put(src, size, mtime, cacheKey, id, change);
 		return id;
 	}
 
@@ -1209,7 +1254,7 @@ export class ImageProcessor {
 		const sharp = loadSharp();
 		const settings = job.settings;
 		// A name of its own: two requests can share a file (the same source, overlapping widths).
-		const tmp = `${job.file.slice(0, job.file.length - path.extname(job.file).length)}.${job.format}.${temporary++}.tmp`;
+		const tmp = `${job.file}.${process.pid}.${temporary++}.tmp`;
 		try {
 			const fromFile = () => (ORIENT[job.orientation] ?? ((i) => i))(sharp(job.src, { failOn: failOn(job.source) }));
 			let image: import("sharp").Sharp;
@@ -1224,6 +1269,7 @@ export class ImageProcessor {
 			else if (job.format === "webp") image = image.webp(settings.webp);
 			else image = image.avif(settings.avif);
 			await image.toFile(tmp);
+			if (job.sourceChange !== undefined && stamp(job.src).change !== job.sourceChange) throw new Error("the source changed during encoding");
 			fs.renameSync(tmp, job.file);
 		} catch (e) {
 			try { fs.rmSync(tmp, { force: true }); } catch { /* not there, or nowhere it could be */ }
@@ -1261,7 +1307,7 @@ export class ImageProcessor {
 				removed++;
 			}
 		}
-		// The cache's hashed files (its `named/` folder isn't pruned).
+		// The cache's hashed files (its named files are kept in subdirectories).
 		if (this.options.cacheDir !== null) {
 			const names = new Set([...this.used].filter((p) => path.dirname(p) === dir).map((p) => path.basename(p)));
 			const cache = path.join(ctx.root, this.options.cacheDir);

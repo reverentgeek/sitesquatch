@@ -1027,6 +1027,32 @@ test("serve_keeps_failing_for_a_broken_page_after_an_edit_to_another", async () 
 	}
 });
 
+test("serve_rechecks_a_data_schema_when_its_file_is_fixed", async () => {
+	const dir = tempDir("serve-data-schema");
+	const catalog = "src/_data/catalog.yml";
+	write(dir, {
+		"ssqch.config.js": "export default { dirs: { input: 'src', output: 'dist' }, schemas: { catalog: { data: 'catalog', fields: { price: 'number' } } } };\n",
+		[catalog]: "price: 3\n",
+		"src/index.jinja": "<p>{{ catalog.price }}</p>\n",
+	});
+	const log = path.join(tempDir("serve-data-schema-log"), "serve.log");
+	const server = start(["serve", "--port", "0", "--root", dir], { logFile: log });
+	try {
+		await waitFor(log, "Serving ");
+		const bad = await quietLog(log);
+		write(dir, { [catalog]: "price: sold out\n" });
+		const failure = await waitAfter(log, bad, "must be a number");
+		assert.match(failure, /src\/_data\/catalog\.yml/);
+		assert.match(readOr(path.join(dir, "dist/index.html")), /<p>3<\/p>/);
+		const fix = await quietLog(log);
+		write(dir, { [catalog]: "price: 4\n" });
+		await waitAfter(log, fix, "Built in");
+		assert.match(readOr(path.join(dir, "dist/index.html")), /<p>4<\/p>/);
+	} finally {
+		await server.stop();
+	}
+});
+
 // While serving, the link checker scans again only the pages whose files changed, and checks every
 // page's links against this build's files and ids: a page that didn't change, linking to an anchor
 // a changed page lost, is still broken.

@@ -9,6 +9,26 @@ export default defineConfig( {
 	templateFormats: [ "ejs", "md" ],
 	markdownEngine: "ejs",
 
+	// Check each campground before building its page. The slug becomes its URL.
+	schemas: {
+		campgrounds: {
+			data: "campgrounds",
+			key: "slug",
+			unknown: "error",
+			fields: {
+				slug: "string",
+				name: "string",
+				region: "string",
+				sites: "integer",
+				season: "string",
+				reservable: "boolean",
+				amenities: "string[]",
+				trail: "string",
+				description: "string"
+			}
+		}
+	},
+
 	// Search: with SEARCH=1, Pagefind (https://pagefind.app) indexes the built
 	// campground pages into /pagefind/. It's its own program; npx fetches it, at a
 	// pinned version so every build gets the same one.

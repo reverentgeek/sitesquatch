@@ -64,7 +64,148 @@ export default defineConfig({
 
 	write(dir, { "ssqch.config.js": "export default { schemas: { posts: { title: \"string\" } } };\n" });
 	r = ssqch(["build", "--root", d, "-q"]);
-	assert.ok(!r.ok && r.log.includes("ssqch.config.js: schemas.posts: \"title\" isn't an option (options: fields, files, unknown); a schema's fields go in `fields`"), r.log);
+	assert.ok(!r.ok && r.log.includes("ssqch.config.js: schemas.posts: \"title\" isn't an option (options: fields, files, data, key, unknown); a schema's fields go in `fields`"), r.log);
+});
+
+test("data_schemas_check_the_records_before_pages_expand", () => {
+	const dir = tempDir("schemas-data");
+	const file = "src/_data/catalog.yml";
+	const page = "src/stock.jinja";
+	write(dir, {
+		"sitesquatch.toml": `input = "src"
+output = "dist"
+
+[schemas.products]
+data = "catalog.products"
+key = "sku"
+unknown = "error"
+
+[schemas.products.fields]
+sku = "string"
+price = "number"
+`,
+		[file]: "products:\n  - sku: CEDAR\n    price: 3\n  - sku: CEDAR\n    price: sold out\n    draft: false\n",
+		[page]: "---\npagination:\n  data: missing\n  size: 1\n---\n<p>Stock</p>",
+	});
+	const build = (...args) => ssqch(["build", "--root", dir, ...args]);
+	let r = build("--format", "json");
+	assert.ok(!r.ok, r.log);
+	const problems = JSON.parse(r.stdout).errors;
+	assert.equal(problems.length, 3, r.log);
+	for (const [field, line, message] of [
+		["sku", 4, /CEDAR.*(?:duplicate|already|used|unique)|(?:duplicate|already|used|unique).*CEDAR/i],
+		["price", 5, /must be a number.*sold out/],
+		["draft", 6, /isn't a field/],
+	]) {
+		const found = problems.find((problem) => problem.field === `catalog.products[1].${field}`);
+		assert.deepEqual([found?.code, found?.file, found?.line], ["schema", file, line], r.log);
+		assert.match(found.message, message);
+	}
+	assert.ok(!r.log.includes("pagination data"), r.log);
+	r = build();
+	assert.ok(!r.ok, r.log);
+	assert.match(r.log, /src\/_data\/catalog\.yml:5/);
+	assert.match(r.log, /5 \| +price: sold out/);
+
+	write(dir, {
+		[file]: "products:\n  - sku: CEDAR\n    price: 3\n  - sku: PINE\n    price: 4\n",
+		[page]: "---\npagination:\n  data: catalog.products\n  size: 1\n  alias: product\npermalink: '/{{ product.sku }}/'\n---\n<p>{{ product.price }}</p>",
+	});
+	r = build();
+	assert.ok(r.ok, r.log);
+	assert.match(read(dir, "dist/PINE/index.html"), /<p>4<\/p>/);
+	r = ssqch(["types", "--root", dir]);
+	assert.ok(r.ok && r.log.includes("(with 1 schema)"), r.log);
+	const checkRecordType = (text) => {
+		const record = /interface DataSchemas \{\n\s+products: \{([^}]+)\}/.exec(text)?.[1];
+		assert.ok(record, "DataSchemas is missing the products record");
+		assert.match(record, /\bsku: string;/);
+		assert.match(record, /\bprice: number;/);
+	};
+	const declarations = read(dir, "ssqch.d.ts");
+	assert.doesNotMatch(declarations, /interface Schemas \{\n\s+products:/);
+	checkRecordType(declarations);
+	r = ssqch(["types", "--root", dir, "--schemas-only"]);
+	assert.ok(r.ok && r.log.includes("(with 1 schema)"), r.log);
+	const browserTypes = read(dir, "ssqch-schemas.d.ts");
+	checkRecordType(browserTypes);
+	assert.doesNotMatch(browserTypes, /namespace NodeJS|declare var process/);
+});
+
+test("data_schemas_locate_nested_json_fields_and_validate_targets_without_pages", () => {
+	const dir = tempDir("schemas-data-json");
+	const file = "src/_data/catalog.json";
+	write(dir, {
+		"ssqch.config.js": "export default { dirs: { input: 'src' }, schemas: { products: { data: 'catalog', fields: { stock: { price: 'number' } } } } };\n",
+		[file]: "{\n  \"stock\": {\n    \"price\": \"free\"\n  }\n}\n",
+	});
+	const build = () => ssqch(["build", "--root", dir, "--format", "json"]);
+	let r = build();
+	assert.ok(!r.ok, r.log);
+	const [found] = JSON.parse(r.stdout).errors;
+	assert.deepEqual([found.code, found.file, found.line, found.field], ["schema", file, 3, "catalog.stock.price"], r.log);
+	for (const body of ["null", "42", "[null]"]) {
+		write(dir, { [file]: body });
+		r = build();
+		assert.ok(!r.ok, r.log);
+		assert.ok(JSON.parse(r.stdout).errors.some((problem) => problem.code === "schema" && problem.field.startsWith("catalog")), r.log);
+	}
+	write(dir, { [file]: "[]" });
+	r = build();
+	assert.ok(r.ok, r.log);
+	write(dir, { "ssqch.config.js": "export default { dirs: { input: 'src' }, schemas: { products: { data: 'catalog.missing', fields: { stock: 'object' } } } };\n" });
+	r = build();
+	assert.ok(!r.ok, r.log);
+	assert.ok(JSON.parse(r.stdout).errors.some((problem) => problem.code === "schema" && problem.field === "catalog.missing"), r.log);
+});
+
+test("data_loaders_can_name_their_own_sources_and_errors", () => {
+	const dir = tempDir("schemas-data-source");
+	const file = "stock.csv";
+	const module = "src/_data/catalog.ts";
+	write(dir, {
+		"ssqch.config.js": "export default { dirs: { input: 'src' }, schemas: { products: { data: 'catalog.products', fields: { stock: { price: 'number' } } } } };\n",
+		[file]: "sku,price\nCEDAR,free\n",
+		[module]: `import ssqch, { dataSource, dataError } from "ssqch";
+const first = { stock: { price: "free" } };
+const second = { stock: { price: "sold out" } };
+const location = { file: "stock.csv", line: 1, fields: { "stock.price": 2 } };
+if (dataSource(first, location) !== first || ssqch.dataSource(second, location) !== second) throw new Error("dataSource must return the same record");
+export default { products: [first, second] };
+`,
+	});
+	const build = (...args) => ssqch(["build", "--root", dir, ...args]);
+	let r = build("--format", "json");
+	assert.ok(!r.ok, r.log);
+	const problems = JSON.parse(r.stdout).errors;
+	assert.deepEqual(problems.map((problem) => [problem.code, problem.file, problem.line, problem.field]), [
+		["schema", file, 2, "catalog.products[0].stock.price"],
+		["schema", file, 2, "catalog.products[1].stock.price"],
+	], r.log);
+	write(dir, {
+		"inventory.json": "{\n  \"products\": [\n    { \"stock\": { \"price\": \"free\" } }\n  ]\n}\n",
+		[module]: `import { readData } from "ssqch";
+export default readData("inventory.json");
+`,
+	});
+	r = build("--format", "json");
+	assert.ok(!r.ok, r.log);
+	const [readError] = JSON.parse(r.stdout).errors;
+	assert.deepEqual([readError.code, readError.file, readError.line, readError.field], ["schema", "inventory.json", 3, "catalog.products[0].stock.price"], r.log);
+	for (const call of ["dataError", "ssqch.dataError"]) {
+		write(dir, { [module]: `import ssqch, { dataError } from "ssqch";
+export default () => { throw ${call}("Unknown stock code", { file: "stock.csv", line: 2, field: "sku" }); };
+` });
+		r = build("--format", "json");
+		assert.ok(!r.ok, r.log);
+		const [found] = JSON.parse(r.stdout).errors;
+		assert.deepEqual([found.code, found.file, found.line, found.field], ["data", file, 2, "sku"], r.log);
+		assert.match(found.message, /Unknown stock code/);
+	}
+	r = build();
+	assert.ok(!r.ok, r.log);
+	assert.match(r.log, /stock\.csv:2/);
+	assert.match(r.log, /2 \| CEDAR,free/);
 });
 
 // The new-docs run: `date: last Tuesday` failed the build with `in t.md: can't parse date "last

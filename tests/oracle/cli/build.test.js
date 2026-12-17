@@ -8,6 +8,71 @@ import { ssqch, tempDir, write, read, exists, isFile, project } from "../lib/ssq
 
 const unixOnly = { skip: process.platform === "win32" && "unix only" };
 
+// DELIBERATE: malformed draft declarations used to skip pages or publish them silently.
+// A draft is a publication decision and is checked before choosing pages in either environment.
+test("draft_declarations_are_checked_before_page_selection", () => {
+	const config = "export default { dirs: { input: 'src', output: 'dist' }, strict: true, schemas: { posts: { files: '**/*.md', fields: { draft: 'boolean?' } } } };\n";
+	const cases = [
+		["src/posts/cedar.md", "---\ndraft: \"false\"\n---\n# Cedar\n", "draft", 2],
+		["src/posts/cedar.md", "---\ndraft: null\n---\n# Cedar\n", "draft", 2],
+		["src/posts/cedar.md", "---\ncomputed:\n  draft: true\n---\n# Cedar\n", "computed.draft", 3],
+		["src/posts/posts.data.json", "{\n  \"computed\": { \"draft\": true }\n}\n", "computed.draft", 2],
+		["src/_data/computed.json", "{\n  \"draft\": true\n}\n", "computed.draft", 2],
+		["ssqch.config.js", config.replace("strict: true", "data: { computed: { draft: true } }, strict: true"), "computed.draft", 1],
+	];
+	for (const [file, contents, field, line] of cases) {
+		const dir = tempDir("invalid-draft");
+		write(dir, { "ssqch.config.js": config, "src/posts/cedar.md": "# Cedar\n", [file]: contents });
+		for (const env of ["development", "production"]) {
+			const r = ssqch(["build", "--root", dir, "--env", env, "--format", "json"]);
+			assert.ok(!r.ok, `${file} in ${env}\n${r.log}`);
+			const [problem] = JSON.parse(r.stdout).errors;
+			assert.equal(problem.file, file, r.log);
+			assert.equal(problem.line, line, r.log);
+			assert.equal(problem.field, field, r.log);
+			assert.equal(problem.code, file.endsWith(".md") ? "front-matter" : "data", r.log);
+			assert.match(problem.message, /Set `draft: true` or `draft: false` directly/);
+		}
+	}
+});
+
+// DELIBERATE: a layout or pagination alias applied after draft selection used to change the
+// page's draft value after production had already decided whether to publish it.
+test("late_draft_values_from_layouts_and_pagination_are_refused", () => {
+	const dir = tempDir("late-draft");
+	const page = "src/cedar.md";
+	const layout = "src/_includes/private.jinja";
+	const computedLayout = "computed:\n  layout: '{{ pick }}'\n";
+	write(dir, {
+		"ssqch.config.js": "export default { dirs: { input: 'src' }, data: { letters: [true], pick: 'private.jinja' } };\n",
+		[layout]: "---\ndraft: true\n---\n<main>{{ content | safe }}</main>",
+		"src/static.md": "---\nlayout: private.jinja\n---\nA static draft.\n",
+	});
+	const build = (env) => ssqch(["build", "--root", dir, "--env", env, "--format", "json"]);
+	for (const [front, file, field, advice] of [
+		[computedLayout, layout, "draft", /Set `draft: true` or `draft: false` directly on the page/],
+		["pagination:\n  data: letters\n  size: 1\n  alias: draft\n", page, "pagination.alias", /Give the alias another name/],
+	]) {
+		write(dir, { [page]: `---\n${front}---\n# Cedar\n` });
+		for (const env of ["development", "production"]) {
+			const r = build(env);
+			assert.ok(!r.ok, r.log);
+			const [problem] = JSON.parse(r.stdout).errors;
+			assert.equal(problem.file, file, r.log);
+			assert.equal(problem.field, field, r.log);
+			assert.match(problem.message, /after draft selection/);
+			assert.match(problem.message, advice);
+			assert.ok(!exists(dir, "_site/cedar/index.html"));
+		}
+	}
+	write(dir, { [page]: `---\ndraft: false\n${computedLayout}---\n# Cedar\n` });
+	const r = build("production");
+	assert.ok(r.ok, r.log);
+	assert.equal(JSON.parse(r.stdout).drafts, 1, r.log);
+	assert.match(read(dir, "_site/cedar/index.html"), /<main>.*Cedar/s);
+	assert.ok(!exists(dir, "_site/static/index.html"));
+});
+
 // The Rust `walk`: every file under `dir`, as forward-slash paths relative to it.
 function walk(dir) {
 	const out = [];

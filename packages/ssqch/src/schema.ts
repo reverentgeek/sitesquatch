@@ -23,14 +23,16 @@
 // together, naming the file and the field. Ported from 0.7's `schema.rs`, messages and all.
 import fs from "node:fs";
 import path from "node:path";
-import type { Config } from "./config.ts";
+import type { Config, Dirs } from "./config.ts";
+import { dataFile, dataLocator } from "./data-source.ts";
 import type { Data } from "./data.ts";
-import { shownAsUtc, toDate } from "./data.ts";
+import { isPlainObject, shownAsUtc, toDate } from "./data.ts";
 import type { Diagnostic } from "./diagnostics.ts";
 import { BuildError, Diagnostics, bail, error, note, warn, warning } from "./diagnostics.ts";
 import * as equivalents from "./equivalents.ts";
 import { globProblem, globToRegExp } from "./glob.ts";
 import { describeThrown } from "./modules.ts";
+import { relative } from "./paths.ts";
 import { charCount, firstChars, jsString, quoted, quotedChar } from "./quote.ts";
 import type { Site } from "./site.ts";
 import { closest } from "./suggest.ts";
@@ -61,6 +63,10 @@ export interface Schema {
 	files: RegExp[] | undefined;
 	/** The `files` globs as written, for a message. */
 	globs?: string[];
+	/** The dotted path of a global record or list of records. */
+	data?: string;
+	/** The field that identifies a record. */
+	key?: string;
 	fields: Field[];
 	unknown: Unknown;
 }
@@ -74,7 +80,12 @@ export interface Problem {
 	warning: boolean;
 	/** The front matter key the code frame points at, when it isn't `field` (a misspelling). */
 	at?: string;
+	/** The path within a data record, with array indices kept separate from field names. */
+	path?: DataPath;
 }
+
+export type DataPath = (string | number)[];
+export type DataOrigin = (path: DataPath) => { file?: string; path: DataPath; value?: unknown };
 
 /** Where a page is, for `file` fields. */
 export interface PageFiles {
@@ -204,14 +215,26 @@ function parseFieldType(value: unknown, at: string): [Type, boolean] {
 	return bail(`${at} must be a type ("string"), an object of fields, a one-item list, or a function, not ${typeOf(value)}`);
 }
 
-/** A schema from its config value: `{ fields, files, unknown }`. */
+/** A schema from its config value. */
 export function parseSchema(name: string, spec: unknown): Schema {
 	const at = `schemas.${name}`;
 	if (!isObject(spec)) bail(`${at} must be an object with \`fields\`, not ${typeOf(spec)}`);
-	const extra = Object.keys(spec).find((k) => !["fields", "files", "unknown"].includes(k));
-	if (extra !== undefined) bail(`${at}: "${extra}" isn't an option (options: fields, files, unknown); a schema's fields go in \`fields\``);
+	const extra = Object.keys(spec).find((k) => !["fields", "files", "data", "key", "unknown"].includes(k));
+	if (extra !== undefined) bail(`${at}: "${extra}" isn't an option (options: fields, files, data, key, unknown); a schema's fields go in \`fields\``);
 	if (!("fields" in spec) || spec.fields === undefined) bail(`${at} needs \`fields\`: { title: "string", date: "date" }`);
 	const fields = parseFields(spec.fields, `${at}.fields`);
+	let data: string | undefined;
+	let key: string | undefined;
+	if (Object.hasOwn(spec, "data")) {
+		if (Object.hasOwn(spec, "files")) bail(`${at}: choose either \`data\` or \`files\``);
+		if (typeof spec.data !== "string" || !/^[^\s.\[\]]+(?:\.[^\s.\[\]]+)*$/.test(spec.data)) bail(`${at}.data must be a dotted path such as "catalog.products"`);
+		data = spec.data;
+	}
+	if (Object.hasOwn(spec, "key")) {
+		if (data === undefined) bail(`${at}.key requires a \`data\` path`);
+		if (typeof spec.key !== "string" || !spec.key.trim() || !fields.some((field) => field.name === spec.key)) bail(`${at}.key must name a top-level field declared in \`fields\``);
+		key = spec.key;
+	}
 	let files: RegExp[] | undefined;
 	let written: string[] | undefined;
 	const given = spec.files;
@@ -234,26 +257,32 @@ export function parseSchema(name: string, spec: unknown): Schema {
 		if (word !== "allow" && word !== "warn" && word !== "error") bail(`${at}.unknown must be "allow", "warn" or "error", not ${quoted(word)}`);
 		unknown = word;
 	}
-	return { name, files, ...(written ? { globs: written } : {}), fields, unknown };
+	return { name, files, ...(written ? { globs: written } : {}), ...(data === undefined ? {} : { data, key }), fields, unknown };
 }
 
 /** The site's schemas as TypeScript object types, for `ssqch types`: each name, and its type as 0.7's `Schema::typescript` wrote it (fields three tabs in). */
 export function schemaTypes(config: Config): Array<[name: string, typescript: string]> {
-	return config.schemas.map((schema) => [schema.name, objectTs(schema.fields, 2)]);
+	return config.schemas.filter((schema) => schema.data === undefined).map((schema) => [schema.name, objectTs(schema.fields, 2)]);
+}
+
+/** Each global data schema describes one record, including when the data is a list. */
+export function dataSchemaTypes(config: Config): Array<[name: string, typescript: string]> {
+	return config.schemas.filter((schema) => schema.data !== undefined).map((schema) => [schema.name, objectTs(schema.fields, 2)]);
 }
 
 // ---- checking --------------------------------------------------------------------------------
 
 /** Whether `schema` covers a page: `rel` is its file's path from the input folder, `tags` its tags (empty when it's kept out of collections). */
 export function covers(schema: Schema, rel: string, tags: string[], inCollections: boolean): boolean {
+	if (schema.data !== undefined) return false;
 	if (schema.files) return schema.files.some((re) => re.test(rel));
 	return inCollections && (schema.name === "all" || tags.includes(schema.name));
 }
 
 /** A page's data checked against `schema`. `frontKeys` are the keys in the page's own front matter, for `unknown`. */
-export async function check(schema: Schema, data: Data, frontKeys: string[], files: PageFiles, root: string): Promise<Problem[]> {
+export async function check(schema: Schema, data: Data, frontKeys: string[], files: PageFiles, root: string, recordFiles?: (parts: DataPath) => PageFiles): Promise<Problem[]> {
 	const found: Found[] = [];
-	checkFields(schema.fields, data, "", { page: data, files, root }, found);
+	checkFields(schema.fields, data, "", { page: data, files, root, recordFiles }, found, recordFiles ? [] : undefined);
 	// Only a check that returns a promise is waited for, and the problems stay in the fields' order.
 	const problems = found.some((p) => p instanceof Promise) ? (await Promise.all(found)).filter((p) => p !== undefined) : found as Problem[];
 	// A misspelled field is two problems, and the one to read came second: `location` is
@@ -265,16 +294,16 @@ export async function check(schema: Schema, data: Data, frontKeys: string[], fil
 		const typo = frontKeys.find((key) => !schema.fields.some((f) => f.name === key) && closest(key, [problem.field]) === problem.field);
 		if (typo === undefined) continue;
 		misspelt.add(typo);
-		problems[i] = { ...problem, message: `${problem.message}, and the page has \`${typo}\`: did you mean \`${problem.field}\`?`, at: typo };
+		problems[i] = { ...problem, message: `${problem.message}, and the ${recordFiles ? "record" : "page"} has \`${typo}\`: did you mean \`${problem.field}\`?`, at: typo, ...(recordFiles ? { path: [typo] } : {}) };
 	}
 	if (schema.unknown !== "allow") {
 		for (const key of frontKeys) {
 			if (misspelt.has(key)) continue;
-			const row = equivalents.find(key, "frontMatter");
+			const row = recordFiles ? undefined : equivalents.find(key, "frontMatter");
 			const readAs = row?.alias ? row.ssqch : key;
-			if (schema.fields.some((f) => f.name === key || f.name === readAs) || BUILT_IN_KEYS.includes(readAs)) continue;
+			if (schema.fields.some((f) => f.name === key || f.name === readAs) || (!recordFiles && BUILT_IN_KEYS.includes(readAs))) continue;
 			const near = closest(key, schema.fields.map((f) => f.name));
-			problems.push({ field: key, message: `\`${key}\` isn't a field of this schema${near === undefined ? "" : ` (did you mean \`${near}\`?)`}`, warning: schema.unknown === "warn" });
+			problems.push({ field: key, message: `\`${key}\` isn't a field of this schema${near === undefined ? "" : ` (did you mean \`${near}\`?)`}`, warning: schema.unknown === "warn", ...(recordFiles ? { path: [key] } : {}) });
 		}
 	}
 	return problems;
@@ -287,22 +316,24 @@ interface Checking {
 	page: Data;
 	files: PageFiles;
 	root: string;
+	recordFiles?: (parts: DataPath) => PageFiles;
 }
 
-function checkFields(fields: Field[], data: Data, prefix: string, at: Checking, out: Found[]): void {
+function checkFields(fields: Field[], data: Data, prefix: string, at: Checking, out: Found[], parts?: DataPath): void {
 	for (const field of fields) {
 		const fieldPath = prefix === "" ? field.name : `${prefix}.${field.name}`;
+		const fieldParts = parts && [...parts, field.name];
 		const value = Object.prototype.hasOwnProperty.call(data, field.name) ? data[field.name] : undefined;
 		if (field.type.kind === "check") {
-			checkValue(field.type, value, fieldPath, at, out);
+			checkValue(field.type, value, fieldPath, at, out, fieldParts);
 			continue;
 		}
 		if (value === undefined || value === null) {
 			const nullOk = value === null && acceptsNull(field.type);
-			if (!field.optional && !nullOk) out.push({ field: fieldPath, message: `\`${fieldPath}\` is required (${describe(field.type)})`, warning: false });
+			if (!field.optional && !nullOk) out.push({ field: fieldPath, message: `\`${fieldPath}\` is required (${describe(field.type)})`, warning: false, ...(fieldParts ? { path: fieldParts } : {}) });
 			continue;
 		}
-		checkValue(field.type, value, fieldPath, at, out);
+		checkValue(field.type, value, fieldPath, at, out, fieldParts);
 	}
 }
 
@@ -314,14 +345,14 @@ function acceptsNull(type: Type): boolean {
 }
 
 /** Whether `value` is of `type`, without the details (for unions, whose types are written as text, so never a function). */
-function matches(type: Type, value: unknown, at: Checking): boolean {
+function matches(type: Type, value: unknown, at: Checking, parts?: DataPath): boolean {
 	const found: Found[] = [];
-	checkValue(type, value, "", at, found);
+	checkValue(type, value, "", at, found, parts);
 	return found.length === 0;
 }
 
-function checkValue(type: Type, value: unknown, fieldPath: string, at: Checking, out: Found[]): void {
-	const problem = (message: string): Problem => ({ field: fieldPath, message, warning: false });
+function checkValue(type: Type, value: unknown, fieldPath: string, at: Checking, out: Found[], parts?: DataPath): void {
+	const problem = (message: string): Problem => ({ field: fieldPath, message, warning: false, ...(parts ? { path: parts } : {}) });
 	const wrong = (message: string) => { out.push(problem(message)); };
 	const mismatch = () => wrong(`\`${fieldPath}\` must be ${describe(type)}, not ${show(value)}`);
 	switch (type.kind) {
@@ -339,29 +370,31 @@ function checkValue(type: Type, value: unknown, fieldPath: string, at: Checking,
 			if (typeof value !== "string" || value.trim() === "") return mismatch();
 			const clean = value.split(/[?#]/)[0];
 			const fromRoot = clean.startsWith("/");
-			const file = fromRoot ? path.join(at.files.input, clean.slice(1)) : path.join(at.files.pageDir, clean);
+			const files = !fromRoot && parts && at.recordFiles ? at.recordFiles(parts) : at.files;
+			const where = fromRoot ? "in the input folder" : at.recordFiles ? "next to the data file" : "next to the page";
+			const file = fromRoot ? path.join(files.input, clean.slice(1)) : path.join(files.pageDir, clean);
 			const stat = fs.statSync(file, { throwIfNoEntry: false });
 			// A folder is there, and isn't a file: saying "no such file" sent The North Fake study
 			// looking for a missing picture (E5).
-			if (stat?.isDirectory()) wrong(`\`${fieldPath}\` is ${quoted(value)}, a folder ${fromRoot ? "in the input folder" : "next to the page"}, not a file: name the file in it`);
-			else if (!(stat?.isFile() ?? false)) wrong(`\`${fieldPath}\` is ${quoted(value)}, but there's no such file ${fromRoot ? "in the input folder" : "next to the page"} (${lookedFor(file, clean, at.root)})`);
+			if (stat?.isDirectory()) wrong(`\`${fieldPath}\` is ${quoted(value)}, a folder ${where}, not a file: name the file in it`);
+			else if (!(stat?.isFile() ?? false)) wrong(`\`${fieldPath}\` is ${quoted(value)}, but there's no such file ${where} (${lookedFor(file, clean, at.root)})`);
 			return;
 		}
 		case "object": if (!isObject(value)) mismatch(); return;
 		case "array": if (!Array.isArray(value)) mismatch(); return;
 		case "literal": if (type.value !== value) mismatch(); return;
 		case "union": {
-			if (!type.types.some((t) => matches(t, value, at))) mismatch();
+			if (!type.types.some((t) => matches(t, value, at, parts))) mismatch();
 			return;
 		}
 		case "list": {
 			if (!Array.isArray(value)) return mismatch();
-			for (let i = 0; i < value.length; i++) checkValue(type.item, value[i], `${fieldPath}[${i}]`, at, out);
+			for (let i = 0; i < value.length; i++) checkValue(type.item, value[i], `${fieldPath}[${i}]`, at, out, parts && [...parts, i]);
 			return;
 		}
 		case "fields": {
 			if (!isObject(value)) return mismatch();
-			return checkFields(type.fields, value, fieldPath, at, out);
+			return checkFields(type.fields, value, fieldPath, at, out, parts);
 		}
 		case "check": {
 			const failed = (e: unknown) => problem(`\`${fieldPath}\`: the check failed: ${describeThrown(e, at.root)}`);
@@ -481,11 +514,87 @@ function typeTs(type: Type, depth: number): string {
 
 // ---- the build's check -----------------------------------------------------------------------
 
-/**
- * Every page's data checked against the schemas that cover it. Warnings are reported as they're
- * found; errors fail the build, listed together (the first 30, or all with `--verbose`). A
- * template that makes many pages reports each problem once.
- */
+/** Check global data before templates, pagination or computed values can use it. */
+export async function checkDataSchemas(schemas: Schema[], global: Data, dirs: Dirs, verbose: boolean, origin: DataOrigin): Promise<void> {
+	const errors: Diagnostic[] = [];
+	const locateData = dataLocator();
+	const files: PageFiles = { input: dirs.input, pageDir: dirs.root };
+	const display = (parts: DataPath) => parts.map((part, i) => typeof part === "number" ? `[${part}]` : `${i ? "." : ""}${part}`).join("");
+	for (const schema of schemas) {
+		if (schema.data === undefined) continue;
+		const target: DataPath = [];
+		let value: unknown = global;
+		for (const segment of schema.data.split(".")) {
+			const part = Array.isArray(value) && /^(?:0|[1-9]\d*)$/.test(segment) ? Number(segment) : segment;
+			target.push(part);
+			value = value !== null && typeof value === "object" && Object.hasOwn(value, part) ? (value as Data)[part] : undefined;
+		}
+		const locate = (record: unknown, parts: DataPath, fieldParts: DataPath = [], field?: string) => {
+			const source = origin([...parts, ...fieldParts]);
+			const at = locateData(record, source.file, source.path, field, fieldParts, source.value);
+			return { file: at.file === undefined ? undefined : relative(dirs.root, at.file), line: at.line };
+		};
+		const report = (where: { file?: string; line?: number }, subject: string, field: string, message: string, isWarning = false, at?: string) => {
+			const name = where.file === undefined ? subject : `${where.file} (${subject})`;
+			const diagnostic = (isWarning ? warning : error)("schema", `${name}: ${message} (schema \`${schema.name}\`)`, { ...where, field, at });
+			if (isWarning) warn(diagnostic);
+			else errors.push(diagnostic);
+		};
+		if (value === undefined) {
+			report(locate(value, target), schema.data, display(target), `global data path \`${schema.data}\` is missing. Load data at that path or change the schema's \`data\` option`);
+			continue;
+		}
+		if (!Array.isArray(value) && !isPlainObject(value)) {
+			report(locate(value, target), schema.data, display(target), `expected an object or a list of objects, got ${show(value)}`);
+			continue;
+		}
+		const records = Array.isArray(value) ? value : [value];
+		const keys = new Map<string | number, number>();
+		for (let index = 0; index < records.length; index++) {
+			const item = index + 1;
+			const parts = Array.isArray(value) ? [...target, index] : target;
+			const record: unknown = records[index];
+			const subject = Array.isArray(value) ? `item ${item} of ${schema.data}` : schema.data;
+			if (!isPlainObject(record)) {
+				report(locate(record, parts), subject, display(parts), `expected an object, got ${show(record)}`);
+				continue;
+			}
+			const key = schema.key;
+			const keyValue: unknown = key !== undefined && Object.hasOwn(record, key) ? record[key] : undefined;
+			const usable = (typeof keyValue === "string" && keyValue.trim() !== "") || (typeof keyValue === "number" && Number.isFinite(keyValue));
+			const labelled = key !== undefined && usable ? `${subject}, ${key} ${show(keyValue)}` : subject;
+			const recordFiles = (field: DataPath) => {
+				const source = origin([...parts, ...field]);
+				const file = dataFile(record, source.file, source.value);
+				return file === undefined ? files : { input: dirs.input, pageDir: path.dirname(file) };
+			};
+			const problems = await check(schema, record, Object.keys(record), files, dirs.root, recordFiles);
+			for (const problem of problems) {
+				const fieldPath = problem.path ?? [];
+				const corrected = problem.at === undefined ? fieldPath : [problem.field];
+				report(locate(record, parts, fieldPath, problem.at ?? problem.field), labelled, display([...parts, ...corrected]), problem.message, problem.warning, String(fieldPath.at(-1) ?? problem.field));
+			}
+			if (key === undefined) continue;
+			const field = display([...parts, key]);
+			if (!usable) {
+				if (!problems.some((problem) => problem.field === key && !problem.warning)) {
+					report(locate(record, parts, [key], key), subject, field, `\`${key}\` must be a nonblank string or a finite number, got ${show(keyValue)}`, false, key);
+				}
+				continue;
+			}
+			const earlier = keys.get(keyValue);
+			if (earlier === undefined) {
+				keys.set(keyValue, index);
+				continue;
+			}
+			const firstAt = locate(records[earlier], [...target, earlier], [key], key);
+			const first = firstAt.file === undefined ? "" : ` (${firstAt.file}${firstAt.line === undefined ? "" : `:${firstAt.line}`})`;
+			report(locate(record, parts, [key], key), labelled, field, `duplicate \`${key}\` ${show(keyValue)}. First used by item ${earlier + 1} of ${schema.data}${first}`, false, key);
+		}
+	}
+	throwSchemaErrors(errors, verbose, "data schema");
+}
+
 /**
  * Which of a paginated template's pages a problem is on: ` (item 4 of snacks, "Ridge Runner
  * Jerky")`, named by the item's `title`, `name` or `slug` when it has one, or ` (page 2 of
@@ -512,16 +621,30 @@ function noteStaleTypes(config: Config, root: string): void {
 	if (config.serving || config.quiet || !config.schemas.length) return;
 	let text: string;
 	try { text = fs.readFileSync(path.join(root, "ssqch.d.ts"), "utf8"); } catch { return; }
-	const stale = schemaTypes(config).filter(([name, ts]) => !text.includes(`${/^[A-Za-z0-9_]+$/.test(name) && !/^\d/.test(name) ? name : JSON.stringify(name)}: ${ts};`)).map(([name]) => name);
+	const missing = (iface: string, schemas: Array<[string, string]>) => {
+		const declarations = text.split(new RegExp(`\\binterface ${iface} \\{[ \\t]*\\r?\\n`)).slice(1)
+			.map((body) => body.split(/^[ \t]{0,1}\}/m)[0]);
+		return schemas.filter(([name, ts]) => {
+			const key = /^[A-Za-z0-9_]+$/.test(name) && !/^\d/.test(name) ? name : JSON.stringify(name);
+			return !declarations.some((body) => body.startsWith(`\t\t${key}: ${ts};`) || body.includes(`\n\t\t${key}: ${ts};`));
+		}).map(([name]) => name);
+	};
+	const stale = [...missing("Schemas", schemaTypes(config)), ...missing("DataSchemas", dataSchemaTypes(config))];
 	if (stale.length) note("schema", `ssqch.d.ts doesn't have ${stale.length === 1 ? "the schema" : "the schemas"} ${stale.map((n) => `\`${n}\``).join(", ")} as the config has ${stale.length === 1 ? "it" : "them"}, so an editor shows old fields: run ssqch types`);
 }
 
+/**
+ * Every page's data checked against the schemas that cover it. Warnings are reported as they're
+ * found; errors fail the build, listed together (the first 30, or all with `--verbose`). A
+ * template that makes many pages reports each problem once.
+ */
 export async function checkPages(site: Site): Promise<void> {
 	const { config, dirs } = site;
 	noteStaleTypes(config, dirs.root);
 	// Front matter dates that aren't dates come first, with the schemas' errors on the same pages.
 	const errors: Diagnostic[] = [...site.badDates];
-	if (!config.schemas.length && !errors.length) return;
+	const schemas = config.schemas.filter((schema) => schema.data === undefined);
+	if (!schemas.length && !errors.length) return;
 	const groups = new Map<string, { file: string; problem: Problem; schema: string; items: string[] }>();
 	// A paginated template puts only its first page in its tags' collections, but a schema keyed
 	// by a tag checks every page it makes: Squatch Snacks' schema on `tags: snack` checked one
@@ -532,7 +655,7 @@ export async function checkPages(site: Site): Promise<void> {
 		const tags = Array.isArray(page.data.tags) ? page.data.tags.filter((t: unknown): t is string => typeof t === "string") : [];
 		const files: PageFiles = { input: dirs.input, pageDir: path.dirname(page.tpl.input) };
 		const file = site.display(page.tpl.input);
-		for (const schema of config.schemas) {
+		for (const schema of schemas) {
 			if (!covers(schema, page.tpl.rel, tags, page.inCollections || collected.has(page.tpl))) continue;
 			matched.add(schema);
 			for (const problem of await check(schema, page.data, page.tpl.frontKeys, files, dirs.root)) {
@@ -558,12 +681,16 @@ export async function checkPages(site: Site): Promise<void> {
 	// A schema for files that match no page checks nothing, and a build that passes says nothing
 	// of it: after a folder moved, Squatch Snacks' validation was off without a word (the rerun).
 	// A tag's schema with no pages is a collection that's empty for now, so it's left alone.
-	for (const schema of config.schemas) {
+	for (const schema of schemas) {
 		if (schema.globs && !matched.has(schema)) warn(warning("schema", `schema \`${schema.name}\` matches no pages (files: ${schema.globs.map((g) => JSON.stringify(g)).join(", ")}), so nothing is checked; a page that moved needs its new path here`));
 	}
+	throwSchemaErrors(errors, config.verbose, "content");
+}
+
+function throwSchemaErrors(errors: Diagnostic[], verbose: boolean, kind: string): void {
 	if (!errors.length) return;
-	const shown = config.verbose ? errors.length : 30;
+	const shown = verbose ? errors.length : 30;
 	const more = errors.length > shown ? `\n  ... and ${errors.length - shown} more (--verbose lists them all)` : "";
 	const listed = errors.slice(0, shown).map((d) => d.message);
-	throw new Diagnostics(`${errors.length} content ${errors.length === 1 ? "error" : "errors"}:\n  - ${listed.join("\n  - ")}${more}`, errors);
+	throw new Diagnostics(`${errors.length} ${kind} ${errors.length === 1 ? "error" : "errors"}:\n  - ${listed.join("\n  - ")}${more}`, errors);
 }

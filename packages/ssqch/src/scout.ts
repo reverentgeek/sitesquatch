@@ -24,7 +24,7 @@ import { TomlError } from "smol-toml";
 import { CONFIG_FILES, findConfig } from "./config.ts";
 import { isPlainObject, parseYaml, readToml, tomlReason } from "./data.ts";
 import type { Data } from "./data.ts";
-import { red } from "./diagnostics.ts";
+import { printJsonFailure, red } from "./diagnostics.ts";
 import { TABLE } from "./equivalents.ts";
 import { jinjaFilters } from "./engines/jinja.ts";
 import { readMkdocsYaml as readMkdocsData } from "./mkdocs.ts";
@@ -233,7 +233,7 @@ export async function runScout(dir: string, options: ScoutOptions): Promise<numb
 		const message = e instanceof Error ? e.message : String(e);
 		// A script that asked for JSON gets JSON either way (The North Fake study, B1: nothing on
 		// standard output, where `build --format json` reports a failure in its JSON).
-		if (options.format === "json") process.stdout.write(`${JSON.stringify({ ok: false, error: message }, null, 2)}\n`);
+		printJsonFailure(options.format, message);
 		process.stderr.write(`${red("error:")} ${message}\n`);
 		return 1;
 	}
@@ -605,6 +605,7 @@ export function scoutText(report: Report, options: Pick<ScoutOptions, "writeDraf
 /** The report for machines: `--format json`. */
 export function scoutJson(report: Report, options: Pick<ScoutOptions, "writeDraft" | "patch">): Record<string, unknown> {
 	return {
+		schemaVersion: 1,
 		generator: report.generator,
 		name: report.name,
 		detectedBy: report.detectedBy,

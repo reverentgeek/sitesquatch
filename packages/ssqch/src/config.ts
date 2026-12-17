@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as api from "./api.ts";
 import { normalizeBase } from "./base.ts";
+import { isDataError } from "./data-source.ts";
 import { budget } from "./budgets.ts";
 import { parseSchema } from "./schema.ts";
 import type { Schema } from "./schema.ts";
@@ -381,6 +382,7 @@ async function loadJsData(file: string, root: string): Promise<unknown> {
 		const value = module.default;
 		return typeof value === "function" ? await settle(value()) : value;
 	} catch (e) {
+		if (isDataError(e)) throw e;
 		throw new BuildError(`${name}: ${describeThrown(e, root)}`);
 	}
 }
@@ -796,12 +798,14 @@ async function loadJs(config: Config, file: string): Promise<void> {
 		if (!("default" in module)) fail(`${name} needs a default export: export default defineConfig({ ... })`);
 		await apply(module.default, name, true);
 	} catch (e) {
+		if (isDataError(e)) throw e;
 		throw inFile(e);
 	}
 	try {
 		applySettings(config, settings);
 		for (const op of ops) await op();
 	} catch (e) {
+		if (isDataError(e)) throw e;
 		throw new BuildError(`${name}: ${e instanceof BuildError ? e.message : describeThrown(e, root)}`);
 	}
 }

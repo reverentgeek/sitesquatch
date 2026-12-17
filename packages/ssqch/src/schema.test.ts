@@ -5,7 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Data } from "./data.ts";
-import { check, covers, parseSchema, parseType, schemaTypes } from "./schema.ts";
+import { Diagnostics } from "./diagnostics.ts";
+import { check, checkDataSchemas, covers, dataSchemaTypes, parseSchema, parseType, schemaTypes } from "./schema.ts";
 import type { Config } from "./config.ts";
 
 const problems = async (spec: unknown, data: Data, frontKeys: string[] = []) => {
@@ -78,7 +79,7 @@ test("schemas_cover_tags_or_files", () => {
 	assert.ok(covers(parseSchema("all", { fields: {} }), "x.md", [], true));
 
 	for (const [spec, why] of [
-		[{ title: "string" }, "\"title\" isn't an option (options: fields, files, unknown); a schema's fields go in `fields`"],
+		[{ title: "string" }, "\"title\" isn't an option (options: fields, files, data, key, unknown); a schema's fields go in `fields`"],
 		[{}, "schemas.posts needs `fields`"],
 		[{ fields: { title: "text" } }, "schemas.posts.fields.title: unknown type \"text\""],
 		[{ fields: { title: 1 } }, "schemas.posts.fields.title must be a type"],
@@ -89,6 +90,61 @@ test("schemas_cover_tags_or_files", () => {
 		const said = failure(() => parseSchema("posts", spec));
 		assert.ok(said.includes(why), said);
 	}
+});
+
+test("data_schemas_select_global_data_and_have_their_own_types", () => {
+	const pages = parseSchema("news", { fields: {} });
+	const records = parseSchema("products", { data: "catalog.products", key: "sku", fields: { sku: "string", price: "number" } });
+	assert.equal(records.data, "catalog.products");
+	assert.equal(records.key, "sku");
+	assert.ok(!covers(records, "products.md", ["products"], true));
+	const config = { schemas: [pages, records] } as Config;
+	assert.deepEqual(schemaTypes(config), [["news", "{}"]]);
+	assert.deepEqual(dataSchemaTypes(config), [["products", "{\n\t\t\tsku: string;\n\t\t\tprice: number;\n\t\t}"]]);
+	for (const [spec, why] of [
+		[{ data: "catalog.products", files: "*.md" }, "choose either `data` or `files`"],
+		[{ data: "catalog..products" }, "must be a dotted path"],
+		[{ data: "catalog[0]" }, "must be a dotted path"],
+		[{ data: null }, "must be a dotted path"],
+		[{ key: "sku" }, "requires a `data` path"],
+		[{ data: "catalog", key: " " }, "must name a top-level field"],
+		[{ data: "catalog", key: "missing" }, "must name a top-level field"],
+	] as const) {
+		assert.ok(failure(() => parseSchema("products", { fields: { sku: "string" }, ...spec })).includes(why), why);
+	}
+});
+
+test("data_schema_reports_records_keys_and_fields_before_they_are_used", async () => {
+	const root = os.tmpdir();
+	const dirs = { root, input: root, output: root, includes: root, layouts: root, data: root };
+	const schema = parseSchema("products", { data: "catalog.products", key: "sku", fields: { sku: "any", price: "number" }, unknown: "error" });
+	const checkRecords = (products: unknown) => checkDataSchemas([schema], { catalog: { products } }, dirs, false, (path) => ({ path }));
+	await checkRecords([]);
+	await checkRecords({ sku: 0, price: 0 });
+	const invalid = [
+		{ sku: "CEDAR", price: 4 },
+		{ sku: "CEDAR", pirce: 7, date: "2026-12-17", eleventyComputed: {} },
+		null,
+		{ sku: Infinity, price: 2 },
+	];
+	await assert.rejects(checkRecords(invalid), (e: unknown) => {
+		assert.ok(e instanceof Diagnostics);
+		assert.deepEqual(e.items.map(({ code, field }) => [code, field]), [
+			["schema", "catalog.products[1].price"],
+			["schema", "catalog.products[1].date"],
+			["schema", "catalog.products[1].eleventyComputed"],
+			["schema", "catalog.products[1].sku"],
+			["schema", "catalog.products[2]"],
+			["schema", "catalog.products[3].sku"],
+		]);
+		assert.match(e.message, /item 2 of catalog\.products, sku "CEDAR"/);
+		assert.match(e.message, /did you mean `price`\?/);
+		assert.match(e.message, /First used by item 1 of catalog\.products/);
+		assert.match(e.message, /must be a nonblank string or a finite number, got Infinity/);
+		return true;
+	});
+	await assert.rejects(checkRecords(undefined), /global data path `catalog\.products` is missing/);
+	await assert.rejects(checkRecords("cedar"), /expected an object or a list of objects, got "cedar"/);
 });
 
 test("files_have_to_exist", async () => {

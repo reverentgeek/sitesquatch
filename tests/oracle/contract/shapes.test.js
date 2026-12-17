@@ -20,7 +20,10 @@ const frozen = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, "utf8")) :
 const freezing = process.env.SSQCH_FREEZE_SHAPES === "1";
 const freezingNew = process.env.SSQCH_FREEZE_SHAPES === "new";
 /** Documents 0.7.0 didn't print, and the version whose shape is frozen for each. */
-const ADDED = { "diff (several builds)": "0.8.1", "build --profile": "0.10.1", "scout": "0.11.0", "diff --text": "0.12.0", "patrol": "0.13.0", "scout (failed)": "0.15.1" };
+const ADDED = {
+	"diff (several builds)": "0.8.1", "build --profile": "0.10.1", "scout": "0.11.0", "diff --text": "0.12.0", "patrol": "0.13.0", "scout (failed)": "0.15.1",
+	"trace (failed)": "Unreleased", "new (failed)": "Unreleased", "patrol (failed)": "Unreleased", "diff (failed)": "Unreleased", "footprint (failed)": "Unreleased", "docs (failed)": "Unreleased",
+};
 const shapes = {};
 
 /** A value's shape: "string", "number", "boolean", "null", { key: shape }, or [shape of every element merged]. */
@@ -125,6 +128,7 @@ test("scout_json_when_it_fails", () => {
 	const r = ssqch(["scout", dir, "--format", "json"]);
 	assert.equal(r.code, 1, r.log);
 	const report = JSON.parse(r.stdout);
+	assert.equal(report.schemaVersion, 1);
 	assert.equal(report.ok, false);
 	assert.match(report.error, /couldn't tell which generator builds the site/);
 	check("scout (failed)", report);
@@ -142,6 +146,7 @@ test("scout_json_shape", () => {
 		"index.md": "---\nlayout: default\n---\nHi\n",
 	}, "shapes-scout");
 	const report = json(["scout", dir, "--write-draft", "--patch", path.join(dir, "move.patch")]);
+	assert.equal(report.schemaVersion, 1);
 	for (const list of ["todo", "draft", "edits"]) assert.ok(report[list].length > 0, `no ${list} in the report`);
 	assert.ok(report.build.needs.length > 0, "nothing the build needs");
 	// An MkDocs site fills the counts, the options and the page count, and --compare its comparison.
@@ -215,6 +220,43 @@ test("patrol report", () => {
 test("new report", () => {
 	const dir = site();
 	check("new", json(["new", "posts", "--title", "Pine cones", "--date", "2026-02-03", "--root", dir]));
+});
+
+// DELIBERATE: valid JSON invocations say what failed on stdout as well as stderr. Their exit
+// codes stay the same, and a diff that found changes still produces a comparison.
+test("JSON reports for operational failures", () => {
+	const dir = site();
+	write(dir, { "src/draft.md": "---\ndraft: true\n---\nA draft.\n" });
+	const broken = project({ "ssqch.config.js": 'console.log("loading the site"); export default { pineCones: 1 };\n' });
+	const failure = (name, args, code, problem) => {
+		const r = ssqch([...args, "--format", "json"], { cwd: dir });
+		assert.equal(r.code, code, r.log);
+		const report = JSON.parse(r.stdout);
+		assert.deepEqual(report, { schemaVersion: 1, ok: false, error: report.error });
+		assert.match(report.error, problem);
+		assert.ok(r.stderr.includes(`error: ${report.error}\n`), r.log);
+		check(`${name} (failed)`, report);
+		return r;
+	};
+	failure("trace", ["trace", "/draft/"], 1, /no page at "\/draft\/"/);
+	const existing = failure("new", ["new", "about.md"], 1, /about\.md already exists\. Choose another file name\./);
+	assert.doesNotMatch(JSON.parse(existing.stdout).error, /Those tracks are taken/);
+	failure("patrol", ["patrol", "missing"], 2, /isn't there: build the site first/);
+	failure("patrol", ["patrol"], 2, /isn't there: build the site first/);
+	failure("diff", ["diff", "src", "missing"], 2, /missing isn't a folder/);
+	failure("footprint", ["footprint", "missing"], 1, /missing isn't a folder/);
+	failure("footprint", ["footprint"], 1, /isn't a folder/);
+	failure("docs", ["docs", "--from", "unknown"], 1, /unknown/);
+	for (const args of [["trace", "/"], ["new", "about.md"], ["patrol"], ["footprint"]]) {
+		const r = failure(args[0], [...args, "--root", broken], 1, /pineCones/);
+		assert.ok(r.stderr.includes("loading the site"), r.log);
+	}
+	write(dir, { "before/index.html": "<p>Before</p>", "after/index.html": "<p>After</p>" });
+	const diff = ssqch(["diff", "before", "after", "--format", "json"], { cwd: dir });
+	assert.equal(diff.code, 1, diff.log);
+	const comparison = JSON.parse(diff.stdout);
+	assert.equal(comparison.ok, undefined);
+	assert.equal(comparison.summary.changed, 1);
 });
 
 test("capabilities report", () => {

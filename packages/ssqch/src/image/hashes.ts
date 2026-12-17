@@ -6,7 +6,8 @@
 // fresh clone. This cache keeps `(size, modification time, settings) -> id` in
 // `.cache/ssqch/image-hashes.json`; a file whose size or modification time changed is read and
 // hashed again, so a fresh CI checkout (new modification times) hashes everything once and still
-// gets the same ids. It names source paths, which is why it's in `.cache/` and not next to the
+// gets the same ids. Named images also check the file's identity and change time, so a source
+// replaced with the same size and modification time is read again. It names source paths, which is why it's in `.cache/` and not next to the
 // published images.
 import fs from "node:fs";
 import path from "node:path";
@@ -18,16 +19,17 @@ interface Entry {
 	size: number;
 	/** Nanoseconds, as text: too big for a JSON number. */
 	mtime: string;
+	change?: string;
 	settings: string;
 	id: string;
 	/** The names its copies have, a format's own each (`ImageProcessor.idFor`), so a report can name their source. */
 	names?: string[];
 }
 
-/** A file's size and modification time in nanoseconds (as text), what its id is checked against. */
-export function stamp(file: string): { size: number; mtime: string } {
+/** A file's stat data, as text where it doesn't fit a JSON number. */
+export function stamp(file: string): { size: number; mtime: string; change: string } {
 	const stat = fs.statSync(file, { bigint: true });
-	return { size: Number(stat.size), mtime: stat.mtimeNs.toString() };
+	return { size: Number(stat.size), mtime: stat.mtimeNs.toString(), change: `${stat.dev}:${stat.ino}:${stat.ctimeNs}` };
 }
 
 export class HashCache {
@@ -46,19 +48,19 @@ export class HashCache {
 		this.dirty = false;
 	}
 
-	get(src: string, size: number, mtime: string, settings: string): string | undefined {
+	get(src: string, size: number, mtime: string, settings: string, change?: string): string | undefined {
 		const e = this.entries.get(src);
-		if (e && e.size === size && e.mtime === mtime && e.settings === settings) {
+		if (e && e.size === size && e.mtime === mtime && e.settings === settings && (change === undefined || e.change === change)) {
 			this.used.add(src);
 			return e.id;
 		}
 		return undefined;
 	}
 
-	put(src: string, size: number, mtime: string, settings: string, id: string): void {
+	put(src: string, size: number, mtime: string, settings: string, id: string, change: string): void {
 		const e = this.entries.get(src);
-		if (!(e && e.size === size && e.mtime === mtime && e.settings === settings && e.id === id)) {
-			this.entries.set(src, { size, mtime, settings, id, ...(e && e.id === id && e.names ? { names: e.names } : {}) });
+		if (!(e && e.size === size && e.mtime === mtime && e.settings === settings && e.id === id && e.change === change)) {
+			this.entries.set(src, { size, mtime, settings, id, change, ...(e && e.id === id && e.names ? { names: e.names } : {}) });
 			this.dirty = true;
 		}
 		this.used.add(src);
@@ -105,7 +107,7 @@ function serialize(entries: Map<string, Entry>): string {
 	const files: Record<string, unknown> = {};
 	for (const key of keys) {
 		const e = entries.get(key)!;
-		files[key] = { size: e.size, mtime: e.mtime, settings: e.settings, id: e.id, ...(e.names?.length ? { names: e.names } : {}) };
+		files[key] = e;
 	}
 	return JSON.stringify({ version: 1, files }, null, 2) + "\n";
 }
@@ -131,7 +133,8 @@ function parse(file: string): Map<string, Entry> | undefined {
 	for (const [key, v] of Object.entries<any>(doc.files)) {
 		if (Number.isInteger(v?.size) && v.size >= 0 && typeof v.mtime === "string" && /^\d+$/.test(v.mtime) && typeof v.settings === "string" && typeof v.id === "string") {
 			const names = Array.isArray(v.names) ? v.names.filter((n: unknown): n is string => typeof n === "string") : undefined;
-			out.set(key, { size: v.size, mtime: v.mtime, settings: v.settings, id: v.id, ...(names?.length ? { names } : {}) });
+			const change = typeof v.change === "string" ? v.change : undefined;
+			out.set(key, { size: v.size, mtime: v.mtime, settings: v.settings, id: v.id, change, ...(names?.length ? { names } : {}) });
 		}
 	}
 	return out;

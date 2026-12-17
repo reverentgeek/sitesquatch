@@ -118,6 +118,8 @@ export async function build(config: Config): Promise<BuildReport> {
 
 	const { pages } = site;
 	const renderer = new Renderer(site);
+	const recover = config.leaveNoTrace ? new PageWrites(dirs) : undefined;
+	renderer.pageWrites = config.env === "development" ? recover : undefined;
 	// Pages paginated over a collection render last too: their items come from the finished collections.
 	const collectionIncludes = includesUsingCollections(site);
 	const overCollections = (p: Page) => typeof p.data.pagination?.data === "string" && p.data.pagination.data.startsWith("collections.");
@@ -206,7 +208,7 @@ export async function build(config: Config): Promise<BuildReport> {
 
 	const pagePaths = written.map((w) => w.file);
 	const outputs = [...pagePaths, ...generated, ...built, ...copy.paths, ...stylesheet, ...config.written.flatMap((files) => [...files()])];
-	const recorded = recordOutputs(config, dirs, outputs, pagePaths);
+	const recorded = recordOutputs(config, dirs, outputs, pagePaths, recover);
 
 	const report: BuildReport = {
 		templates: site.tpls.length,
@@ -621,6 +623,7 @@ class Renderer {
 	private waiters: Array<() => void> = [];
 	private folders = new Map<string, Promise<unknown>>();
 	private writeError: unknown;
+	pageWrites: PageWrites | undefined;
 
 	constructor(site: Site) {
 		this.site = site;
@@ -980,7 +983,7 @@ class Renderer {
 		this.written.set(page.index, { file: output, bytes: Buffer.byteLength(content), changed });
 		if (config.serving) keptWritten.set(output, Buffer.byteLength(content));
 		progressed();
-		if (changed) await this.write(output, content);
+		if (changed) await this.write(output, content, page.data.draft === true);
 		// A line per page only with `--verbose`: 404 of them for opensource.guide, on every build and
 		// every save while serving, are tokens an agent pays for and lines a person scrolls past
 		// (the osg fresh run, the new-blog run). The summary says what was written.
@@ -992,12 +995,12 @@ class Renderer {
 	 * write, with nothing in between, so the queue never passes its limit (it holds pages in
 	 * memory).
 	 */
-	private async write(file: string, content: string): Promise<void> {
+	private async write(file: string, content: string, draft: boolean): Promise<void> {
 		while (this.pending.size >= MAX_WRITES) await new Promise<void>((resolve) => this.waiters.push(resolve));
 		const dir = path.dirname(file);
 		let made = this.folders.get(dir);
 		if (!made) this.folders.set(dir, made = fs.promises.mkdir(dir, { recursive: true }));
-		const job: Promise<void> = made.then(() => fs.promises.writeFile(file, content)).catch((e) => { this.writeError ??= new BuildError(`writing ${file}: ${messageOf(e)}`); }).finally(() => {
+		const job: Promise<void> = made.then(() => draft && this.pageWrites ? this.pageWrites.write(file, content) : fs.promises.writeFile(file, content)).catch((e) => { this.writeError ??= new BuildError(`writing ${file}: ${messageOf(e)}`); }).finally(() => {
 			this.pending.delete(job);
 			this.waiters.shift()?.();
 		});
@@ -1749,6 +1752,99 @@ async function passthroughCopy(config: Config, dirs: Dirs, extra: CopyJob[], gen
  */
 export const OUTPUT_LIST = ".cache/ssqch/output-files.json";
 
+/** A file's identity, size and modification time as it left the staging folder. A rename keeps these. */
+function pageWriteMark(stat: fs.BigIntStats): string {
+	return `${stat.dev}:${stat.ino}:${stat.birthtimeNs}:${stat.mtimeNs}:${stat.size}`;
+}
+
+function outputFile(output: string, name: string): string | undefined {
+	if (path.isAbsolute(name) || name.includes("\0") || (process.platform === "win32" && name.includes(":")) || name.split(/[/\\]/).some((part) => part === "" || part === "." || part === "..")) return;
+	const file = path.join(output, name);
+	const dir = path.dirname(file);
+	const real = realPath(dir);
+	if (isInside(output, real)) return path.join(real, path.basename(file));
+}
+
+/**
+ * Keep a write-ahead record for draft pages rendered in development. An interrupted render never changes
+ * the last successful build's page counts. A recovery can distinguish a published page
+ * from a staged file, and from another tool's file that happens to have the same name.
+ */
+class PageWrites {
+	private output: string;
+	private cache: string;
+	private dirs: Dirs;
+	private consumed: string[] = [];
+
+	constructor(dirs: Dirs) {
+		this.dirs = dirs;
+		this.output = realPath(dirs.output);
+		this.cache = path.join(dirs.root, ".cache", "ssqch", "draft-writes", crypto.hash("sha256", this.output));
+	}
+
+	async write(file: string, content: string): Promise<void> {
+		const name = relative(this.dirs.output, file);
+		const target = outputFile(this.output, name);
+		if (!target) return fs.promises.writeFile(file, content);
+		fs.mkdirSync(this.cache, { recursive: true });
+		const id = `${process.pid}-${crypto.randomUUID()}`;
+		const log = path.join(this.cache, `${id}.jsonl`);
+		const tempName = `.ssqch-draft-${id}`;
+		const onAnotherVolume = fs.statSync(path.dirname(target)).dev !== fs.statSync(this.cache).dev;
+		const staged = path.join(onAnotherVolume ? path.dirname(target) : this.cache, tempName);
+		// A rename can't cross volumes. Remember the temporary file before writing it so a
+		// stopped process doesn't leave it in the output, even if it stops before the rename.
+		const temp = relative(onAnotherVolume ? this.output : this.cache, staged);
+		fs.writeFileSync(log, JSON.stringify([onAnotherVolume, temp, name]) + "\n", { flag: "wx" });
+		try {
+			await fs.promises.writeFile(staged, content, { flag: "wx" });
+			const mark = pageWriteMark(await fs.promises.lstat(staged, { bigint: true }));
+			fs.appendFileSync(log, JSON.stringify(mark) + "\n");
+			await fs.promises.rename(staged, target);
+		} finally {
+			await fs.promises.rm(staged, { force: true });
+		}
+	}
+
+	*stale(current: Set<string>): Iterable<string> {
+		if (!isDir(this.cache)) return;
+		const cache = realPath(this.cache);
+		for (const entry of fs.readdirSync(cache, { withFileTypes: true })) {
+			const id = /^(\d+-[0-9a-f-]{36})\.jsonl$/.exec(entry.name)?.[1];
+			if (!entry.isFile() || !id) continue;
+			const log = path.join(cache, entry.name);
+			let info: unknown, mark: unknown;
+			try {
+				const [first, second] = fs.readFileSync(log, "utf8").split("\n");
+				info = JSON.parse(first);
+				// No second line (or an interrupted one) means the draft wasn't installed.
+				if (second) mark = JSON.parse(second);
+			} catch { /* an interrupted write, or an entry another build finished cleaning */ }
+			const [onAnotherVolume, temp, name] = Array.isArray(info) ? info : [];
+			const staged = typeof temp === "string" && path.basename(temp) === `.ssqch-draft-${id}` ?
+				outputFile(onAnotherVolume ? this.output : cache, temp) : undefined;
+			const staging = staged && fs.lstatSync(staged, { throwIfNoEntry: false })?.isFile();
+			if (staging || typeof mark !== "string") {
+				// A running writer may still install this file. The identity of an installed
+				// draft can be checked regardless of whether the builder is still running.
+				try { process.kill(Number(id.split("-")[0]), 0); continue; } catch (e) {
+					if ((e as NodeJS.ErrnoException).code !== "ESRCH") continue;
+				}
+				if (staging) fs.rmSync(staged, { force: true });
+			}
+			this.consumed.push(log);
+			if (typeof name !== "string" || typeof mark !== "string" || current.has(name)) continue;
+			const file = outputFile(this.output, name);
+			const stat = file && fs.lstatSync(file, { bigint: true, throwIfNoEntry: false });
+			if (stat && stat.isFile() && mark === pageWriteMark(stat)) yield name;
+		}
+	}
+
+	clear(): void {
+		for (const log of this.consumed) fs.rmSync(log, { force: true });
+	}
+}
+
 interface Recorded {
 	/** Stale files deleted (with `leaveNoTrace`). */
 	removed: number;
@@ -1767,7 +1863,7 @@ interface Recorded {
  * so turning it on later still finds them. The list also has the pages, so the next build can
  * say which are new and which are gone.
  */
-function recordOutputs(config: Config, dirs: Dirs, outputs: string[], pagePaths: string[]): Recorded {
+function recordOutputs(config: Config, dirs: Dirs, outputs: string[], pagePaths: string[], pending?: PageWrites): Recorded {
 	const listPath = path.join(dirs.root, OUTPUT_LIST);
 	const firstBuild = !isFile(listPath);
 	const outputName = shownOutput(config);
@@ -1796,10 +1892,10 @@ function recordOutputs(config: Config, dirs: Dirs, outputs: string[], pagePaths:
 
 	let removed = 0;
 	const left: string[] = [];
-	for (const stale of previous.filter((f) => !current.has(f))) {
-		// Only plain relative paths inside the output folder.
-		if (path.isAbsolute(stale) || stale.split(/[/\\]/).some((part) => part === "" || part === "." || part === "..")) continue;
-		const file = path.join(dirs.output, stale);
+	const output = realPath(dirs.output);
+	for (const stale of new Set([...previous.filter((f) => !current.has(f)), ...(pending?.stale(current) ?? [])])) {
+		const file = outputFile(output, stale);
+		if (!file) continue;
 		if (!isFile(file)) continue;
 		if (!config.leaveNoTrace) {
 			// Still ours, and stale: remember it for when `leaveNoTrace` is turned on.
@@ -1811,7 +1907,7 @@ function recordOutputs(config: Config, dirs: Dirs, outputs: string[], pagePaths:
 		removed++;
 		if (!config.quiet) progress(`[ssqch] Removed ${displayOf(dirs, file)}`);
 		// Then any folders that are now empty, up to the output folder.
-		for (let dir = path.dirname(file); dir !== dirs.output && isInside(dirs.output, dir); dir = path.dirname(dir)) {
+		for (let dir = path.dirname(file); dir !== output && isInside(output, dir); dir = path.dirname(dir)) {
 			try { fs.rmdirSync(dir); } catch { break; }
 		}
 	}
@@ -1824,7 +1920,14 @@ function recordOutputs(config: Config, dirs: Dirs, outputs: string[], pagePaths:
 	// Left alone when nothing changed, so a build with nothing new touches no files.
 	if (text !== list) {
 		fs.mkdirSync(path.dirname(listPath), { recursive: true });
-		fs.writeFileSync(listPath, list);
+		const temp = `${listPath}-${crypto.randomUUID()}`;
+		try {
+			fs.writeFileSync(temp, list, { flag: "wx" });
+			fs.renameSync(temp, listPath);
+		} finally {
+			fs.rmSync(temp, { force: true });
+		}
 	}
+	pending?.clear();
 	return { removed, firstBuild, pagesNew, pagesGone, stale: left.map(slashes).sort(compareText) };
 }

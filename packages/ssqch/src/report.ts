@@ -57,6 +57,10 @@ export function summary(config: Config, report: BuildReport, recovered = false, 
 		lines.push(["Copied", `${copied}, ${bytes(report.passthroughBytes)}`]);
 	}
 	if (report.filesRemoved > 0) lines.push(["Removed", `${count(report.filesRemoved)} stale file${plural(report.filesRemoved)}${aside === "leftNoTrace" ? `, ${voice.LEFT_NO_TRACE}` : ""}`]);
+	if (!config.serving && config.env === "production" && report.stale.length > 0) {
+		const retained = report.stale.length;
+		lines.push(["Stale", `${count(retained)} stale file${plural(retained)} left in output (e.g. \`${report.stale[0]}\`). Enable \`leaveNoTrace\` or clean the output before deploying.`]);
+	}
 
 	lines.push(...report.summary);
 

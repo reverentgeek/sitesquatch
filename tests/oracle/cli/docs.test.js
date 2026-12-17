@@ -16,7 +16,10 @@ import { ssqch, ssqchAsync, pool, expectedVersion } from "../lib/ssqch.js";
 // of the oracle's 1000 on Windows on Node 22.18, 2026-12-10).
 test("docs_answer_for_every_name", async () => {
 	const parse = (args, r) => {
-		try { return JSON.parse(r.stdout); } catch (e) { throw new Error(`${JSON.stringify(args)}: ${e.message}: ${r.stdout}${r.stderr}`); }
+		let result;
+		try { result = JSON.parse(r.stdout); } catch (e) { throw new Error(`${JSON.stringify(args)}: ${e.message}: ${r.stdout}${r.stderr}`); }
+		assert.equal(result.schemaVersion, 1, JSON.stringify(args));
+		return result;
 	};
 	const json = (args) => parse(args, ssqch(["docs", "--format", "json", ...args]));
 	const jsonAsync = async (args) => parse(args, await ssqchAsync(["docs", "--format", "json", ...args]));
@@ -57,10 +60,36 @@ test("docs_answer_for_every_name", async () => {
 		assert.ok(typeof a.section?.text === "string" && a.section.text.includes(`\`${name}`), `the docs don't document \`${name}\`: ${JSON.stringify(a)}`);
 	});
 
+	// The schema and helper answers include how to use them, beyond the names on the card.
+	for (const [name, phrases] of [
+		["schemas", ["catalog.products"]],
+		["data schemas", ["catalog.products"]],
+		["dataSource", ["dataSource", "file", "line"]],
+		["dataError", ["dataError", "file", "line"]],
+	]) {
+		const answer = json([name]);
+		assert.equal(answer.found, true, JSON.stringify(answer));
+		for (const phrase of phrases) assert.ok(answer.section?.text?.includes(phrase), JSON.stringify(answer));
+	}
+
 	// DELIBERATE: a passthrough conflict stops the build. Show how to fix it
 	// and where a folder lands, even when another page mentions copying CSS.
 	const copies = json(["passthrough"]).section.text;
 	assert.ok(copies.includes('`{ "src/public": "." }`') && copies.includes("`conflict`") && copies.includes("`permalink`"), copies);
+
+	// These names also occur in logs, filters and examples. The first answer defines the front matter key.
+	const frontMatter = new Map([
+		["draft", ["`draft: true`", "production builds", "`computed.draft`"]],
+		["aliases", ["`aliases: [/snacks/moss-mix/]`", "`redirectsPlugin()`", "`_redirects`"]],
+		["nav", ["`pagesTree(collections.docs)`", "`parent`", "`key`", "`order`"]],
+		["render", ["`render: [edge, md]`", "`render: false`", "order they run"]],
+		["date", ["`page.date`", "`dateFallback: \"git\"`", "`2026-11-22T09:30:00Z`"]],
+	]);
+	const assertFrontMatter = (name, answer) => {
+		assert.equal(answer.section?.title, `\`${name}\``, JSON.stringify(answer));
+		for (const phrase of frontMatter.get(name)) assert.ok(answer.section.text.includes(phrase), answer.section.text);
+	};
+	await pool([...frontMatter.keys()], async (name) => assertFrontMatter(name, await jsonAsync([name])));
 
 	// Another generator's word says ssqch's, and its hint's `More:` answers.
 	const generators = /There are: (.*)$/m.exec(ssqch(["docs", "--from", "nope"]).log)?.[1].split(", ");
@@ -88,6 +117,7 @@ test("docs_answer_for_every_name", async () => {
 			const query = more.slice("ssqch docs ".length).replace(/^"+|"+$/g, "");
 			const answer = await jsonAsync(["--", query]);
 			assert.ok(typeof answer.help === "string" || typeof answer.section?.text === "string", `${word}: More: ${more} has no answer: ${JSON.stringify(answer)}`);
+			if (frontMatter.has(query)) assertFrontMatter(query, answer);
 		} else {
 			assert.ok(more.endsWith("--help"), `${word}: More: ${more} is neither \`ssqch docs\` nor --help`);
 		}
@@ -118,7 +148,7 @@ test("docs_answer_for_every_name", async () => {
 	assert.ok(r.ok && r.log.startsWith("From \"Images\"") && r.log.includes("`<picture>`") && !r.log.includes("slugger"), r.log);
 	// Added with the Squatch Snacks rerun: the plugin option, and the topics its agent looked for
 	// and didn't find.
-	await pool([[["notFound"], "`notFound: \"/404.html\"` (with `hostFile: true`)"], [["moving", "a", "page"], "### Moving a page"], [["structured", "data"], "### Structured data (JSON-LD)"], [["analytics"], "A script for production only, such as analytics"], [["csv"], "**A spreadsheet's export (CSV):**"], [["money", "and", "units"], "### Money and units"], [["a", "default", "date"], "### A default date that a page's own beats"], [["stylus"], "Stylus as a `beforeBuild` command, with nib"], [["math"], "`math: { render: \"katex\" }`"], [["katex"], "katex"], [["mathjax"], "MathJax"], [["reactPlugin"], "reactPlugin()"], [["ssqch/react"], "React components in a site's pages and layouts"], [["React", "components"], "## React components"], [["when", "the", "reference", "isn't", "what", "it", "seems"], "**Bundlers and linked installs.**"], [["fence"], "{# src/_includes/hooks/fence.njk #}"]], async ([query, want]) => {
+	await pool([[["notFound"], "`notFound: \"/404.html\"` (with `hostFile: true`)"], [["moving", "a", "page"], "### Moving a page"], [["structured", "data"], "### Structured data (JSON-LD)"], [["analytics"], "A script for production only, such as analytics"], [["csv"], "return dataSource("], [["money", "and", "units"], "### Money and units"], [["a", "default", "date"], "### A default date that a page's own beats"], [["stylus"], "Stylus as a `beforeBuild` command, with nib"], [["math"], "`math: { render: \"katex\" }`"], [["katex"], "katex"], [["mathjax"], "MathJax"], [["reactPlugin"], "reactPlugin()"], [["ssqch/react"], "React components in a site's pages and layouts"], [["React", "components"], "## React components"], [["when", "the", "reference", "isn't", "what", "it", "seems"], "**Bundlers and linked installs.**"], [["fence"], "{# src/_includes/hooks/fence.njk #}"]], async ([query, want]) => {
 		const r = await ssqchAsync(["docs", ...query]);
 		assert.ok(r.ok && r.log.includes(want), `${JSON.stringify(query)}: ${r.log}`);
 	});
@@ -155,6 +185,17 @@ test("docs_answer_for_every_name", async () => {
 	const jekyll = ssqch(["docs", "--from", "jekyll"]);
 	assert.ok(jekyll.ok && jekyll.log.includes("The trailhead (https://sitesquatch.dev/docs/trailheads/from-jekyll/):\n\n# Trailhead: moving from Jekyll"), jekyll.log);
 	assert.ok(!r.ok && r.log.includes("--from hugoo: no trailhead for that generator (did you mean `hugo`?)"), r.log);
+	assert.equal(json(["--from", "hugo"]).generator, "Hugo");
+	for (const args of [["--from", "hugoo"], ["--from", "hugo", "draft"]]) {
+		const bad = ssqch(["docs", "--format", "json", ...args]);
+		assert.equal(bad.code, 1, bad.log);
+		const report = parse(args, bad);
+		assert.deepEqual(report, { schemaVersion: 1, ok: false, error: bad.stderr.trim().replace(/^error: /, "") });
+		assert.match(report.error, /^--from/);
+	}
+	const miss = ssqch(["docs", "--format", "json", "pinecone crunch sightings"]);
+	assert.equal(miss.code, 1, miss.log);
+	assert.equal(parse(["pinecone crunch sightings"], miss).found, false);
 });
 
 // The two migrations of 2026-11-18 asked `ssqch docs` for these and got a table row, a list of

@@ -278,9 +278,12 @@ function refusal(e: UsageError): string {
 }
 
 /** What a site's own `console` calls print: `log` is progress, and `warn` is one of a JSON report's warnings. */
-function routeConsole(): void {
+function routeConsole(json = false): void {
 	const text = (args: unknown[]) => util.format(...args);
-	console.log = console.info = console.debug = (...args: unknown[]) => diagnostics.progress(text(args));
+	console.log = console.info = console.debug = (...args: unknown[]) => {
+		if (json) process.stderr.write(text(args) + "\n");
+		else diagnostics.progress(text(args));
+	};
 	console.warn = (...args: unknown[]) => {
 		if (diagnostics.isCapturing()) diagnostics.warn(diagnostics.warning("console", text(args)));
 		else process.stderr.write(text(args) + "\n");
@@ -393,8 +396,7 @@ export async function main(argv: string[]): Promise<number> {
 			await runFootprint(cli.positionals[0], cli.positionals[0], top, format, process.cwd());
 			return 0;
 		} catch (e) {
-			process.stderr.write(`${diagnostics.red("error:")} ${describeThrown(e, process.cwd())}\n`);
-			return 1;
+			return commandError(format, describeThrown(e, process.cwd()), 1);
 		}
 	}
 	// `ssqch trace` prints a report: what its hooks and `console.log` say goes to standard error.
@@ -411,7 +413,7 @@ export async function main(argv: string[]): Promise<number> {
 	process.env.SSQCH_ENV ??= env;
 	const root = path.resolve(value("root") ?? ".");
 	siteRoot = root;
-	routeConsole();
+	routeConsole(format === "json");
 	const makeConfig = async () => (await import("./config.ts")).loadConfig({ root, rootGiven: value("root") ?? ".", env, serving, quiet: flag("quiet") || tracing || building?.check !== undefined, verbose: flag("verbose"), profile: command === "build" && flag("profile"), output: value("output"), checkOutput: building?.check, base: value("base") });
 
 	if (command === "new") return newPage(makeConfig, root, { path: cli.positionals[0], title: value("title"), date: value("date"), blueprint: value("blueprint"), set: (cli.options.set as string[] | undefined) ?? [], format });
@@ -452,8 +454,7 @@ export async function main(argv: string[]): Promise<number> {
 	try {
 		config = await makeConfig();
 	} catch (e) {
-		diagnostics.printError("error:", e, "config", new Locator(root));
-		return 1;
+		return commandError(format, diagnostics.describe(e, "config", new Locator(root)), 1);
 	}
 	try {
 		if (tracing) {
@@ -474,9 +475,15 @@ export async function main(argv: string[]): Promise<number> {
 		if (report.profile) process.stdout.write(profileText(report.profile));
 		return 0;
 	} catch (e) {
-		diagnostics.printError("error:", e, "build", locatorOf(config));
-		return 1;
+		return commandError(format, diagnostics.describe(e, "build", locatorOf(config)), 1);
 	}
+}
+
+/** Keep the error on stderr and give a JSON caller one document it can parse. */
+function commandError(format: string, message: string, exitCode: number): number {
+	diagnostics.printJsonFailure(format, message);
+	process.stderr.write(`${diagnostics.red("error:")} ${message}\n`);
+	return exitCode;
 }
 
 /** `ssqch new`: the page, or what went wrong, said as a build says it. */
@@ -485,15 +492,13 @@ async function newPage(makeConfig: () => Promise<Config>, root: string, command:
 	try {
 		config = await makeConfig();
 	} catch (e) {
-		diagnostics.printError("error:", e, "config", new Locator(root));
-		return 1;
+		return commandError(command.format, diagnostics.describe(e, "config", new Locator(root)), 1);
 	}
 	try {
 		(await import("./commands/new.ts")).runNew(config, command);
 		return 0;
 	} catch (e) {
-		diagnostics.printError("error:", e, "build", locatorOf(config));
-		return 1;
+		return commandError(command.format, diagnostics.describe(e, "build", locatorOf(config)), 1);
 	}
 }
 
@@ -562,8 +567,7 @@ async function runDiff(dirs: string[], options: { exact: boolean; ignore: string
 		else process.stdout.write(diffText(report, options.lines, process.stdout.isTTY === true));
 		return isSame(report) ? 0 : 1;
 	} catch (e) {
-		process.stderr.write(`${diagnostics.red("error:")} ${describeThrown(e, process.cwd())}\n`);
-		return 2;
+		return commandError(options.format, describeThrown(e, process.cwd()), 2);
 	}
 }
 
@@ -580,8 +584,7 @@ async function runPatrol(dir: string, shown: string, format: string, url?: strin
 		process.stdout.write(format === "json" ? JSON.stringify(patrolJson(report, shown), null, 2) + "\n" : patrolText(report, shown));
 		return report.findings.length ? 1 : 0;
 	} catch (e) {
-		process.stderr.write(`${diagnostics.red("error:")} ${describeThrown(e, process.cwd())}\n`);
-		return 2;
+		return commandError(format, describeThrown(e, process.cwd()), 2);
 	}
 }
 
@@ -628,6 +631,7 @@ async function buildJson(makeConfig: () => Promise<Config>, root: string, env: E
 			out.summary = report.summary.map(([label, text]) => ({ label, value: text }));
 			out.timings = report.timings.map(([phase, time]) => ({ phase, ms: ms(time) }));
 			if (report.profile) out.profile = Object.fromEntries(Object.entries(report.profile).map(([kind, list]) => [kind, list.map((e) => ({ name: e.name, calls: e.calls, ms: ms(e.ms), async: e.async }))]));
+			if (config.env === "production" && report.stale.length > 0) out.stale = report.stale;
 			errors = [];
 		} catch (e) {
 			errors = diagnostics.fromError(e, "build", locatorOf(config));

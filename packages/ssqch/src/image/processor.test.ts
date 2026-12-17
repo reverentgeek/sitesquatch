@@ -178,6 +178,84 @@ test("the hash cache skips unchanged files and reads changed ones again", async 
 	fs.rmSync(root, { recursive: true });
 });
 
+for (const cacheDir of [defaultImageOptions().cacheDir, null]) {
+	test(`named encodes follow the source and settings with cacheDir ${cacheDir}`, async (t) => {
+		const original = await pixels(8, 4, "#228b22");
+		const replacement = await pixels(8, 4, "#228b23");
+		assert.equal(original.length, replacement.length);
+		const { root } = project({ "src/a.png": original });
+		t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+		const src = path.join(root, "src/a.png");
+		const out = path.join(root, "dist/assets/acme-8.jpeg");
+		const mtime = new Date(1_700_000_000_000);
+		fs.utimesSync(src, mtime, mtime);
+		const build = async (jpegQuality: number, output = "dist", cold = false) => {
+			const p = new ImageProcessor({ ...defaultImageOptions(), cacheDir: cold ? null : cacheDir });
+			p.quiet = true;
+			p.startBuild({ root, input: "src", output, verbose: false } as Config);
+			const meta = p.generateNamed(src, [8], ["jpeg", "webp"], "/assets/acme", undefined, { jpegQuality });
+			assert.equal(meta.formats.get("jpeg")![0].url, "/assets/acme-8.jpeg");
+			const duplicate = p.generateNamed(src, [8], ["jpeg"], "/assets/acme", undefined, { jpegQuality: 50 });
+			assert.equal(await duplicate.ready, undefined);
+			assert.equal(await meta.ready, undefined);
+			await p.settle();
+			p.finishBuild();
+			return { jpeg: fs.readFileSync(meta.formats.get("jpeg")![0].path), summary: p.summary() };
+		};
+		const high = await build(90);
+		const oldLink = path.join(root, "high.jpeg");
+		fs.linkSync(out, oldLink);
+		const low = await build(20);
+		assert.notDeepEqual(low.jpeg, high.jpeg);
+		assert.deepEqual(low.jpeg, (await build(20, "cold-low", true)).jpeg);
+		assert.deepEqual(fs.readFileSync(oldLink), high.jpeg, "replacement preserves the previous inode");
+		if (cacheDir !== null) {
+			assert.match(low.summary!, /1 encoded, 1 reused/);
+			assert.match((await build(20)).summary!, /0 encoded, 2 reused/);
+		}
+		const restored = await build(90);
+		assert.deepEqual(restored.jpeg, high.jpeg);
+		if (cacheDir !== null) {
+			assert.match(restored.summary!, /0 encoded, 2 reused/);
+			// A file of the right size and a newer time isn't necessarily the right cache entry.
+			const unrelated = path.join(root, "unrelated.jpeg");
+			const wrong = Buffer.alloc(high.jpeg.length);
+			fs.writeFileSync(unrelated, wrong);
+			fs.rmSync(out);
+			fs.linkSync(unrelated, out);
+			assert.deepEqual((await build(90)).jpeg, high.jpeg);
+			assert.deepEqual(fs.readFileSync(unrelated), wrong);
+		}
+		// A replaced source with the exact old size and mtime still has different content.
+		const next = path.join(root, "next.png");
+		fs.writeFileSync(next, replacement);
+		fs.utimesSync(next, mtime, mtime);
+		fs.renameSync(next, src);
+		const changed = await build(90);
+		assert.deepEqual(changed.jpeg, (await build(90, "cold-changed", true)).jpeg);
+		assert.notDeepEqual(changed.jpeg, high.jpeg);
+	});
+}
+
+test("named SVG copies follow the source and leave other hard links intact", async (t) => {
+	const svg = (color: string) => Buffer.from(`<svg width="8" height="4"><rect fill="${color}" width="8" height="4"/></svg>`);
+	const { root, p } = project({ "src/a.svg": svg("red") });
+	t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+	const src = path.join(root, "src/a.svg");
+	const copy = () => p.generateNamed(src, [8], ["auto"], "/assets/acme").formats.get("svg")![0].path;
+	const out = copy();
+	await p.settle();
+	const oldLink = path.join(root, "old.svg");
+	fs.linkSync(out, oldLink);
+	fs.writeFileSync(src, svg("tan"));
+	fs.utimesSync(src, new Date(0), new Date(0));
+	p.startBuild({ root, input: "src", output: "dist", verbose: false } as Config);
+	assert.equal(copy(), out);
+	await p.settle();
+	assert.deepEqual(fs.readFileSync(out), svg("tan"));
+	assert.deepEqual(fs.readFileSync(oldLink), svg("red"));
+});
+
 test("Display P3 is converted, sRGB and no profile are kept", async () => {
 	const tagged = async (profile: string) => {
 		const bytes = await sharp({ create: { width: 2, height: 2, channels: 3, background: "#c86450" } }).withIccProfile(profile).png().toBuffer();

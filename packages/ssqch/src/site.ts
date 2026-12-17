@@ -38,7 +38,8 @@ import { describeThrown, loadedFiles, settle } from "./modules.ts";
 import { comparePaths, compareText, displayPath, isDir, isFile, isInside, readFollowing, realPath, relative, shown, slashes, walkFiles } from "./paths.ts";
 import { closest } from "./suggest.ts";
 import { Profile } from "./profile.ts";
-import { paginated } from "./schema.ts";
+import type { DataOrigin, DataPath } from "./schema.ts";
+import { checkDataSchemas, paginated } from "./schema.ts";
 import { VERSION } from "./version.ts";
 import * as voice from "./voice.ts";
 
@@ -436,16 +437,34 @@ export class Site {
 
 		// ---- global data
 		const skipped: string[] = [];
-		const siteData = await this.loadGlobalData(dirs.data, skipped, "");
+		const dataSchemas = config.schemas.filter((schema) => schema.data !== undefined);
+		const siteFiles: GlobalDataFiles | undefined = dataSchemas.length ? new Map() : undefined;
+		const siteData = await this.loadGlobalData(dirs.data, skipped, "", undefined, siteFiles);
 		// Themes' `_data` first (the one on top last), then the site's over it.
 		let global: Data = {};
-		for (const theme of [...config.themes].reverse()) global = merge(global, await this.loadGlobalData(path.join(theme, "_data"), [], ""), config.deepMerge);
+		let dataOrigin: DataOrigin = (parts) => ({ path: parts });
+		for (const theme of [...config.themes].reverse()) {
+			const files: GlobalDataFiles | undefined = siteFiles && new Map();
+			const data = await this.loadGlobalData(path.join(theme, "_data"), [], "", undefined, files);
+			if (files) dataOrigin = mergeDataOrigin(global, data, config.deepMerge, dataOrigin, fileDataOrigin(files));
+			global = merge(global, data, config.deepMerge);
+		}
+		if (siteFiles) dataOrigin = mergeDataOrigin(global, siteData, config.deepMerge, dataOrigin, fileDataOrigin(siteFiles));
 		global = merge(global, siteData, config.deepMerge);
 		const provided = await Promise.all(config.globalData.map(async ({ name, value, fn }) => {
 			if (!fn) return [name, value] as const;
-			try { return [name, await settle(this.profile.detailed ? this.profile.time("data", `data.${name}`, false, fn) : fn(), `data.${name}`)] as const; } catch (e) { throw new BuildError(`global data \`${name}\` failed: data.${name}: ${describeThrown(e, dirs.root)}`); }
+			try {
+				return [name, await settle(this.profile.detailed ? this.profile.time("data", `data.${name}`, false, fn) : fn(), `data.${name}`)] as const;
+			} catch (e) {
+				const items = e instanceof BuildError || e instanceof Diagnostics ? e.items : undefined;
+				throw new BuildError(`global data \`${name}\` failed: data.${name}: ${describeThrown(e, dirs.root)}`, items);
+			}
 		}));
-		for (const [name, value] of provided) global[name] = value;
+		for (const [name, value] of provided) {
+			if (name === "draft" || name === "computed" || name === "eleventyComputed") this.checkDraftData({ [name]: value }, config.file ?? undefined, "data", config.definedIn.get(`data.${name}`));
+			global[name] = value;
+		}
+		const dataAliases = siteFiles ? new Map(FRONT_MATTER_ALIASES.filter((row) => Object.hasOwn(global, row.word)).map((row) => [row.ssqch, row.word])) : undefined;
 		try { aliasDataKeys(global); } catch (e) { throw context(e, "in global data"); }
 		for (const file of skipped) {
 			const stem = (file.split("/").pop() ?? file).split(".")[0];
@@ -459,6 +478,17 @@ export class Site {
 		if (Object.hasOwn(global, "page") && !config.quiet) warn(warning("data", "global data `page` isn't used, because `page` is ssqch's: its url, inputPath, date and headings. Give the value another name (`data: { meta: ... }`, or `_data/meta.json`)"));
 		global.ssqch = { version: VERSION, generator: `SiteSquatch v${VERSION}`, env: config.env, serving: config.serving, base: config.base };
 		this.global = global;
+		if (dataSchemas.length) {
+			const providedData = new Map(provided);
+			await checkDataSchemas(dataSchemas, global, dirs, config.verbose, (parts) => {
+				if (parts[0] === "ssqch") return { path: parts.slice(1) };
+				const key = String(parts[0]);
+				const spelling = dataAliases?.get(key) ?? key;
+				if (providedData.has(spelling)) return { file: config.file ?? undefined, path: parts.slice(1), value: providedData.get(spelling) };
+				const origin = dataOrigin(spelling === key ? parts : [spelling, ...parts.slice(1)]);
+				return origin.file === undefined ? { file: config.file ?? undefined, path: ["data", ...parts] } : origin;
+			});
+		}
 		timer.lap("data");
 
 		// ---- templates
@@ -474,7 +504,7 @@ export class Site {
 		const tpls = await collectErrors(this.files.map((file, i) => () => this.loadTemplate(file, sources[i], dirData, commitDates)));
 		// Drafts (`draft: true`) are built in development only.
 		this.tpls = config.env !== "production" ? tpls : tpls.filter((t) => {
-			const draft = Boolean(t.data.draft);
+			const draft = t.data.draft === true;
 			if (draft && config.verbose) progress(`[ssqch] Skipping draft ${t.rel}`);
 			return !draft;
 		});
@@ -527,20 +557,27 @@ export class Site {
 	 * Reads every data file in a global data folder. Subfolders become nested objects. Files in
 	 * a format nothing reads are added to `skipped`.
 	 */
-	private async loadGlobalData(dir: string, skipped: string[], prefix: string): Promise<Data> {
+	private async loadGlobalData(dir: string, skipped: string[], prefix: string, files?: Map<string, string>, sources?: GlobalDataFiles, parts?: string[]): Promise<Data> {
 		const data: Data = {};
 		if (!isDir(dir)) return data;
 		for (const name of fs.readdirSync(dir).sort(comparePaths)) {
 			if (name.startsWith(".")) continue;
 			const file = path.join(dir, name);
-			const stem = name.slice(0, name.length - path.extname(name).length);
+			const directory = isDir(file);
+			const key = directory ? name : name.slice(0, name.length - path.extname(name).length);
+			const publicationKey = prefix === "" && (key === "draft" || key === "computed" || key === "eleventyComputed");
+			const nested = publicationKey && directory ? new Map<string, string>() : undefined;
+			const sourcePath = sources && [...(parts ?? []), key];
 			// A file or folder named `__proto__` is a key like any other (setOwn).
-			if (isDir(file)) setOwn(data, name, await this.loadGlobalData(file, skipped, `${prefix}${name}/`));
-			else {
-				const value = await this.loadData(file);
-				if (value === NOT_DATA) skipped.push(`${prefix}${name}`);
-				else setOwn(data, stem, value);
+			const value = directory ? await this.loadGlobalData(file, skipped, `${prefix}${name}/`, nested, sources, sourcePath) : await this.loadData(file);
+			if (value === NOT_DATA) {
+				skipped.push(`${prefix}${name}`);
+				continue;
 			}
+			files?.set(key, file);
+			if (!directory && sourcePath) sources?.set(JSON.stringify(sourcePath), { file, value });
+			if (publicationKey) this.checkDraftData({ [key]: value }, nested?.get("draft") ?? file, "data");
+			setOwn(data, key, value);
 		}
 		return data;
 	}
@@ -788,6 +825,31 @@ export class Site {
 
 	// ---- the cascade ---------------------------------------------------------------------------
 
+	/** Publication uses the cascade before computed data and schemas. Check each declaration at its source. */
+	private checkDraftData(data: Data, file: string | undefined, code: "front-matter" | "data", where?: string): void {
+		const invalid = Object.hasOwn(data, "draft") && typeof data.draft !== "boolean";
+		const computed = isPlainObject(data.computed) && Object.hasOwn(data.computed, "draft") ? "computed"
+			: isPlainObject(data.eleventyComputed) && Object.hasOwn(data.eleventyComputed, "draft") ? "eleventyComputed" : undefined;
+		if (!invalid && !computed) return;
+		const field = invalid ? "draft" : "computed.draft";
+		const at = invalid ? field : `${computed}.draft`;
+		const name = file === undefined ? undefined : shown(this.dirs.root, file);
+		const problem = invalid ? `\`draft\` must be a boolean, got ${show(data.draft)}` : `\`${at}\` is invalid because computed data runs after draft selection`;
+		const message = `${where ?? name ?? "global data"}: ${problem}. Set \`draft: true\` or \`draft: false\` directly`;
+		// A conventional key can be located even in an inline object or a data file with no front matter.
+		let source: string | undefined;
+		if (file !== undefined && isFile(file)) {
+			try {
+				const text = readText(file);
+				source = code === "front-matter" ? text.slice(0, text.length - parseFrontMatter(text).body.length) : text;
+			} catch { /* the data loader can provide a value without readable text */ }
+		}
+		const lines = source?.split("\n");
+		const matches = lines?.flatMap((text, i) => /(?:^|[{,])\s*(?:draft|"draft"|'draft')\s*[:=]/.test(text) ? [i + 1] : []);
+		const line = matches?.length === 1 ? matches[0] : undefined;
+		throw new BuildError(message, [errorOf(code, message, { file: name, line, field, at })]);
+	}
+
 	/** Directory data files: `posts/posts.json` (or `posts/posts.data.json`) applies to everything inside `posts/`. */
 	private async loadDirectoryData(): Promise<Map<string, Data>> {
 		const dirs = new Set<string>();
@@ -813,6 +875,7 @@ export class Site {
 				const value = await this.loadNamedData(file, `the directory data for ${shown(this.dirs.root, dir)}/`);
 				if (!isPlainObject(value)) continue;
 				const layer = { ...value };
+				this.checkDraftData(layer, file, "data");
 				try { aliasDataKeys(layer); } catch (e) { throw context(e, `in ${shown(this.dirs.root, file)}`); }
 				data = merge(data, layer, true);
 			}
@@ -856,6 +919,7 @@ export class Site {
 		let parsed: { data: Data; body: string };
 		try {
 			parsed = parseFrontMatter(readText(file));
+			this.checkDraftData(parsed.data, file, "front-matter");
 			aliasDataKeys(parsed.data);
 		} catch (e) {
 			throw context(e, `in layout ${file}`);
@@ -966,6 +1030,7 @@ export class Site {
 			if (indented) warn(warning("front-matter", indentedLines(`${this.display(file)}'s front matter`, indented), { file: this.display(file), line: indented[0] }));
 			if (duplicate) warn(warning("front-matter", `${this.display(file)}: front matter has \`${duplicate.key}\` twice (line ${duplicate.line + 1}); the last one is used, as Jekyll uses it. Take one out`, { file: this.display(file), line: duplicate.line + 1, field: duplicate.key }));
 			const frontKeys = Object.keys(front);
+			this.checkDraftData(front, file, "front-matter");
 			aliasDataKeys(front);
 			const hasFrontMatter = body.length !== src.length;
 
@@ -992,6 +1057,7 @@ export class Site {
 				const value = await this.loadNamedData(candidate, `the data for ${shown(dirs.root, file)}`);
 				if (!isPlainObject(value)) continue;
 				const layer = { ...value };
+				this.checkDraftData(layer, candidate, "data");
 				try { aliasDataKeys(layer); } catch (e) { throw context(e, `in ${shown(dirs.root, candidate)}`); }
 				own = merge(own, layer, config.deepMerge);
 				if (this.keepLayers) layers.push([shown(dirs.root, candidate), layer]);
@@ -1041,6 +1107,7 @@ export class Site {
 			// and `trace` named the config's data for the outer layout's name.
 			if (!Object.hasOwn(own, "layout") && Object.hasOwn(this.global, "layout") && chain.length > 1) data.layout = this.global.layout;
 			normalizeTags(data);
+			if (isPlainObject(data.pagination)) this.checkPaginationAlias(data.pagination, file);
 
 			let ext = templateExtension(file);
 			if (ext === "markdown") ext = "md";
@@ -1101,6 +1168,13 @@ export class Site {
 	}
 
 	// ---- pagination, computed data and permalinks ----------------------------------------------
+
+	private checkPaginationAlias(pagination: Data, file: string): void {
+		if (pagination.alias !== "draft") return;
+		const name = shown(this.dirs.root, file);
+		const message = `${name}: \`pagination.alias\` can't be \`"draft"\` because pagination runs after draft selection. Give the alias another name`;
+		throw new BuildError(message, [errorOf("front-matter", message, { file: name, field: "pagination.alias" })]);
+	}
 
 	private async expand(tpl: Tpl, collections: Data | undefined): Promise<Page[]> {
 		try {
@@ -1193,6 +1267,11 @@ export class Site {
 				if (value !== undefined && value !== null && value !== false && typeof value !== "string") bail(`computed.layout must be a layout's name, \`""\` or \`false\`, not ${show(value)}`);
 				layouts = this.layoutChain(value);
 				for (const layout of layouts) {
+					if (data.draft === undefined && layout.data.draft !== undefined) {
+						const file = shown(dirs.root, layout.path);
+						const message = `${file}: \`draft\` from this layout would apply to ${inputPath} after draft selection. Set \`draft: true\` or \`draft: false\` directly on the page, or choose the layout before computed data runs`;
+						throw new BuildError(message, [errorOf("front-matter", message, { file, field: "draft" })]);
+					}
 					for (const [key, v] of Object.entries(layout.data)) if (key !== "layout" && data[key] === undefined) data[key] = v;
 				}
 			}
@@ -1277,6 +1356,7 @@ export class Site {
 	refreshPagination(page: Page): void {
 		const p = page.data.pagination;
 		if (!isPlainObject(p) || typeof p.data !== "string" || !p.data.startsWith("collections.")) return;
+		this.checkPaginationAlias(p, page.tpl.input);
 		const items = paginationItems(p, p.data, getPath(this.collections, p.data.slice(12)));
 		const size = paginationSize(p);
 		const chunks: unknown[][] = [];
@@ -1471,6 +1551,40 @@ function isBundlerInstall(dir: string): boolean {
 
 /** A value as an error shows it. */
 const show = (v: unknown) => { try { return JSON.stringify(v) ?? String(v); } catch { return String(v); } };
+
+type GlobalDataFiles = Map<string, { file: string; value: unknown }>;
+
+/** A global data path starts with its file's name and any enclosing data folders. */
+function fileDataOrigin(files: GlobalDataFiles): DataOrigin {
+	return (parts) => {
+		for (let end = 1; end <= parts.length; end++) {
+			const source = files.get(JSON.stringify(parts.slice(0, end)));
+			if (source !== undefined) return { ...source, path: parts.slice(end) };
+		}
+		return { path: parts };
+	};
+}
+
+/** Follow the same key precedence as a data merge, translating indices in joined lists. */
+function mergeDataOrigin(base: Data, over: Data, deep: boolean, fromBase: DataOrigin, fromOver: DataOrigin): DataOrigin {
+	return (parts: DataPath) => {
+		let lower = base, upper = over;
+		for (const [i, key] of parts.entries()) {
+			if (!Object.hasOwn(upper, key)) return Object.hasOwn(lower, key) || i === 0 ? fromBase(parts) : fromOver(parts);
+			if (!deep || !Object.hasOwn(lower, key)) return fromOver(parts);
+			const before = lower[key], after = upper[key];
+			const index = parts[i + 1];
+			// Like merge(), top-level render lists replace earlier lists.
+			if (typeof index === "number" && Array.isArray(before) && Array.isArray(after) && !(i === 0 && key === "render")) {
+				return index < before.length ? fromBase(parts) : fromOver([...parts.slice(0, i + 1), index - before.length, ...parts.slice(i + 2)]);
+			}
+			if (!isPlainObject(before) || !isPlainObject(after)) return fromOver(parts);
+			lower = before;
+			upper = after;
+		}
+		return fromOver(parts);
+	};
+}
 
 /** Files at the top of a theme's folder that are about the theme, not part of it. */
 function isThemeMeta(name: string): boolean {

@@ -15,7 +15,7 @@ import type { Grammar } from "../args.ts";
 import { bundled, bundledNames, types } from "../bundled.ts";
 import { configOptions } from "../config.ts";
 import { loadYaml } from "../data.ts";
-import { red } from "../diagnostics.ts";
+import { printJsonFailure, red } from "../diagnostics.ts";
 import * as equivalents from "../equivalents.ts";
 import type { Equivalent } from "../equivalents.ts";
 import { BUILTIN_FILTERS, PLUGIN_FUNCTIONS } from "../filters.ts";
@@ -501,9 +501,12 @@ export function answer(grammar: Grammar, all: Section[], known: Name[], rawQuery
 		const a = (more !== undefined && more !== query ? answer(grammar, all, known, more) : undefined) ?? blank;
 		return { ...a, equivalent: e, query };
 	}
+	// A heading written as a single code name defines that name, ahead of topical headings.
+	const bare = query.replace(/^`+|`+$/g, "");
+	const definition = all.findIndex((s) => s.title === `\`${bare}\``);
+	if (definition !== -1) return { ...blank, section: definition, also: also(all, bare, definition) };
 	const i = heading(all, query);
 	if (i !== undefined) return { ...blank, section: i };
-	const bare = query.replace(/^`+|`+$/g, "");
 	if (!/\s/.test(bare)) {
 		const found = passages(all, bare, true);
 		// A plain word no block defines, only mentions (`feed`, in a list about diff that names a
@@ -760,7 +763,7 @@ function trailheadMentions(query: string): { page: string; generator: string; te
 const guideUrl = (file: string) => `${SITE_URL}/docs/trailheads/${file.replace(/\.md$/, "")}/`;
 
 /** `ssqch docs --from <generator>`: its words, ssqch's names for them, and its trailhead. */
-function from(generator: string, json: boolean): string {
+function from(generator: string, json: boolean): string | Record<string, unknown> {
 	const known = generators();
 	// `next` and `nextjs` are Next.js, as `ssqch scout --from next` takes it.
 	const asked = generator.toLowerCase() === "next" ? "next.js" : generator.toLowerCase();
@@ -774,8 +777,7 @@ function from(generator: string, json: boolean): string {
 	const g = guide(found);
 	if (json) {
 		const rows = (list: readonly Equivalent[]) => list.map((e) => ({ ...equivalents.toJson(e), say: e.say }));
-		const value = { generator: found, words: rows(theirs), common: rows(everyone), trailhead: g ? { file: `site/src/docs/trailheads/${g.file}`, url: guideUrl(g.file), text: g.text } : null };
-		return JSON.stringify(value, null, 2) + "\n";
+		return { generator: found, words: rows(theirs), common: rows(everyone), trailhead: g ? { file: `site/src/docs/trailheads/${g.file}`, url: guideUrl(g.file), text: g.text } : null };
 	}
 	let out = `${found}'s words, and ssqch's names for them. The ones marked (works) are aliases: they do the same as ssqch's name, and say it once. The others are refused with this hint.\n`;
 	const kinds: Array<[equivalents.Kind, string]> = [["command", "Commands"], ["flag", "Flags"], ["config", "Config"], ["frontMatter", "Front matter"], ["filter", "Filters"], ["global", "In templates"]];
@@ -821,10 +823,17 @@ export interface DocsCommand {
 
 /** `ssqch docs`. Answers the exit code. */
 export function runDocs(grammar: Grammar, command: DocsCommand): number {
-	const fail = (message: string) => { process.stderr.write(`${red("error:")} ${message}\n`); return 1; };
-	if (command.format !== "text" && command.format !== "json") return fail(`--format ${command.format}: use text or json`);
 	const json = command.format === "json";
-	const out = (text: string) => { process.stdout.write(text); return 0; };
+	const out = (value: string | Record<string, unknown>) => {
+		process.stdout.write(typeof value === "string" ? value : JSON.stringify({ schemaVersion: 1, ...value }, null, 2) + "\n");
+		return 0;
+	};
+	const fail = (message: string) => {
+		printJsonFailure(command.format, message);
+		process.stderr.write(`${red("error:")} ${message}\n`);
+		return 1;
+	};
+	if (command.format !== "text" && !json) return fail(`--format ${command.format}: use text or json`);
 	if (command.from !== undefined) {
 		if (command.query.length) return fail(`--from lists one generator's words; leave out \`${command.query.join(" ")}\`, or look it up without --from`);
 		try {
@@ -839,14 +848,14 @@ export function runDocs(grammar: Grammar, command: DocsCommand): number {
 	// pages by hand (the Stump Cafe study's did, cafe D2).
 	if (command.query.length === 0 && command.all) {
 		const text = all.map((_, i) => sectionOnly(all, i)).join("\n");
-		return out(json ? JSON.stringify({ query: null, found: true, text }, null, 2) + "\n" : text);
+		return out(json ? { query: null, found: true, text } : text);
 	}
-	if (command.query.length === 0) return out(json ? JSON.stringify(cardJson(all, known), null, 2) + "\n" : card(all, known));
+	if (command.query.length === 0) return out(json ? cardJson(all, known) : card(all, known));
 	const query = command.query.join(" ");
 	// The AGENTS.md a starter has, for a site that doesn't have one yet.
 	if (query === "agents") {
 		const text = agentsMd();
-		return out(json ? JSON.stringify({ query, found: true, agentsMd: text }, null, 2) + "\n" : text);
+		return out(json ? { query, found: true, agentsMd: text } : text);
 	}
 	// A page's file name, as its link on the site ends (`comparing-builds`, `trailheads/from-eleventy.md`):
 	// that page, and a trailhead as `--from` prints it.
@@ -859,7 +868,7 @@ export function runDocs(grammar: Grammar, command: DocsCommand): number {
 			// A trailhead no one generator's words name (`from-component-frameworks`): the page itself.
 			const { title, body } = docsPage(bundled(`docs/${page.file}`));
 			const text = `# ${title}\n\n${body.trim()}\n`;
-			return out(json ? JSON.stringify({ query, found: true, page: { file: `site/src/docs/${page.file}`, url: guideUrl(page.file.replace(/^trailheads\//, "")), text } }, null, 2) + "\n" : text);
+			return out(json ? { query, found: true, page: { file: `site/src/docs/${page.file}`, url: guideUrl(page.file.replace(/^trailheads\//, "")), text } } : text);
 		}
 	}
 	// A heading in a trailhead (`"moving with identical output first"`): the main docs don't have
@@ -870,17 +879,17 @@ export function runDocs(grammar: Grammar, command: DocsCommand): number {
 	const trail = page === undefined ? trailheadSection(query) : undefined;
 	const asked = query.trim().toLowerCase();
 	const labeled = (s: Section) => s.body.toLowerCase().split("\n").some((line) => line.replace(/^[-*] /, "").startsWith(`**${asked}:**`));
-	const exact = trail !== undefined && !known.some((n) => n.name === query) && !all.some((s) => s.title.toLowerCase() === asked || plainTitle(s.title).toLowerCase() === asked || labeled(s));
+	const exact = trail !== undefined && !known.some((n) => n.name === query) && !all.some((s) => s.title.toLowerCase() === asked || s.title === `\`${query}\`` || plainTitle(s.title).toLowerCase() === asked || labeled(s));
 	const a = page?.title !== undefined ? { query, names: [], passages: [], also: [], section: all.findIndex((s) => s.level <= 2 && s.title === page.title) } : exact ? undefined : answer(grammar, all, known, query);
 	if (a && a.section !== -1 && command.all && a.section !== undefined) {
 		// The topic and every section under it, whole (a name's answer is the section it's in).
 		const text = [a.section, ...children(all, a.section, true)].map((i) => sectionOnly(all, i)).join("\n");
-		return out(json ? JSON.stringify({ ...answerJson(all, a), text }, null, 2) + "\n" : text);
+		return out(json ? { ...answerJson(all, a), text } : text);
 	}
-	if (a && a.section !== -1) return out(json ? JSON.stringify(answerJson(all, a), null, 2) + "\n" : answerText(all, a));
-	if (trail) return out(json ? JSON.stringify({ query, found: true, trailhead: trail }, null, 2) + "\n" : `From "${trail.page}" (ssqch docs --from ${trail.generator}):\n\n${trail.text}`);
+	if (a && a.section !== -1) return out(json ? answerJson(all, a) : answerText(all, a));
+	if (trail) return out(json ? { query, found: true, trailhead: trail } : `From "${trail.page}" (ssqch docs --from ${trail.generator}):\n\n${trail.text}`);
 	const mention = a === undefined || a.section === -1 ? trailheadMentions(query) : undefined;
-	if (mention) return out(json ? JSON.stringify({ query, found: true, trailhead: { page: mention.page, generator: mention.generator, heading: null, text: mention.text } }, null, 2) + "\n" : `From "${mention.page}" (ssqch docs --from ${mention.generator}), where it's mentioned:\n\n${mention.text}`);
+	if (mention) return out(json ? { query, found: true, trailhead: { page: mention.page, generator: mention.generator, heading: null, text: mention.text } } : `From "${mention.page}" (ssqch docs --from ${mention.generator}), where it's mentioned:\n\n${mention.text}`);
 	const near = closestName(all, known, query);
 	const next = near === undefined ? nextStep(grammar, all, known, query) : undefined;
 	// Names with a word of the query in them (`images` -> imagePlugin, image()), when nothing is
@@ -888,7 +897,7 @@ export function runDocs(grammar: Grammar, command: DocsCommand): number {
 	const nearest = near === undefined && next === undefined ? namesWith(known, query) : [];
 	const topics = near === undefined && next === undefined && !nearest.length ? topicsWith(all, query) : [];
 	if (json) {
-		out(JSON.stringify({ query, found: false, didYouMean: near ?? null, tryInstead: next ?? null, nearest, topics }, null, 2) + "\n");
+		out({ query, found: false, didYouMean: near ?? null, tryInstead: next ?? null, nearest, topics });
 	} else {
 		const hint = near ? ` (did you mean \`${near}\`?)` : nearest.length ? `; nearest names: ${nearest.map((n) => `\`${n}\``).join(", ")}` : topics.length ? `; its words are in ${topics.map((t) => `"${t}"`).join(", ")}` : "";
 		process.stderr.write(`${red("error:")} no tracks of "${query}" in the docs${hint}. ${next ? `Try \`${next}\`, or \`ssqch docs\` for everything.` : "`ssqch docs` lists everything."}\n`);

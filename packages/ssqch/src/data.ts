@@ -163,7 +163,7 @@ function separated(name: "int" | "float", text: string): number | typeof yaml.NO
 
 const SET = "tag:yaml.org,2002:set";
 
-const YAML_SCHEMA = yaml.CORE_SCHEMA.withTags(
+export const YAML_SCHEMA = yaml.CORE_SCHEMA.withTags(
 	{ ...yaml.intCoreTag, resolve: (text: string) => (text.includes("_") ? separated("int", text) : v4Integer(text)) },
 	{ ...yaml.floatCoreTag, resolve: (text: string) => (text.includes("_") ? separated("float", text) : v4Float(text)) },
 	{

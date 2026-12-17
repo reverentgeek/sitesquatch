@@ -42,6 +42,37 @@ error: 1 error(s):
 
 A Jinja filter, test or function that doesn't exist says which one you probably meant, and so does a layout, a Jinja or Nunjucks template (`include`, `extends`, `import`) or an Edge include that isn't there (``layout `bse` not found: no sightings in src/_includes (did you mean `base`?)``). One that leads back to itself names the loop instead of running out of patience: `we've passed this tree before. Layout loop: base.edge -> wrap.edge -> base.edge`.
 
+## Front matter keys
+
+### `draft`
+
+> [!NOTE]
+> **Not released yet.** This ships with the next version of ssqch.
+
+`draft: true` builds the page in development (`ssqch serve` or `ssqch build --env development`) and leaves it out of production builds and their collections. Use `draft: false` to publish a page, including one whose folder sets `draft: true`.
+
+Set `draft` directly in front matter or a data file as a boolean. Both environments reject values such as `draft: "false"` and `draft: null`. They also reject `computed.draft` because page selection happens before computed data runs. Move that setting out of `computed` and give `draft` a boolean value. [New pages](new-pages.md) shows the workflow from draft to published page.
+
+A static layout can supply `draft`, and a page's own flag takes precedence. If `computed.layout` chooses a layout after page selection and that layout would supply `draft`, the build stops. Set the flag directly on the page or in its folder data so selection can use it. Choose a pagination alias such as `post` because `pagination.alias` reserves `draft` for publication.
+
+### `nav`
+
+`nav: { key: Packing, parent: Guide, order: 2 }` puts a page under `Guide` when you build a navigation tree with `pagesTree(collections.docs)`. The `key` defaults to the page title. `parent` names another entry's key or creates a heading if no page has that key. `order` sorts siblings. Use `nav: true` to include a page with its title and URL, or set `nav.title` and `nav.url` to override them. [A sidebar from front matter](#a-sidebar-from-front-matter) shows how to render the result, and `ssqch docs navTree` covers navigation written in a data file.
+
+### `aliases`
+
+`aliases: [/snacks/moss-mix/]` lists a page's old URLs. Add `redirectsPlugin()` from `ssqch/redirects` to `ssqch.config.js` to redirect each old URL to the page's current URL. The plugin writes redirect pages by default. With `hostFile: true`, it writes 301 entries in `_redirects` for Netlify and Cloudflare. [Moving a page](new-pages.md#moving-a-page) shows how to verify the move.
+
+### `render`
+
+`render` sets a template's engines in the order they run. `render: md` uses Markdown alone, `render: [edge, md]` runs Edge before Markdown, and `render: false` writes the body as it is. You can also give a comma-separated string such as `render: "liquid, md"`. See [Template languages](template-languages.md) for the available engines and their syntax.
+
+### `date`
+
+`date: 2026-11-22` sets `page.date` and the date used to sort collections. A page without a date in its data takes the date at the start of its filename (`2024-06-01-post.md`) or falls back to the file's time. With `dateFallback: "git"`, the fallback uses the last commit that changed the file when available. `computed.date` can set the date after the cascade, as in [A default date that a page's own beats](#a-default-date-that-a-pages-own-beats).
+
+Accepted values include a calendar day, a timestamp such as `2026-11-22T09:30:00Z`, a timestamp with an offset, or milliseconds since 1970. A time without a zone is read as UTC. An invalid value such as `date: last Tuesday` fails the build at the field's line.
+
 ## A sidebar from front matter
 
 `pagesTree` builds the sidebar from the pages themselves, so a new page shows up in it by saying where it goes. Each page names its parent in `nav`, and `order` sorts the entries under each parent:

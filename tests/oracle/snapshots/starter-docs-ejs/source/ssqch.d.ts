@@ -11,13 +11,15 @@ declare namespace NodeJS {
 		SSQCH_ENV?: string;
 		[name: string]: string | undefined;
 	}
-	interface Process {
+	interface ProcessPlatform {
+		/** `"darwin"`, `"linux"` or `"win32"`. @types/node supplies the precise set when installed. */
+		readonly platform: string;
+	}
+	interface Process extends ProcessPlatform {
 		/** The environment variables, with `SSQCH_ENV` set to the build's environment when it isn't set. */
 		env: ProcessEnv;
 		/** The project root. */
 		cwd(): string;
-		/** `"darwin"`, `"linux"` or `"win32"`. */
-		platform: string;
 	}
 }
 declare var process: NodeJS.Process;
@@ -31,8 +33,10 @@ declare module "ssqch" {
 		serving: boolean;
 	}
 
-	/** The data of the pages each schema covers, by schema name. `ssqch types` fills this in from the config's `schemas`. */
+	/** The data of the pages each page schema covers, by schema name. `ssqch types` fills this in from the config's `schemas`. */
 	export interface Schemas {}
+	/** One record from each global data schema, by schema name. `ssqch types` and `ssqch types --schemas-only` fill this in from the config's `schemas`. */
+	export interface DataSchemas {}
 
 	/** A page in a collection, oldest first. */
 	export interface CollectionItem<Data = Record<string, any>> {
@@ -161,9 +165,9 @@ declare module "ssqch" {
 	/**
 	 * A field's type: `"string"`, `"number"`, `"integer"`, `"boolean"`, `"date"`, `"file"` (a path to a file that exists), `"object"`, `"array"` or `"any"`;
 	 * a literal (`"'draft'"`, `"1"`, `"true"`, `"null"`); a union (`"'draft' | 'published'"`); a list (`"string[]"`); and `?` at the end for optional (`"string?"`).
-	 * Or an object of fields, a one-item array (`[{ name: "string" }]` is a list of objects), or a function that returns `true`, `false` or what's wrong.
+	 * Or an object of fields, a one-item array (`[{ name: "string" }]` is a list of objects), or a function of the value and its page or data record that returns `true`, `false` or what's wrong.
 	 */
-	export type SchemaType = string | ((value: any, page: Record<string, any>) => boolean | string | void) | SchemaFields | [SchemaType];
+	export type SchemaType = string | ((value: any, data: Record<string, any>) => MaybePromise<boolean | string | void | null>) | SchemaFields | [SchemaType];
 	/** `{ field: type }`. A key ending in `?` is optional too: `"author?": { name: "string" }`. */
 	export interface SchemaFields {
 		[field: string]: SchemaType;
@@ -171,9 +175,22 @@ declare module "ssqch" {
 	/** What a kind of page's data has to look like. Checked on every build; a problem names the file and the field. */
 	export interface Schema {
 		fields: SchemaFields;
+		data?: never;
+		key?: never;
 		/** Globs (relative to the input folder) of the files this covers. Without it, the schema covers the pages tagged with its name (`all` is every page in collections). */
 		files?: string | string[];
 		/** Front matter keys that aren't fields: `"allow"` (the default), `"warn"` or `"error"`. */
+		unknown?: "allow" | "warn" | "error";
+	}
+	/** The shape of one global data record or each record in an array. Checked before pagination and computed page data run. */
+	export interface DataSchema {
+		/** Dotted path to the global data to check, for example `"catalog.products"`. The value must exist and be an object or an array of objects. */
+		data: string;
+		fields: SchemaFields;
+		/** A declared top-level field whose nonblank string or finite number must be unique across the records. */
+		key?: string;
+		files?: never;
+		/** Record keys that aren't fields: `"allow"` (the default), `"warn"` or `"error"`. */
 		unknown?: "allow" | "warn" | "error";
 	}
 
@@ -316,8 +333,8 @@ declare module "ssqch" {
 		base?: string;
 		/** A theme under the site: a folder (`"themes/docs"`), or a git repository pinned to a tag or a commit's full hash (`"https://github.com/you/theme#v1.2.0"`, with `#v1.2.0:folder` for a theme in a folder of its repository), fetched once and kept in `.cache/ssqch/themes/`. The site's own includes, data, pages and files win over the theme's, one by one. In a list, earlier themes sit on top of later ones. */
 		theme?: ThemeSource | ThemeSource[];
-		/** Content schemas, by name: `{ posts: { fields: { title: "string", date: "date" } } }` checks every page tagged `posts`. */
-		schemas?: Record<string, Schema>;
+		/** Page and global data schemas by name. `{ posts: { fields: { title: "string", date: "date" } } }` checks every page tagged `posts`. `{ products: { data: "catalog.products", fields: { sku: "string" }, key: "sku" } }` checks the products in global data. */
+		schemas?: Record<string, Schema | DataSchema>;
 		/** Size budgets by kind of file, checked after each build: a file over its kind's budget is an `over-budget` warning, or with `fail: true` an error that fails a production build (development builds and `ssqch serve` still warn). Sizes are bytes or strings like `"150 KB"` and `"1.5 MB"` (powers of 1,000). */
 		budgets?: Partial<Record<"pages" | "images" | "css" | "javascript" | "fonts" | "media" | "documents" | "data" | "other" | "total", number | string>> & { fail?: boolean };
 		/** What `ssqch serve` runs besides the server. (The server builds in a process of its own, starts it again when the config or a module it imports changes, and listens on 127.0.0.1 only.) */
@@ -335,6 +352,10 @@ declare module "ssqch" {
 	export function markdown(text: string, options?: { inline?: boolean } | "inline"): string;
 	/** Read a JSON, YAML or TOML file (from the project root) into data: `readData("src/_data/sites/en.yml")`. */
 	export function readData(path: string): any;
+	/** Return the same record and attach its source for data schema diagnostics. `file` is relative to the project root or absolute, and `line` and the optional field lines start at 1. Use a dotted field name to mark a nested field. */
+	export function dataSource<T extends object>(record: T, location: { file: string; line: number; fields?: Record<string, number> }): T;
+	/** Make a located `data` error to throw from a JavaScript or TypeScript data file. `file` is relative to the project root or absolute, and `line` starts at 1. */
+	export function dataError(message: string, location: { file: string; line: number; field?: string }): Error;
 	/** HTML that templates print as it is, in every template language: a filter's answer that's markup, `return safe(`<b>${text}</b>`)`. Anything else gets the text as a string. Escape what goes in it yourself. */
 	export function safe(html: unknown): string;
 	/** `this` in a config filter written as a `function` (an arrow function has no `this`): the page being rendered. `undefined` outside a render (in a collection, a data file or a hook). */
@@ -388,7 +409,7 @@ declare module "ssqch" {
 	export function withBase(url: string): string;
 	/** The `absoluteUrl` template function, for a site's own code: `absoluteUrl("/provisions/moss-mix/", "https://example.com")` is `"https://example.com/repo/provisions/moss-mix/"` under `base: "/repo/"`: the site's `base` goes in front of a URL from the root that doesn't have it yet, then the URL is resolved against the address, as `new URL()` does. A URL that can't be resolved comes back as it is. For a canonical link, link-preview cards and structured data. */
 	export function absoluteUrl(url: string, address: string): string;
-	const ssqch: { defineConfig: typeof defineConfig; markdown: typeof markdown; readData: typeof readData; files: typeof files; slugify: typeof slugify; slugger: typeof slugger; withBase: typeof withBase };
+	const ssqch: { defineConfig: typeof defineConfig; markdown: typeof markdown; readData: typeof readData; dataSource: typeof dataSource; dataError: typeof dataError; files: typeof files; slugify: typeof slugify; slugger: typeof slugger; withBase: typeof withBase };
 	export default ssqch;
 }
 

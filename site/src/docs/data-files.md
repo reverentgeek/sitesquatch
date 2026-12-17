@@ -54,22 +54,47 @@ export default readData("data/albums.json").map((album) => ({ ...album, slug: sl
 
 - `slugger({ separator })`: a function that slugifies like `slugify(text, { separator })` and counts what it has made: the first `Misc Pictures` is `misc-pictures`, the next `misc-pictures-1`, then `misc-pictures-2`, skipping a number another title already took. Each `slugger()` counts on its own, so make one per list, where the list is made: one made outside a data file's exported function, and called inside it, keeps counting from one `ssqch serve` rebuild to the next. In the template, `permalink: "photos/{{ album.slug }}/"` and the index page's `<a href="/photos/{{ album.slug }}/">` agree. `slugify(text, { separator })` from `ssqch` is the template filter, for data files.
 
-**A spreadsheet's export (CSV):** `readData()` reads JSON, YAML and TOML, not CSV, so a data file parses it with a package from npm (`npm install csv-parse`), and checks each row as it goes, so a wrong row stops the build with the spreadsheet's row and column. Content schemas check pages, not rows, and can't see a value used twice in a column, so a check like that is a line in the data file too. The file is outside the input folder, so `watch: ["inventory.csv"]` in the config makes `ssqch serve` rebuild when it changes:
+## Reporting source locations
+
+> [!NOTE]
+> **Not released yet.** This ships with the next version of ssqch.
+
+JavaScript and TypeScript data loaders can point errors at the original file. Both helpers are named exports from `ssqch` and are also available on its default export.
+
+- `dataSource(record, { file, line, fields })` returns the same object and attaches a source location for [data schema](content-schemas.md#data-schemas) errors. Give it a path from the project root or an absolute path, and a line number starting at 1. The optional `fields` maps field paths within the record to their own line numbers, for example `dataSource(record, { file: "inventory.csv", line: 3, fields: { price: 3, "stock.region": 4 } })`. When the map has no entry for a field, its errors use the record's line.
+- `dataError(message, { file, line, field })` makes a `data` error for your loader to throw, for example `throw dataError("Price is empty", { file: "inventory.csv", line: 3, field: "price" })`. Give it a path from the project root or an absolute path, and a line number starting at 1. The optional `field` goes in the JSON diagnostic.
+
+### CSV
+
+For a spreadsheet export, install `csv-parse` with `npm install csv-parse` and create `inventory.csv` with these columns.
+
+```csv
+SKU,Name,Price
+CEDAR,Cedar Loop,3
+PINE,Pine Ridge,4
+```
+
+Use this loader in place of `src/_data/catalog.yml` in the [data schema example](content-schemas.md#data-schemas). The parser's `info.lines` is the physical line where each record ends, so blank lines still count. [CSV Parse info properties](https://csv.js.org/parse/info/)
 
 ```js
-// src/_data/products.js
+// src/_data/catalog.js
 import { readFileSync } from "node:fs";
 import { parse } from "csv-parse/sync";
+import { dataError, dataSource } from "ssqch";
 
 export default function () {
-  const rows = parse(readFileSync("inventory.csv"), { columns: true, bom: true, skip_empty_lines: true, info: true });
-  return rows.map(({ record, info }) => {
-    // The spreadsheet's row: the header is row 1.
-    const row = info.records + 1;
-    if (!record.Price) throw new Error(`inventory.csv row ${row}, column "Price": empty`);
-    return { name: record.Name, sku: record.SKU, price: Number(record.Price) };
+  const file = "inventory.csv";
+  const rows = parse(readFileSync(file), { columns: true, bom: true, skip_empty_lines: true, info: true });
+  const products = rows.map(({ record, info }) => {
+    const line = info.lines;
+    if (!record.Price?.trim()) throw dataError("Price is empty", { file, line, field: "price" });
+    return dataSource(
+      { name: record.Name, sku: record.SKU, price: Number(record.Price) },
+      { file, line },
+    );
   });
+  return { products };
 }
 ```
 
-A missing price stops the build there: `error: src/_data/products.js: inventory.csv row 3, column "Price": empty`. A page for each product is `pagination: { data: products, size: 1, alias: product }`. The [searchable-directory example](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/searchable-directory) is a catalog's shape end to end: a page for each record, a list with numbered pages, filters in the browser, and Pagefind.
+An empty price on the second row of data produces `inventory.csv:3: Price is empty` and a `data` diagnostic for `price`. A nonnumeric price or a duplicate SKU fails the schema at the CSV line. Add `watch: ["inventory.csv"]` to the config so `ssqch serve` rebuilds when the spreadsheet export changes.

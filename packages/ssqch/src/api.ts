@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { BuildError } from "./diagnostics.ts";
 import { dayDate, loadStaticDataFile } from "./data.ts";
+import { makeDataError, rememberDataSource, setDataSource } from "./data-source.ts";
 import { globBase, globProblem, globToRegExp, isGlob } from "./glob.ts";
 import { imageSize } from "./image/header.ts";
 import { markdownEngine } from "./engines/markdown.ts";
@@ -60,7 +61,18 @@ export function readData(file: unknown): unknown {
 	readValues(abs);
 	const value = loadStaticDataFile(abs, rel);
 	if (value === undefined) throw new BuildError(`${call}: not a JSON, YAML or TOML file`);
+	rememberDataSource(value, abs);
 	return value;
+}
+
+/** Give a record from a custom data loader a file and line for schema diagnostics. */
+export function dataSource<T extends object>(record: T, location: { file: string; line: number; fields?: Record<string, number> }): T {
+	return setDataSource(record, location, site.root);
+}
+
+/** Make a data loader error with the source location a generic exception wouldn't have. */
+export function dataError(message: string, location: { file: string; line: number; field?: string }): Error {
+	return makeDataError(message, location, site.root);
 }
 
 export interface FileInfo {
@@ -216,4 +228,4 @@ export function slugger(options: unknown = {}): (text: unknown) => string {
 }
 
 export { safe } from "./rendering.ts";
-export default { defineConfig, markdown, readData, files, slugify, slugger, safe, withBase };
+export default { defineConfig, markdown, readData, dataSource, dataError, files, slugify, slugger, safe, withBase };

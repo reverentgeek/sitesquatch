@@ -53,3 +53,48 @@ error: 3 content errors:
 - **Editor types:** `ssqch types` adds the schemas to `ssqch.d.ts`, so `pages.byTag("posts")` in a collection function knows each page's fields. A build doesn't write the file, so run `ssqch types` again after adding or changing a schema; until then the editor knows the old fields, and a build says so: `note: ssqch.d.ts doesn't have the schema \`jobs\` as the config has it, so an editor shows old fields: run ssqch types` (not while serving, and only when the site has the file; with `--format json`, it's in the report's `notes`). For code that runs in the browser, `ssqch types --schemas-only` writes the schemas alone to `ssqch-schemas.d.ts` (or `--out`): include it in that code's `tsconfig.json` and write `import type { Schemas } from "ssqch"`, so a script and the build check the same fields. `ssqch.d.ts` has the config's Node types too (`process`), which browser code mustn't believe in; run both in `beforeBuild` to keep them current (`{ run: "ssqch types --quiet && ssqch types --schemas-only --quiet" }`).
 
 In `sitesquatch.toml`, a schema is a table: `[schemas.posts]` with `fields = { title = "string", date = "date" }`.
+
+## Data schemas
+
+> [!NOTE]
+> **Not released yet.** This ships with the next version of ssqch.
+
+Use a data schema when pages share a catalog, spreadsheet, or API response. The schema checks the effective global data after the config and data files have been merged, before pagination and computed page data run. It checks each record once, even if the site has zero pages. Loader and config code run before this check. Use [`dataError()`](data-files.md#reporting-source-locations) inside a loader when it needs to report a problem before it can return data.
+
+Start with this catalog in `src/_data/catalog.yml`.
+
+```yaml
+products:
+  - sku: CEDAR
+    name: Cedar Loop
+    price: 3
+  - sku: PINE
+    name: Pine Ridge
+    price: free
+```
+
+Add the schema to `ssqch.config.js`.
+
+```js
+export default {
+  dirs: { input: "src" },
+  schemas: {
+    products: {
+      data: "catalog.products",
+      key: "sku",
+      fields: { sku: "string", name: "string", price: "number" },
+      unknown: "error",
+    },
+  },
+};
+```
+
+The build reports `src/_data/catalog.yml` at line 7, names item 2 and its SKU `PINE`, and says that `price` must be a number. With `--format json` the diagnostic has code `schema` and field `catalog.products[1].price`. Change `free` to a number and a template can use `pagination: { data: catalog.products, size: 1, alias: product }`.
+
+- `data` is the dot-separated path in global data. It must name an object or an array of objects. An empty array passes. A missing path, scalar or invalid array item fails. Each record is checked with `fields`, using the same types as a page schema. A rule function gets the value and its record, and can return its answer asynchronously.
+- `key` is an optional top-level field declared in `fields`. It labels records in diagnostics. Every value must be a nonblank string or a finite number. A duplicate fails and names the earlier item, with its source location when available.
+- `unknown` controls all undeclared keys on a record. Use `"allow"` (the default), `"warn"` or `"error"`. A data record has no reserved page keys such as `tags` or `layout`. `files` applies only to page schemas.
+- A `file` field is relative to the file that supplied the field, or to the project root when the value has no source file. A leading slash makes it relative to the input folder.
+- `ssqch types` generates `DataSchemas["products"]` as the type of one record. For browser code, run `ssqch types --schemas-only`, include `ssqch-schemas.d.ts` in that code's `tsconfig.json`, and use `import type { DataSchemas } from "ssqch"`.
+
+For TOML config, use `[schemas.products]` with `data = "catalog.products"`, `key = "sku"` and `fields = { sku = "string", name = "string", price = "number" }`. Statically loaded YAML and JSON can report the line of the field. When JavaScript or TypeScript loads the data from elsewhere, [attach the original location with `dataSource()`](data-files.md#reporting-source-locations). The [searchable directory example](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/searchable-directory) checks campgrounds before building a page for each one.
