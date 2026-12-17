@@ -21,7 +21,7 @@ import { shownDir, shownOutput } from "./config.ts";
 import type { Data } from "./data.ts";
 import { sourceDateEpoch, STATIC_DATA_EXTENSIONS } from "./data.ts";
 import { renderComponents } from "./components.ts";
-import { BuildError, Diagnostics, bail, context, hearWarnings, isCapturing, messageOf, note, progress, warn, warning } from "./diagnostics.ts";
+import { BuildError, Diagnostics, bail, context, error as errorOf, hearWarnings, isCapturing, messageOf, note, progress, warn, warning } from "./diagnostics.ts";
 import { hearOpened } from "./engines/engine.ts";
 import { hearSiteReads } from "./serve/site-reads.ts";
 import type { RenderContext } from "./engines/engine.ts";
@@ -29,9 +29,10 @@ import { beginFenceCache, rendering as markdownRendering, saveFenceCache, writeH
 import { templateCodeInMath } from "./engines/math.ts";
 import * as equivalents from "./equivalents.ts";
 import { measure, overBudget } from "./footprint.ts";
-import { globBase, globSet, isGlob } from "./glob.ts";
+import { globSet } from "./glob.ts";
+import { passthroughJobs } from "./passthrough.ts";
 import { describeThrown, settle } from "./modules.ts";
-import { compareText, isDir, isFile, isInside, readFollowing, realPath, relative, shown, slashes, walkFiles } from "./paths.ts";
+import { compareText, isDir, isFile, isInside, realPath, relative, shown, slashes, walkFiles } from "./paths.ts";
 import { commandLine } from "./command-line.ts";
 export { commandLine, toolPath } from "./command-line.ts";
 import { mkdocsGlobals, tocOf } from "./mkdocs.ts";
@@ -199,7 +200,7 @@ export async function build(config: Config): Promise<BuildReport> {
 	const { files: generated, owners: generatedBy } = await runGenerators(config, dirs, pages, new Set(written.map((w) => w.file)), site);
 	const bundles = config.pageBundles ? bundleFiles(site) : [];
 	bundles.push(...site.themeCopies);
-	const copy = await passthroughCopy(config, dirs, bundles, generatedBy);
+	const copy = await passthroughCopy(config, dirs, bundles, generatedBy, pages);
 	const stylesheet = writeHighlightCss(config.markdown, dirs.output, site.markdown);
 	timer.lap("copy");
 
@@ -525,7 +526,7 @@ function incrementalPages(site: Site, wanted: Page[], late: Set<Page>): Set<Page
 	const everyLate = config.mkdocsTemplates !== null || config.jekyllTemplates;
 	if (dataChanged && everyLate) return "front matter with MkDocs' or Jekyll's templates";
 	const only = new Set(wanted.filter((page) => site.bodyOnly.has(page.tpl.input) || site.ownData.has(page.tpl.input) || site.added.has(page.tpl.input)));
-	const changedKeys = new Set([...only].map(pageKey));
+	const readers = new Map<string, Page[]>();
 	const changedFiles = new Set(changed.flatMap(reals));
 	// What the site's code read from disk itself (`site-reads.ts`) is noted with what a page included
 	// from beside it: a page added or gone is a change to a read of its absence, and to a listing of
@@ -535,12 +536,14 @@ function incrementalPages(site: Site, wanted: Page[], late: Set<Page>): Set<Page
 	for (const page of wanted) {
 		if (only.has(page) || page.output === null) continue;
 		const read = keptReads.get(page.output);
-		// A page that read a changed page's content last time (a feed), or reads collections in its
-		// own templates and has no record of what it read.
-		if (read && [...read].some((key) => changedKeys.has(key))) only.add(page);
+		if (read) for (const key of read) {
+			let list = readers.get(key);
+			if (!list) readers.set(key, list = []);
+			list.push(page);
+		}
 		// A page that included a changed file from beside it (EJS's `include("./part")`, Liquid's `include_relative`).
 		// Or read a changed page's file with the site's own code (a filter's `fs.readFileSync`).
-		else if ([...keptBeside.get(page.output) ?? []].some((file) => changedFiles.has(file))) only.add(page);
+		if ([...keptBeside.get(page.output) ?? []].some((file) => changedFiles.has(file))) only.add(page);
 		// A page whose code listed a folder that a page came to or left.
 		else if (comeOrGone.length && [...keptListed.get(page.output) ?? []].some((dir) => comeOrGone.some((file) => isInside(dir, file)))) only.add(page);
 		// A page that showed a moved date (a list of "last updated" dates).
@@ -555,6 +558,12 @@ function incrementalPages(site: Site, wanted: Page[], late: Set<Page>): Set<Page
 	for (const page of wanted) {
 		if (only.has(page) || page.output === null) continue;
 		if (!keptWritten.has(page.output) || keptMarks.get(page.output) !== outputMark(page.output)) only.add(page);
+	}
+	// A feed can show a page that itself shows a post. Set iteration visits new
+	// readers as we add them, once each, even when two pages read one another.
+	for (const page of only) {
+		const reading = readers.get(pageKey(page));
+		if (reading) for (const reader of reading) only.add(reader);
 	}
 	return only;
 }
@@ -742,9 +751,10 @@ class Renderer {
 	private contentNow(page: Page): string | undefined {
 		this.keep = true;
 		// Which pages' content each page read, for a rebuild that renders only some (`keptReads`).
-		if (this.rendering && this.rendering !== page) {
-			let read = this.reads.get(this.rendering.index);
-			if (!read) this.reads.set(this.rendering.index, read = new Set());
+		for (const who of [this.reader, this.rendering]) {
+			if (!who || who === page) continue;
+			let read = this.reads.get(who.index);
+			if (!read) this.reads.set(who.index, read = new Set());
 			read.add(pageKey(page));
 		}
 		const kept = this.bodies.get(page.index);
@@ -835,6 +845,19 @@ class Renderer {
 	/** Every warning's message said while the pages rendered, so one said again isn't said twice. */
 	heard = new Set<string>();
 
+	// A link to another page's Markdown copy depends on that page's front matter,
+	// just like a link through collections. Build the index only for a cross-page call.
+	private pagesByUrl?: Map<string, Data>;
+	private pageAt = (url: string): Data | undefined => {
+		const who = this.reader ?? this.rendering;
+		if (who && incremental(this.site.config)) this.collectionReaders.add(who.index);
+		if (!this.pagesByUrl) {
+			this.pagesByUrl = new Map();
+			for (const p of this.site.pages) if (p.url !== null && p.output !== null) this.pagesByUrl.set(p.url, p.data);
+		}
+		return this.pagesByUrl.get(url);
+	};
+
 	private async renderEach(pages: Page[], late: Set<Page>): Promise<void> {
 		for (const page of pages) {
 			this.borrowedFailure = false;
@@ -844,7 +867,7 @@ class Renderer {
 			this.site.profile.at = shown(this.site.dirs.root, page.tpl.input);
 			this.rendering = page;
 			try {
-				await renderingAs({ data: page.data }, () => this.render(page));
+				await renderingAs({ data: page.data, pageAt: this.pageAt }, () => this.render(page));
 			} catch (e) {
 				// A page that failed because a body it shows failed isn't reported: that body's page is.
 				if (this.borrowedFailure) continue;
@@ -1619,42 +1642,6 @@ function bundleFiles(site: Site): CopyJob[] {
 	return jobs;
 }
 
-/**
- * Every file under `dir`, following links: a linked file or folder is copied under the link's
- * name. A link to nothing (or one that leads back up to a folder it's inside) goes to `onLost`,
- * which throws, or the link is skipped.
- */
-function walkFollowing(dir: string, onLost: (link: string) => void): string[] {
-	const out: string[] = [];
-	const walk = (folder: string, above: string[]) => {
-		for (const entry of readFollowing(folder, above, (problem) => onLost(problem.path)).sort((a, b) => compareText(a.name, b.name))) {
-			if (entry.isDirectory) walk(entry.path, [...above, entry.real]);
-			else if (entry.isFile && entry.name !== ".DS_Store") out.push(entry.path);
-		}
-	};
-	walk(dir, [realPath(dir)]);
-	return out;
-}
-
-/**
- * The files a passthrough glob matches (from the project root), and where each goes: under `to`
- * by its path below the glob's fixed prefix, or by its own path, like a plain passthrough path.
- */
-function globJobs(config: Config, dirs: Dirs, glob: string, to: string | undefined): CopyJob[] {
-	const pattern = slashes(glob).replace(/^(\.\/)+/, "");
-	const matches = globSet("passthrough", [pattern]);
-	const base = path.join(dirs.root, globBase(pattern));
-	const jobs: CopyJob[] = [];
-	// What can't be walked (a link to nothing) is skipped, as a glob that doesn't match it would.
-	for (const file of isDir(base) ? walkFollowing(base, () => {}) : []) {
-		const rel = relative(dirs.root, file);
-		if (!matches(rel)) continue;
-		jobs.push([file, to !== undefined ? path.join(dirs.output, to, path.relative(base, file)) : path.join(dirs.output, isInside(dirs.input, file) ? path.relative(dirs.input, file) : rel)]);
-	}
-	if (!jobs.length && !config.serving) warn(warning("passthrough", `passthrough glob ${JSON.stringify(pattern)} matches no files`));
-	return jobs;
-}
-
 interface CopyStats {
 	copied: number;
 	unchanged: number;
@@ -1686,39 +1673,48 @@ function sameDestinations(jobs: CopyJob[], dirs: Dirs): void {
 	jobs.splice(0, jobs.length, ...kept);
 }
 
-async function passthroughCopy(config: Config, dirs: Dirs, extra: CopyJob[], generatedBy: Map<string, string> = new Map()): Promise<CopyStats> {
-	const jobs: CopyJob[] = [...extra];
-	for (const { from, to } of config.passthrough) {
-		if (isGlob(from)) {
-			jobs.push(...globJobs(config, dirs, from, to));
-			continue;
-		}
-		const given = path.resolve(dirs.root, from);
-		if (!fs.existsSync(given)) bail(`passthrough source ${given} does not exist`);
-		const src = realPath(given);
-		const dest = to !== undefined ? path.join(dirs.output, to) : path.join(dirs.output, isInside(dirs.input, src) ? path.relative(dirs.input, src) : isInside(dirs.root, src) ? path.relative(dirs.root, src) : src);
-		if (isDir(src)) {
-			// Links are followed, as in a glob.
-			const broken = (link: string): never => bail(`passthrough ${from}: ${shown(dirs.root, link)} is a link to ${fs.readlinkSync(link)}, which doesn't exist`);
-			for (const file of walkFollowing(src, broken)) jobs.push([file, path.join(dest, path.relative(src, file))]);
-		} else {
-			// A file given a folder (`"."`, `"img/"`, or one that's there) goes into it, by its own name.
-			const into = to !== undefined && (to === "." || /[\\/]$/.test(to) || isDir(dest));
-			jobs.push([src, into ? path.join(dest, path.basename(src)) : dest]);
-		}
-	}
+/** A different source can have the same size and an older date. Compare in chunks so
+ * copying a folder of videos doesn't need memory for 32 pairs of videos at once. */
+async function sameFileBytes(from: string, to: string, size: number): Promise<boolean> {
+	const source = await fs.promises.open(from, "r");
+	try {
+		const dest = await fs.promises.open(to, "r");
+		try {
+			const a = Buffer.allocUnsafe(Math.min(size, 64 * 1024));
+			const b = Buffer.allocUnsafe(a.length);
+			for (let at = 0; at < size; ) {
+				const length = Math.min(a.length, size - at);
+				const [x, y] = await Promise.all([source.read(a, 0, length, at), dest.read(b, 0, length, at)]);
+				if (!x.bytesRead || x.bytesRead !== y.bytesRead || a.compare(b, 0, x.bytesRead, 0, x.bytesRead)) return false;
+				at += x.bytesRead;
+			}
+			return true;
+		} finally { await dest.close(); }
+	} finally { await source.close(); }
+}
+
+async function passthroughCopy(config: Config, dirs: Dirs, extra: CopyJob[], generatedBy: Map<string, string>, pages: Page[]): Promise<CopyStats> {
+	const jobs = [...extra, ...passthroughJobs(config, dirs)];
 	sameDestinations(jobs, dirs);
 	// A copy onto a file a plugin wrote would replace it, silently: a glob that copied a robots.txt
 	// dropped robotsPlugin()'s, `ai.training: false` and all (the 2026-11-24 review). The file is
 	// named by where it lands, so a glob is caught as a path is.
+	const templates = new Map<string, string>();
+	if (jobs.length) for (const page of pages) if (page.output !== null) templates.set(page.output, page.tpl.input);
 	for (const [from, to] of jobs) {
+		const template = templates.get(to);
+		if (template !== undefined) {
+			const file = shown(dirs.root, from);
+			const message = `passthrough copies ${file} to ${displayOf(dirs, to)}, which ${shown(dirs.root, template)} writes: remove the copy or give it another destination`;
+			throw new Diagnostics(message, [errorOf("conflict", message, { file })]);
+		}
 		const owner = generatedBy.get(to);
 		if (owner !== undefined) bail(`passthrough copies ${shown(dirs.root, from)} to ${displayOf(dirs, to)}, which ${owner} writes: keep one of them`);
 	}
 	// What a plugin already wrote under another name stays that way (config.renamedCopies).
 	const renamed = jobs.filter(([, to]) => config.renamedCopies.has(to)).map(([, to]) => config.renamedCopies.get(to)!);
 	if (renamed.length) jobs.splice(0, jobs.length, ...jobs.filter(([, to]) => !config.renamedCopies.has(to)));
-	// Copies go through Node's thread pool, 32 at a time. A file whose copy is as new and as big is left alone.
+	// Copies go through Node's thread pool, 32 at a time. Leave an up-to-date copy alone.
 	const stats: CopyStats = { copied: 0, unchanged: 0, bytes: 0, paths: [...jobs.map(([, to]) => to), ...renamed] };
 	const folders = new Map<string, Promise<unknown>>();
 	const failed: unknown[] = [];
@@ -1729,7 +1725,7 @@ async function passthroughCopy(config: Config, dirs: Dirs, extra: CopyJob[], gen
 			try {
 				const [src, dest] = await Promise.all([fs.promises.stat(from), fs.promises.stat(to).catch(() => undefined)]);
 				stats.bytes += src.size;
-				if (dest && dest.size === src.size && dest.mtimeMs >= src.mtimeMs) { stats.unchanged++; continue; }
+				if (dest?.isFile() && dest.size === src.size && dest.mtimeMs >= src.mtimeMs && await sameFileBytes(from, to, src.size)) { stats.unchanged++; continue; }
 				const dir = path.dirname(to);
 				let made = folders.get(dir);
 				if (!made) folders.set(dir, made = fs.promises.mkdir(dir, { recursive: true }));

@@ -33,7 +33,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { blake3Hex } from "../blake3.ts";
 import { BUILTINS } from "../config.ts";
-import type { Config } from "../config.ts";
+import { dirsOf } from "../dirs.ts";
+import { passthroughJobs } from "../passthrough.ts";
 import { bail, warn, warning } from "../diagnostics.ts";
 import { rewriteHtml } from "../html.ts";
 import { displayPath } from "../paths.ts";
@@ -163,23 +164,6 @@ export function integrity(bytes: Uint8Array): string {
 	return `sha384-${crypto.createHash("sha384").update(bytes).digest("base64")}`;
 }
 
-/** The source of a passthrough copy that lands at URL path `url`, if one does (not from a glob). */
-function passthroughSource(config: Config, url: string): string | undefined {
-	const root = config.root;
-	const input = path.resolve(root, config.input);
-	const output = path.resolve(root, config.output);
-	const want = path.join(output, url.replace(/^\/+/, ""));
-	const inside = (dir: string, p: string) => p.startsWith(dir + path.sep);
-	for (const { from, to } of config.passthrough) {
-		if (/[*?[{]/.test(from)) continue;
-		const src = path.resolve(root, from);
-		const dest = to !== undefined ? path.join(output, to) : path.join(output, inside(input, src) ? path.relative(input, src) : inside(root, src) ? path.relative(root, src) : src);
-		const found = want === dest ? src : inside(dest, want) ? path.join(src, path.relative(dest, want)) : undefined;
-		if (found !== undefined && (fs.statSync(found, { throwIfNoEntry: false })?.isFile() ?? false)) return found;
-	}
-	return undefined;
-}
-
 /** A URL without its query and fragment. */
 const plainPath = (value: string) => value.split(/[?#]/)[0];
 
@@ -261,25 +245,30 @@ BUILTINS.set("ssqch/assets", (config, given) => {
 		renamed = [];
 		// The files the stylesheets name, fingerprinted this build: URL path to the copy's.
 		const copies = new Map<string, string>();
+		// The last copy to a destination wins. Read it before looking in the output,
+		// where the file with the same name is still the previous build's.
+		const sources = new Map<string, string>();
+		if (config.passthrough.length) {
+			for (const [from, to] of passthroughJobs(config, dirsOf(config), true)) sources.set(to, from);
+		}
 		// A URL with the site's `base` (`/repo/img/bg.jpg`, as ssqch's Sass writes it) is a file at its path without it.
 		const find = (url: string): { path: string; source: string } | undefined => {
 			const site = config.base && url.startsWith(`${config.base}/`) ? url.slice(config.base.length) : url;
 			const inOutput = path.join(output, site.replace(/^\/+/, ""));
-			if (inOutput.startsWith(output + path.sep) && (fs.statSync(inOutput, { throwIfNoEntry: false })?.isFile() ?? false)) return { path: site, source: inOutput };
-			const source = passthroughSource(config, site);
-			return source === undefined ? undefined : { path: site, source };
+			if (!inOutput.startsWith(output + path.sep)) return undefined;
+			const source = sources.get(inOutput) ?? inOutput;
+			return fs.statSync(source, { throwIfNoEntry: false })?.isFile() ? { path: site, source } : undefined;
 		};
 		for (const file of files) {
+			const plain = path.join(output, file.replace(/^\/+/, ""));
 			if (enabled) {
 				// A passthrough file isn't in the output until after the pages are written.
-				const src = passthroughSource(config, file);
+				const src = sources.get(plain);
 				if (src !== undefined) {
-					const plain = path.join(output, file.replace(/^\/+/, ""));
 					fs.mkdirSync(path.dirname(plain), { recursive: true });
 					try { fs.copyFileSync(src, plain); } catch (e) { bail(`copying ${src} to ${plain}: ${(e as Error).message}`); }
 				}
 				if (file.endsWith(".css")) {
-					const plain = path.join(output, file.replace(/^\/+/, ""));
 					if (fs.statSync(plain, { throwIfNoEntry: false })?.isFile() ?? false) {
 						const css = fs.readFileSync(plain, "utf8");
 						const rewritten = rewriteCssUrls(css, file, find, (url, source) => fingerprintCopy(output, url, source), copies);
@@ -288,7 +277,6 @@ BUILTINS.set("ssqch/assets", (config, given) => {
 				}
 				const hashed = fingerprint(output, file);
 				if (src !== undefined) {
-					const plain = path.join(output, file.replace(/^\/+/, ""));
 					config.renamedCopies.set(plain, path.join(output, hashed.replace(/^\/+/, "")));
 					renamed.push(plain);
 				}
@@ -300,7 +288,7 @@ BUILTINS.set("ssqch/assets", (config, given) => {
 				}
 				done.push(hashed.slice(hashed.lastIndexOf("/") + 1));
 				map.set(file, hashed);
-			} else if ((fs.statSync(path.join(output, file.replace(/^\/+/, "")), { throwIfNoEntry: false })?.isFile() ?? false) || passthroughSource(config, file) !== undefined) {
+			} else if ((fs.statSync(plain, { throwIfNoEntry: false })?.isFile() ?? false) || sources.get(plain) !== undefined) {
 				map.set(file, file);
 			} else {
 				const copy = builtCopy(output, file);

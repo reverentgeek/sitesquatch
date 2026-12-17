@@ -851,6 +851,51 @@ test("serve_renders_only_the_changed_page_when_the_data_has_a_function", async (
 	}
 });
 
+test("serve_hears_a_new_data_file_beside_a_kept_template", async () => {
+	const dir = tempDir("serve-new-page-data");
+	write(dir, {
+		"ssqch.config.js": 'export default { dirs: { input: "src", output: "dist" } };',
+		"src/index.jinja": '{{ snack | default("none") }}',
+	});
+	const { server } = await serveSite(dir, [], { env: { SSQCH_CHECK_REBUILDS: "1" } });
+	try {
+		const log = path.join(dir, "serve.log");
+		const page = path.join(dir, "dist/index.html");
+		assert.equal(readOr(page), "none");
+		const from = await quietLog(log);
+		write(dir, { "src/index.data.json": '{"snack":"Pine Cone Crunch"}' });
+		assert.match(await lastCheck(log, from), JUDGED);
+		assert.equal(readOr(page), "Pine Cone Crunch");
+	} finally {
+		await server.stop();
+	}
+});
+
+test("serve_follows_template_content_through_another_page_in_either_order", async () => {
+	const dir = tempDir("serve-read-chain");
+	const post = (text) => `---\ndate: 2026-01-01\ntags: [posts]\n---\n${text}`;
+	const list = "{{ collections.digest[0].templateContent | safe }}";
+	write(dir, {
+		"ssqch.config.js": 'export default { dirs: { input: "src", output: "dist" } };',
+		"src/cedar.jinja": post("Pine"),
+		"src/digest.jinja": "---\ntags: [digest]\n---\nDigest {{ collections.posts[0].templateContent | safe }}",
+		"src/first.jinja": list,
+		"src/archive.jinja": list,
+	});
+	const { server } = await serveSite(dir, [], { env: { SSQCH_CHECK_REBUILDS: "1" } });
+	try {
+		const log = path.join(dir, "serve.log");
+		for (const text of ["Cedar", "Old growth"]) {
+			const from = await quietLog(log);
+			write(dir, { "src/cedar.jinja": post(text) });
+			assert.match(await lastCheck(log, from), JUDGED);
+			for (const page of ["archive", "digest", "first"]) assert.equal(readOr(path.join(dir, "dist", page, "index.html")), `Digest ${text}`);
+		}
+	} finally {
+		await server.stop();
+	}
+});
+
 // A page with a data file of its own is made again every build; when it comes out with the same
 // bytes and data, it isn't rendered for an edit to another page.
 test("serve_takes_a_page_with_its_own_data_file_as_it_was", async () => {

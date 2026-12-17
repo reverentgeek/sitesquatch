@@ -39,7 +39,7 @@ Notes on running them:
 - **Two Node versions:** `for v in 24 26; do nvm exec $v node --test || break; done` in `tests/oracle/`. Every test passes on each; 24 is the older line, and the one that catches an API only 26 has.
 - **A test that fails only sometimes is a finding**, not noise to rerun past. Say which one and how often.
 - **The benchmark needs a quiet machine.** Don't run it while the oracle or a compile is going; a slow number from a busy machine means nothing.
-- **The blog, all of it:** the smoke tests read a few pages. For a change that touches rendering, compare every page: build the blog with its installed release (`pnpm run build`), copy `dist/` without `img/` to the scratchpad, run the smoke tests with `SSQCH_BIN` as above (which builds with the source), then `node packages/ssqch/bin/ssqch.ts diff <copy> ../blog/dist`. Every difference is one you meant, or it's a bug.
+- **The blog, all of it:** the smoke tests read a few pages. For a change that touches rendering, compare every page. Build the blog with its installed release (`pnpm run build`) and copy `dist/` to a temporary folder. Run the smoke tests with `SSQCH_BIN` as above (which builds with the source) and copy the new `dist/` to a second temporary folder. Exclude `img/` from both copies. From ssqch's root, run `node packages/ssqch/bin/ssqch.ts diff <before> <after>`. Every difference is one you meant, or it's a bug.
 - **The frozen sites:** when a site's output changes on purpose, `node freeze.js <site>` in `tests/oracle/` accepts it, for only the sites the change affects. Never edit a snapshot or `contract/shapes.json` by hand to make a test pass: that hides exactly the change the oracle exists to show.
 
 ## 3. What only reading the change can answer

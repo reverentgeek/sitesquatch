@@ -51,8 +51,8 @@ order, and `research/positioning.md` has the reasons and what changed on 2026-11
 ## Working with the blog
 
 The ReverentGeek blog in `../blog` (github.com/reverentgeek/blog) is the main real-world site and
-the integration test. Start sessions with `--add-dir ../blog` (or `/add-dir ../blog`) when a
-change affects it.
+the integration test. When a change affects it, make sure the session can work in `../blog`
+as well as this repository.
 
 - Not a clone of Eleventy or of any other generator. ssqch started as an Eleventy-compatible
   build for the blog, and that was removed (see "Remove Eleventy" in
@@ -112,8 +112,8 @@ change affects it.
   side, update both lists.
 - A change that breaks existing sites goes under a "Breaking" heading in the changelog, saying
   what a site has to change. Then update the blog in the same session.
-- `../blog` has its own `CLAUDE.md` (run `pnpm run lint` after JavaScript changes). Follow it
-  when editing files there.
+- When editing the blog, follow `../blog/AGENTS.md` and the instructions it links to. Run
+  `pnpm run lint` after JavaScript changes.
 
 ## Commands
 
@@ -205,8 +205,8 @@ Run from `packages/ssqch/` unless it says otherwise.
   whose tree a pull request's CI already passed with (a merge commit, when the branch was up to
   date) skips those jobs and passes (`already-tested`), and a change only to `site/` (and its
   workflow) or the repository's prose (`CONTRIBUTING.md`, `AGENTS.md`, `CHANGELOG.md`, `docs/`)
-  or the agents' skills (`.claude/`) doesn't run CI at all: `site.yml` checks and deploys the
-  site. A change to a docs page (`site/src/docs/`) does run CI, since `ssqch docs` reads the
+  or the agents' skills (`.claude/` and `.agents/skills/`) doesn't run CI at all. `site.yml` checks
+  and deploys the site. A change to a docs page (`site/src/docs/`) does run CI, since `ssqch docs` reads the
   pages, and so does a change to the README, which is the npm package's README too
   (`scripts/build.ts` rewrites its relative links to GitHub's, at the release's tag). When
   something CI tests starts reading one of those files, take it out of `paths` in `ci.yml`. A
@@ -274,8 +274,10 @@ Run from `packages/ssqch/` unless it says otherwise.
 
 ## Skills
 
-Three procedures are skills in `.claude/skills/`, each a `SKILL.md` that an agent loads when the
-work calls for it (or reads as a page, if it doesn't load skills):
+Claude and Codex share the skills in `.claude/skills/`. Each entry in `.agents/skills/` is a
+relative symlink to the corresponding skill folder, including its scripts and references.
+Edit the originals in `.claude/skills/` and add a matching link for each new skill. If skill
+discovery or symlinks are unavailable, read the original `SKILL.md` directly.
 
 - `release`: a release from the commit to the blog's bump, with what to do when a step fails.
   `scripts/preflight.mjs` checks a release commit for what the workflow would refuse its tag for.

@@ -239,7 +239,12 @@ const DECODED = new Set(["gzip", "x-gzip", "deflate", "br"]);
 
 /** Answer a request from the cache or the network, as its `cache` option says. */
 async function answer(request: Request, ask: Ask, shown: string, cache: Cache, isOffline: boolean, viaNodeHttp: boolean): Promise<Response> {
-	const copy = cache.mode === "off" ? undefined : saved(ask);
+	// Reading the request body and waiting for a turn both give the caller time to cancel.
+	request.signal.throwIfAborted();
+	const cached = cache.mode === "off" ? undefined : saved(ask);
+	// A followed response has neither the redirect headers a manual request needs
+	// nor the error a request with redirect: "error" expects. Even a fallback must honor that.
+	const copy = cached?.redirected && request.redirect !== "follow" ? undefined : cached;
 	const fresh = (old: number) => {
 		switch (cache.mode) {
 			case "max-age": return old <= cache.ms;
@@ -407,7 +412,18 @@ function toResponse({ stream: { Readable, pipeline }, zlib }: Modules, res: Inco
 	const response = new Response(body, { status: status >= 200 && status <= 599 ? status : 200, statusText: res.statusMessage ?? "", headers });
 	const answered = new URL(url);
 	answered.hash = "";
-	Object.defineProperty(response, "url", { value: answered.href, configurable: true });
+	return withResponseInfo(response, answered.href, redirected, status);
+}
+
+/** A native clone tees the stream, but leaves behind properties we set on the instance. */
+function withResponseInfo(response: Response, url: string, redirected: boolean, status: number): Response {
+	Object.defineProperty(response, "clone", {
+		configurable: true, writable: true,
+		value(this: Response) {
+			return withResponseInfo(Response.prototype.clone.call(this), this.url, this.redirected, this.status);
+		},
+	});
+	Object.defineProperty(response, "url", { value: url, configurable: true });
 	Object.defineProperty(response, "redirected", { value: redirected, configurable: true });
 	Object.defineProperty(response, "type", { value: "basic", configurable: true });
 	if (status < 200 || status > 599) {
@@ -564,10 +580,7 @@ function make(reply: Reply, url: string): Response {
 	// A status with no body (204, 304) can't be given one.
 	const empty = [101, 204, 205, 304].includes(reply.status);
 	const response = new Response(empty ? null : reply.body, { status: reply.status, statusText: reply.statusText, headers: reply.headers });
-	Object.defineProperty(response, "url", { value: url, configurable: true });
-	Object.defineProperty(response, "redirected", { value: reply.redirected, configurable: true });
-	Object.defineProperty(response, "type", { value: "basic", configurable: true });
-	return response;
+	return withResponseInfo(response, url, reply.redirected, reply.status);
 }
 
 function fromCache(copy: Reply, url: string, how: "hit" | "stale"): Response {

@@ -337,6 +337,40 @@ test("redirects resolve links identically from memory, disk and after a broken r
 	}
 });
 
+test("a followed redirect cannot answer a manual redirect or hide a redirect error", async () => {
+	const url = base + "/latest";
+	await fetch(url, { cache: "reload" });
+	const manual = await fetch(url, { cache: "force-cache", redirect: "manual" });
+	assert.equal(manual.status, 302);
+	assert.equal(manual.headers.get("location"), "/issues/42/data");
+	summary();
+	await assert.rejects(fetch(url, { cache: "force-cache", redirect: "error" }), /fetch failed/);
+	await assert.rejects(fetch(url, { cache: "only-if-cached", redirect: "manual" }), /no saved copy/);
+	assert.equal((await fetch(url, { cache: "only-if-cached" })).redirected, true);
+});
+
+test("response clones keep their final address through both HTTP paths and the cache", async () => {
+	for (const init of [{ cache: "reload" }, { cache: "only-if-cached" }, { headers: { "keep-alive": "timeout=5" } }] as const) {
+		const reply = await fetch(base + "/latest", init);
+		const clone = reply.clone().clone();
+		assert.deepEqual([clone.url, clone.redirected, clone.type], [base + "/issues/42/data", true, "basic"]);
+		assert.equal(await clone.text(), "ok");
+		assert.equal(await reply.text(), "ok");
+		assert.throws(() => reply.clone(), TypeError);
+	}
+});
+
+test("cancelling a pending cache hit preserves the caller's reason", async () => {
+	const url = base + "/latest";
+	await fetch(url, { cache: "reload" });
+	summary();
+	const controller = new AbortController();
+	const hit = fetch(url, { cache: "only-if-cached", signal: controller.signal });
+	controller.abort(new Error("stop here"));
+	await assert.rejects(hit, /stop here/);
+	assert.equal(summary(), undefined);
+});
+
 test("signed destinations stay in memory", async () => {
 	const url = base + "/signed";
 	const reply = await fetch(url, { cache: "reload" });

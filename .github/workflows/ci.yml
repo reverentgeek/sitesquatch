@@ -1,10 +1,10 @@
 # Tests and lints on every push to main or a release/* branch, and every pull request, except
 # one that only changes what CI's matrix doesn't read: the website (site/ and its workflow),
 # which site.yml checks and deploys with this commit's ssqch, and the repository's own prose
-# (CONTRIBUTING.md, AGENTS.md, CHANGELOG.md and docs/), and the agents' skills (.claude/, which
-# no test reads). The README isn't one: the npm package carries it (scripts/build.ts). The docs pages (site/src/docs/) are the exception: `ssqch docs`
-# reads them and the package carries them, so a change to one runs CI; so is site/src/favicon.svg,
-# which the dev server's tab icon is a copy of (serve/http.test.ts checks). A release commit changes
+# (CONTRIBUTING.md, AGENTS.md, CHANGELOG.md and docs/), and the agents' skills (.claude/ and
+# .agents/skills/, which no test reads). The package carries the README and the docs pages
+# (site/src/docs/) for `ssqch docs`, so changes to either run CI. The dev server's tab icon is
+# a copy of site/src/favicon.svg, which serve/http.test.ts checks. A release commit changes
 # packages/ssqch/package.json, so CI always runs on what check-ci.yml waits for. A path that
 # matches a later pattern follows that one.
 name: CI
@@ -12,9 +12,9 @@ name: CI
 on:
   push:
     branches: [main, "release/**"]
-    paths: ["**", "!site/**", "site/src/docs/**", "site/src/favicon.svg", "!.github/workflows/site.yml", "!CONTRIBUTING.md", "!AGENTS.md", "!CHANGELOG.md", "!docs/**", "!.claude/**"]
+    paths: ["**", "!site/**", "site/src/docs/**", "site/src/favicon.svg", "!.github/workflows/site.yml", "!CONTRIBUTING.md", "!AGENTS.md", "!CHANGELOG.md", "!docs/**", "!.claude/**", "!.agents/skills/**"]
   pull_request:
-    paths: ["**", "!site/**", "site/src/docs/**", "site/src/favicon.svg", "!.github/workflows/site.yml", "!CONTRIBUTING.md", "!AGENTS.md", "!CHANGELOG.md", "!docs/**", "!.claude/**"]
+    paths: ["**", "!site/**", "site/src/docs/**", "site/src/favicon.svg", "!.github/workflows/site.yml", "!CONTRIBUTING.md", "!AGENTS.md", "!CHANGELOG.md", "!docs/**", "!.claude/**", "!.agents/skills/**"]
   workflow_dispatch:
 
 concurrency:
@@ -98,6 +98,12 @@ jobs:
       - name: unit tests
         working-directory: packages/ssqch
         run: node --test
+      # A site's optional React dependencies live outside both ssqch and the packed install.
+      - name: Install the React oracle site's dependencies
+        if: runner.os == 'Linux'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/react-site" --no-audit --no-fund react@19.3.1 react-dom@19.3.1 esbuild@0.28.2
+          echo "SSQCH_REACT_MODULES=$RUNNER_TEMP/react-site/node_modules" >> "$GITHUB_ENV"
       - name: oracle, against the npm package
         working-directory: packages/ssqch
         run: node scripts/check-package.ts --oracle

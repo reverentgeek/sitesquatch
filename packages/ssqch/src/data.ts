@@ -156,9 +156,9 @@ function separated(name: "int" | "float", text: string): number | typeof yaml.NO
 	const digits = text.replaceAll("_", "").toLowerCase();
 	const sign = digits[0] === "-" ? -1 : 1;
 	const unsigned = /^[-+]/.test(digits) ? digits.slice(1) : digits;
-	if (name === "float") return sign * Number.parseFloat(unsigned);
 	const radix = unsigned.startsWith("0b") ? 2 : unsigned.startsWith("0x") ? 16 : unsigned.startsWith("0o") ? 8 : 10;
-	return sign * Number.parseInt(radix === 10 ? unsigned : unsigned.slice(2), radix);
+	const value = name === "float" ? Number.parseFloat(unsigned) : Number.parseInt(radix === 10 ? unsigned : unsigned.slice(2), radix);
+	return Number.isFinite(value) ? sign * value : yaml.NOT_RESOLVED;
 }
 
 const SET = "tag:yaml.org,2002:set";

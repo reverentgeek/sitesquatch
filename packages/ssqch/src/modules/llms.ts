@@ -66,7 +66,13 @@ const oneLine = (s: unknown) => (typeof s === "string" ? s.replace(/\s+/g, " ").
 const isPageUrl = (url: string) => url.endsWith("/") || url.endsWith(".html");
 
 /** A page's URL as one key: `/guide/index.html` is `/guide/`. */
-const keyOf = (url: string) => url.replace(/\/index\.html$/, "/");
+function keyOf(url: string): string {
+	// URL.pathname encodes a name like 森. Match it to the page's own spelling
+	// without turning an encoded slash into another folder.
+	const key = url.replace(/\/index\.html$/, "/");
+	if (!key.includes("%")) return key;
+	try { return decodeURI(key); } catch { return key; }
+}
 
 /**
  * What isn't the page's text in its Markdown, outside code: `<script>` and `<style>` blocks (a
@@ -326,9 +332,12 @@ BUILTINS.set("ssqch/llms", (config: Config, given) => {
 	config.filters.set("markdownCopy", (value: unknown) => {
 		const pageUrl = value === undefined || value === null ? "" : String(value);
 		if (!copies || !listedUrl(pageUrl)) return "";
-		const data = currentRendering()?.data;
-		const page = data?.page as { url?: unknown } | undefined;
-		if (page && page.url === pageUrl && data?.llms === false) return "";
+		const now = currentRendering();
+		const page = now?.data.page as { url?: unknown } | undefined;
+		if (now?.pageAt && page?.url !== pageUrl) {
+			const other = now.pageAt(pageUrl);
+			if (!other || other.llms === false) return "";
+		} else if (now?.data.llms === false) return "";
 		return copyUrl(pageUrl);
 	});
 

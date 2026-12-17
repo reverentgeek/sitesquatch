@@ -26,7 +26,7 @@ One commit, `Release <version>`. A patch release touches seven files; 0.13.3's (
 5. **"Not released yet" notes:** `node scripts/unreleased-notes.mjs` lists the ones this release ships. Take each out (the `> [!NOTE]` line and the line under it). The workflow refuses a tag while one is left.
 6. **The site's changelog, which is for people** (`site/src/changelog/`):
    - **A patch release:** in its minor's entry (`0.13.md`), add the version to `releases`, set `lastRelease` and `lastDate`, and add a section at the end: `## And in <version>`, then one paragraph that starts with the date in bold (`**22 November 2026.**`).
-   - **A minor release:** a new `<major>.<minor>.md`, with the front matter the last entry has (`title`, `release`, `releases`, `date`). The headlines, then "What you might need to change" with every Breaking item, in about 250 words. Draft it with the `write` skill and tell the owner it's a first draft for them to edit.
+   - **A minor release:** a new `<major>.<minor>.md`, with the front matter the last entry has (`title`, `release`, `releases`, `date`). The headlines, then "What you might need to change" with every Breaking item, in about 250 words. Follow the voice of the previous entry and give the owner a first draft to edit.
    - **Either way:** lead with what the reader notices or can do, not with what it's built on. Numbers come from `CHANGELOG.md` only. Don't name other people's sites ("tested on several migrations"), and don't tell ssqch's story as starting from another generator.
 7. **Check the commit before pushing it:**
 
@@ -88,6 +88,6 @@ git tag v<version> "$sha" && git push origin v<version>
    ```
 
    It needs `cargo login` on this machine (`~/.cargo/credentials.toml`). Check it with `cargo search ssqch-plugin --limit 1`, which names the new version. A version that's already there can't be published again; a release that skipped one stays skipped.
-3. **The blog** (`../blog`; follow its `CLAUDE.md`): `pnpm add -D ssqch@<version>`, `pnpm test`, and `pnpm run lint` if JavaScript changed. Do it in the same session when the release has a Breaking item the blog meets. Its deploy preview's `<meta name="generator">` says the new version.
+3. **The blog** (follow `../blog/AGENTS.md` and the instructions it links to): `pnpm add -D ssqch@<version>`, `pnpm test`, and `pnpm run lint` if JavaScript changed. Do it in the same session when the release has a Breaking item the blog meets. Its deploy preview's `<meta name="generator">` says the new version.
 4. **The two lists:** in `research/TODO.md`, mark what the release shipped (`released in <version>`), update each **Blog:** note, and move ticked items to `research/archive/`. The blog's list is `../blog/notes/TODO.md`.
 5. **Tell the owner** what was published and where, what was skipped, and anything that's still waiting (the formula, the site's changelog entry for them to edit).

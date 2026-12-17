@@ -12,7 +12,11 @@ import { setPageOf, tracked } from "./activity.ts";
 import type { Data } from "./data.ts";
 
 /** What's rendering: the data the template sees (a layout's, while the layouts render). */
-export interface Rendering { data: Data }
+export interface Rendering {
+	data: Data;
+	/** Another page's data by URL, including pages outside collections. */
+	pageAt?: (url: string) => Data | undefined;
+}
 
 const store = new AsyncLocalStorage<Rendering>();
 // The page a label names (`activity.ts`, for `ssqch serve`'s limit on a stuck build).
