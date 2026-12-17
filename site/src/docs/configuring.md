@@ -2,10 +2,6 @@
 title: "Configuring a site"
 description: "Here's a fuller config, with data, a custom collection and the built-in plugins."
 ---
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-> A `passthrough` copy that would overwrite a rendered page now stops the build with a `conflict` error. Remove the copy, change its destination or change the page's `permalink`.
-
 > **Pro tip:** with ssqch as a dev dependency, your editor finds its types in the package: it autocompletes config keys and plugin options, and underlines mistakes like `ouput` or `linksPlugin({ fail: "yes" })`. With ssqch installed globally, `ssqch types` writes the same types to `ssqch.d.ts` for `jsconfig.json`'s `"include"` (`ssqch init` does both), with your [content schemas](content-schemas.md) in them too.
 
 Here's a fuller config, with data, a custom collection and the built-in plugins:
