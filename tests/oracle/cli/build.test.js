@@ -644,6 +644,48 @@ test("url_of_a_page_without_a_url_prints_nothing", () => {
 	assert.equal(r.log.split("`url` got false, the url of a page with `permalink: false`, and printed nothing instead of \"false\"").length - 1, 1, r.log);
 });
 
+// DELIBERATE: a copy used to be able to replace a rendered page without a word.
+// The destination decides, whether the source was named by a folder or a glob.
+test("a_copy_cannot_replace_a_rendered_page", () => {
+	for (const from of ["src/public", "src/public/**"]) {
+		const dir = project({
+			"ssqch.config.js": `export default { dirs: { input: "src", output: "dist" }, passthrough: [{ "${from}": "." }] };`,
+			"src/index.jinja": "The trail guide",
+			"src/public/index.html": "The old map",
+		});
+		const r = ssqch(["build", "--root", dir, "--format", "json"]);
+		assert.ok(!r.ok, r.log);
+		const [problem] = JSON.parse(r.stdout).errors;
+		assert.equal(problem.code, "conflict");
+		assert.equal(problem.file, "src/public/index.html");
+		assert.match(problem.message, /dist\/index\.html.*src\/index\.jinja.*another destination/);
+		assert.equal(read(dir, "dist/index.html"), "The trail guide");
+	}
+});
+
+test("passthrough_checks_the_bytes_even_when_the_source_is_older_and_the_same_size", () => {
+	const config = (from) => `export default { passthrough: [{ "${from}": "map.txt" }] };`;
+	const prefix = "x".repeat(65536);
+	const dir = project({
+		"ssqch.config.js": config("pine.txt"),
+		"index.md": "# Trails",
+		"pine.txt": prefix + "pine",
+		"moss.txt": prefix + "moss",
+	});
+	for (const file of ["pine.txt", "moss.txt"]) fs.utimesSync(path.join(dir, file), 1700000000, 1700000000);
+	const run = () => {
+		const r = ssqch(["build", "--root", dir]);
+		assert.ok(r.ok, r.log);
+		return read(dir, "_site/map.txt").slice(prefix.length);
+	};
+	assert.equal(run(), "pine");
+	write(dir, { "ssqch.config.js": config("moss.txt") });
+	assert.equal(run(), "moss");
+	write(dir, { "moss.txt": prefix + "fern" });
+	fs.utimesSync(path.join(dir, "moss.txt"), 1700000000, 1700000000);
+	assert.equal(run(), "fern");
+});
+
 // v8.dev (v8 #19): two passthrough folders with a file of the same name copied to one place, and
 // whichever copy finished last won. The one listed later wins every time, with a warning when the
 // two differ; identical files say nothing.

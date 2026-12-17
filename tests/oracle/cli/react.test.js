@@ -12,6 +12,7 @@ import { start, sleep, waitFor } from "../lib/serve.js";
 
 const MODULES = process.env.SSQCH_REACT_MODULES ? path.resolve(process.env.SSQCH_REACT_MODULES) : undefined;
 const hasReact = MODULES !== undefined && ["react", "react-dom", "esbuild"].every((p) => fs.existsSync(path.join(MODULES, p, "package.json")));
+if (MODULES && !hasReact) throw new Error(`SSQCH_REACT_MODULES: ${MODULES} needs react, react-dom and esbuild`);
 const needsReact = { skip: !hasReact && "needs SSQCH_REACT_MODULES: a node_modules folder with react, react-dom and esbuild" };
 
 /** A site in a new folder with React installed (linked from SSQCH_REACT_MODULES). */

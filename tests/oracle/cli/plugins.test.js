@@ -222,6 +222,34 @@ test("assets_fingerprint_what_a_stylesheet_names", () => {
 	assert.ok(log.includes(`  Assets  1 fingerprinted (${name}), and 2 files the stylesheets name\n`), log);
 });
 
+// The plain font from the last build is still there when the stylesheet is fingerprinted.
+// Both the CSS and the plain copy must use this build's last matching source.
+test("a_changed_font_renames_its_stylesheet_on_the_first_rebuild", () => {
+	const root = project({
+		"ssqch.config.js": `import { assetsPlugin } from "ssqch/assets";
+export default { dirs: { input: "src", output: "dist" }, passthrough: [{ "src/assets": "assets" }, { "fonts/*.woff2": "assets" }], plugins: [assetsPlugin({ files: ["/assets/site.css"] })] };`,
+		"src/index.html": '<link rel="stylesheet" href="/assets/site.css">',
+		"src/assets/site.css": "@font-face{src:url(pine.woff2)}",
+		"src/assets/pine.woff2": "fallback",
+		"fonts/pine.woff2": "cedar",
+	});
+	const check = (folder, expected) => {
+		const r = build(root, ["--output", folder]);
+		assert.ok(r.ok, r.log);
+		const html = read(root, `${folder}/index.html`);
+		const css = read(root, folder + html.match(/href="([^"]+)"/)[1]);
+		const font = css.match(/url\((pine\.[a-f0-9]{8}\.woff2)\)/)[1];
+		assert.equal(read(root, `${folder}/assets/${font}`), expected);
+		assert.equal(read(root, `${folder}/assets/pine.woff2`), expected);
+		return html;
+	};
+	const before = check("dist", "cedar");
+	write(root, { "fonts/pine.woff2": "old growth" });
+	const after = check("dist", "old growth");
+	assert.notEqual(after, before);
+	assert.equal(after, check("fresh", "old growth"));
+});
+
 test("development_builds_use_the_plain_paths", () => {
 	const root = project({
 		"ssqch.config.js": ASSETS_CONFIG,
@@ -1356,6 +1384,24 @@ test("from_hugo_reads_shortcodes_as_containers", () => {
 	write(dir, { "ssqch.config.js": "import { fromHugo } from \"ssqch/from-hugo\";\nexport default { plugins: [fromHugo({ shortcodes: true })] };\n" });
 	const bad = ssqch(["build", "--root", dir]);
 	assert.ok(!bad.ok && bad.log.includes("this plugin takes no options (got \"shortcodes\")"), bad.log);
+});
+
+test("markdown_copies_find_unicode_paths_and_skip_other_pages_that_opt_out", () => {
+	const root = project({
+		"ssqch.config.js": `import { llmsPlugin } from "ssqch/llms";
+export default { plugins: [llmsPlugin()] };`,
+		"index.md": "[Forest](/森/) [Trail](/%E6%A3%AE/#trail) [Query](/森/?map=1) [Slash](/a%2Fb/)",
+		"森.md": "# Forest",
+		"a/b.md": "# A trail",
+		"hidden.md": "---\nllms: false\n---\n# Hidden",
+		"links.jinja": '[{{ markdownCopy("/hidden/") }}][{{ markdownCopy("/森/") }}]',
+	});
+	const r = build(root);
+	assert.ok(r.ok, r.log);
+	const copy = read(root, "_site/index.md");
+	assert.ok(copy.includes("[Forest](/森/index.md) [Trail](/森/index.md#trail) [Query](/森/?map=1) [Slash](/a%2Fb/)"), copy);
+	assert.equal(read(root, "_site/links/index.html"), "[][/森/index.md]");
+	assert.ok(!fs.existsSync(path.join(root, "_site/hidden/index.md")));
 });
 
 // Added in 0.13, from the ReverentGeek blog's first build with llmsPlugin(): a copy's pictures

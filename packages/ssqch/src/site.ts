@@ -867,7 +867,15 @@ export class Site {
 
 	private async loadTemplate(file: string, source: Buffer, dirData: Map<string, Data>, commitDates: Map<string, Date>): Promise<Tpl> {
 		const commit = commitDates.size > 0 ? commitDates.get(this.realFile(file))?.getTime() : undefined;
-		const kept = this.shared !== undefined ? keptTemplates.get(file) : undefined;
+		// A new data file can change a page whose template hasn't been touched. Look for
+		// it in this build's directory listing before taking the template as it was.
+		const stem = file.slice(0, file.length - path.extname(file).length);
+		const ownData: string[] = [];
+		for (const suffix of ["json", "data.json", ...[...this.config.dataExtensions.keys()].map((ext) => `data.${ext}`)]) {
+			const candidate = `${stem}.${suffix}`;
+			if (this.sawFile(candidate) && !this.ignoredData(candidate)) ownData.push(candidate);
+		}
+		const kept = this.shared !== undefined && !ownData.length ? keptTemplates.get(file) : undefined;
 		// The same bytes, as `keptSources` kept them or read again with nothing different (a file in
 		// a folder Windows named): nothing in it changed, unless its date is its file's time and that moved.
 		if (kept && (kept.bytes === source || (kept.bytes.equals(source) && (kept.time === undefined || new Date(fs.statSync(file).mtimeMs).getTime() === kept.tpl.mtime.getTime()))) && kept.shared === this.shared && kept.commit === commit && kept.layouts.every(([layout, mark]) => this.layoutMark(layout) === mark)) {
@@ -875,14 +883,13 @@ export class Site {
 			return kept.tpl;
 		}
 		const warned = warnedCount;
-		const ownData = this.dataFilesRead.size;
-		const tpl = await this.makeTemplate(file, source, dirData, commitDates);
+		const tpl = await this.makeTemplate(file, source, dirData, commitDates, ownData);
 		const text = decodeText(source);
 		const front = text.slice(0, text.length - tpl.body.length);
 		const layouts = tpl.layouts.map((layout): [string, string] => [layout.path, this.layoutMark(layout.path)]);
 		// Kept when nothing in it can differ next time with the same bytes and the same shared
 		// inputs: no data file of its own (read just now), no warning said (it would be lost).
-		if (this.shared !== undefined && warnedCount === warned && this.dataFilesRead.size === ownData) {
+		if (this.shared !== undefined && warnedCount === warned && !ownData.length) {
 			// Its data is what it was when everything it comes from is: only the body changed.
 			// A page whose date or lastModified is its file's time has new data with every save.
 			const time = this.usesFileTime(tpl) ? tpl.mtime.getTime() : undefined;
@@ -949,7 +956,7 @@ export class Site {
 		return JSON.stringify([values, files.map((file) => [file, fileMark(file)])]);
 	}
 
-	private async makeTemplate(file: string, source: Buffer, dirData: Map<string, Data>, commitDates: Map<string, Date>): Promise<Tpl> {
+	private async makeTemplate(file: string, source: Buffer, dirData: Map<string, Data>, commitDates: Map<string, Date>, ownData: string[]): Promise<Tpl> {
 		const { config, dirs } = this;
 		const root = this.rootOf(file);
 		const rel = relative(root, file);
@@ -981,9 +988,7 @@ export class Site {
 			}
 			const name = path.basename(file);
 			const stem = name.slice(0, name.length - path.extname(name).length);
-			for (const suffix of ["json", "data.json", ...[...config.dataExtensions.keys()].map((ext) => `data.${ext}`)]) {
-				const candidate = path.join(path.dirname(file), `${stem}.${suffix}`);
-				if (!this.sawFile(candidate) || this.ignoredData(candidate)) continue;
+			for (const candidate of ownData) {
 				const value = await this.loadNamedData(candidate, `the data for ${shown(dirs.root, file)}`);
 				if (!isPlainObject(value)) continue;
 				const layer = { ...value };

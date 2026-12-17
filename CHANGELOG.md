@@ -9,6 +9,28 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## Unreleased
+
+### Breaking
+
+- A `passthrough` copy that would overwrite a rendered page stops the build with a `conflict` error
+  naming both sources. Remove the copy, change its destination or move the page with `permalink`.
+- An overflowing YAML number with digit separators (`1_0e400`) now stays text, just like `10e400`.
+  An explicit `!!int` or `!!float` that overflows fails. Use `.inf` or `-.inf` for infinity.
+
+### Fixed
+
+- A passthrough copy takes the current file even when it has the same size and an older date.
+  Mapping `src/public` to `.` copies its contents to the output root, as the docs now explain.
+- `assetsPlugin()` fingerprints the current passthrough source of a font or picture on the first
+  rebuild. Globs and multiple copies to one destination follow the same rules as `passthrough`.
+- `ssqch serve` picks up a new data file beside a page and follows changes through every page
+  that reads another page's rendered content, however many steps away.
+- Markdown copies link to copies at non-ASCII paths. `markdownCopy()` returns an empty string for
+  another page that opted out with `llms: false`.
+- A cached fetch respects `redirect: "manual"` and `"error"` and cancellation before a cache hit.
+  Cloned responses keep their final URL, redirect flag and response type.
+
 ## 0.20.0 - 2026-12-16
 
 ### Breaking

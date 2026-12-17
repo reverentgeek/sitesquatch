@@ -57,6 +57,11 @@ test("docs_answer_for_every_name", async () => {
 		assert.ok(typeof a.section?.text === "string" && a.section.text.includes(`\`${name}`), `the docs don't document \`${name}\`: ${JSON.stringify(a)}`);
 	});
 
+	// DELIBERATE: a passthrough conflict stops the build. Show how to fix it
+	// and where a folder lands, even when another page mentions copying CSS.
+	const copies = json(["passthrough"]).section.text;
+	assert.ok(copies.includes('`{ "src/public": "." }`') && copies.includes("`conflict`") && copies.includes("`permalink`"), copies);
+
 	// Another generator's word says ssqch's, and its hint's `More:` answers.
 	const generators = /There are: (.*)$/m.exec(ssqch(["docs", "--from", "nope"]).log)?.[1].split(", ");
 	assert.ok(generators && generators.length >= 5, "no list of generators");

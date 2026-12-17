@@ -203,6 +203,13 @@ test("YAML digit separators keep their numeric values after the parser update", 
 	assert.deepEqual(loadYaml("[!!int 1__0, !!float 1__0.5]"), [10, 10.5]);
 });
 
+test("a digit separator doesn't turn an overflowing YAML number into infinity", () => {
+	const integer = "1_" + "0".repeat(310);
+	assert.deepEqual(loadYaml(`[1_0e400, -1_0e400, ${integer}, 1_0e300]`), ["1_0e400", "-1_0e400", integer, 1e301]);
+	assert.throws(() => loadYaml("!!float 1_0e400"), /cannot resolve/);
+	assert.throws(() => loadYaml(`!!int ${integer}`), /cannot resolve/);
+});
+
 test("a float too large for a number stays text, as js-yaml 4.3 reads it (deliberate)", () => {
 	// js-yaml 4.1 read these as Infinity. `.inf` is the way to write it, and still reads as one.
 	assert.deepEqual(loadYaml("[1e400, -1e400, 1e308, .inf, -.inf]"), ["1e400", "-1e400", 1e308, Infinity, -Infinity]);
