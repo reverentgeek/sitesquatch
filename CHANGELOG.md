@@ -20,6 +20,9 @@ where that version matches.
 
 ### Added
 
+- `ssqch trace` explains why an existing source path was skipped when a draft, `ignore`,
+  `passthrough` or `templateFormats` kept it from being rendered. It suggests a fix and includes
+  a `skipped` object in the JSON error. Use `--env development` to trace a draft's data.
 - `ssqch diff --check-redirects` follows local `_redirects` rules for removed URLs and reports the
   destinations, loops, missing targets and lost anchors. External destinations and unsupported
   rules are unverified. The JSON report adds `redirectChecks` when the flag is used.

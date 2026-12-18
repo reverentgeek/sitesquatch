@@ -737,5 +737,16 @@
     "schemaVersion": "number",
     "ok": "boolean",
     "error": "string"
+  },
+  "trace (skipped)": {
+    "schemaVersion": "number",
+    "ok": "boolean",
+    "error": "string",
+    "skipped": {
+      "inputPath": "string",
+      "reason": "string",
+      "file": "string",
+      "line": "number"
+    }
   }
 }

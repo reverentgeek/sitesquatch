@@ -23,6 +23,7 @@ const freezingNew = process.env.SSQCH_FREEZE_SHAPES === "new";
 const ADDED = {
 	"diff (several builds)": "0.8.1", "build --profile": "0.10.1", "scout": "0.11.0", "diff --text": "0.12.0", "patrol": "0.13.0", "scout (failed)": "0.15.1",
 	"trace (failed)": "Unreleased", "new (failed)": "Unreleased", "patrol (failed)": "Unreleased", "diff (failed)": "Unreleased", "footprint (failed)": "Unreleased", "docs (failed)": "Unreleased",
+	"trace (skipped)": "Unreleased",
 };
 const shapes = {};
 
@@ -238,7 +239,13 @@ test("JSON reports for operational failures", () => {
 		check(`${name} (failed)`, report);
 		return r;
 	};
-	failure("trace", ["trace", "/draft/"], 1, /no page at "\/draft\/"/);
+	failure("trace", ["trace", "/draft/", "--env", "production"], 1, /no page at "\/draft\/"/);
+	// DELIBERATE: a source path can explain a skip, with its cause in the failure envelope.
+	const skipped = ssqch(["trace", "src/draft.md", "--env", "production", "--format", "json"], { cwd: dir });
+	assert.equal(skipped.code, 1, skipped.log);
+	const report = JSON.parse(skipped.stdout);
+	assert.deepEqual(report.skipped, { inputPath: "src/draft.md", reason: "draft", file: "src/draft.md", line: 2 });
+	check("trace (skipped)", report);
 	const existing = failure("new", ["new", "about.md"], 1, /about\.md already exists\. Choose another file name\./);
 	assert.doesNotMatch(JSON.parse(existing.stdout).error, /Those tracks are taken/);
 	failure("patrol", ["patrol", "missing"], 2, /isn't there: build the site first/);

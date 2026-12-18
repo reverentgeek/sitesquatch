@@ -165,6 +165,8 @@ When a page in the browser doesn't show an edit you saved, find out which step m
 2. **Did it render the page?** `ssqch serve --verbose` lists each page a rebuild renders, `[ssqch] Writing ./dist/posts/cedar/index.html from ./src/posts/cedar.md`. Edit a post and you'll see the post and the pages that show it (the home page, a tag page); a page that isn't listed kept the file the last build wrote. "What a rebuild renders", above, says what reaches a page: a page that showed what you edited through something the server can't see (a command your code runs, a native module, a file read through `fs.open`) isn't listed.
 3. **Is it the rebuild, or the page?** Serve again with every page rendered on every rebuild: `SSQCH_INCREMENTAL=0 ssqch serve`. If the page is right with it and wrong without, that's a bug in ssqch: please report it, with the file you edited and the page that didn't change. If it's wrong both ways, the build itself makes it that way: `ssqch trace <page>` says where each of its values came from.
 
+If the page is missing, see [Why a source file was skipped](where-values-come-from.md#why-a-source-file-was-skipped).
+
 ### On your phone
 
 The dev server listens on `127.0.0.1`, so only this machine can open the site. To look at it on a phone or a tablet (a real touch screen, the real small screen, a browser you don't have on your laptop), give it `--host`:

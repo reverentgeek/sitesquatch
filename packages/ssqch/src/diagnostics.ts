@@ -522,6 +522,6 @@ export function printError(label: string, e: unknown, fallback: string, at: Loca
 }
 
 /** The failure report for a command that has no report of its own on an error. */
-export function printJsonFailure(format: string, message: string): void {
-	if (format === "json") process.stdout.write(JSON.stringify({ schemaVersion: 1, ok: false, error: message }, null, 2) + "\n");
+export function printJsonFailure(format: string, message: string, details?: Record<string, unknown>): void {
+	if (format === "json") process.stdout.write(JSON.stringify({ schemaVersion: 1, ok: false, error: message, ...details }, null, 2) + "\n");
 }

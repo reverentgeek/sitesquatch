@@ -12,7 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { tracePages } from "./build.ts";
-import type { TracedPage } from "./build.ts";
+import type { SkippedPage, TracedPage } from "./build.ts";
 import type { Config, Dirs } from "./config.ts";
 import type { Data } from "./data.ts";
 import { getPath, shownAsUtc } from "./data.ts";
@@ -98,8 +98,8 @@ function fieldsOf(config: Config, dirs: Dirs, global: Data, page: TracedPage): F
 }
 
 /** The page at `target`: a URL (`/guides/install/`) or a template's path (`src/guides/install.md`, from the project root or the input folder). */
-export async function trace(config: Config, target: string): Promise<Trace> {
-	const { dirs, global, pages } = await tracePages(config);
+export async function trace(config: Config, target: string): Promise<Trace | SkippedPage> {
+	const { dirs, global, pages, skipped } = await tracePages(config, target);
 	// `/trail/`, `/trail/index.html` and `/trail` are one page; `/trailindex.html` isn't. The exact URL first.
 	const trim = (u: string) => {
 		const rest = u.endsWith("index.html") ? u.slice(0, -10) : undefined;
@@ -115,6 +115,7 @@ export async function trace(config: Config, target: string): Promise<Trace> {
 	if (target.startsWith("/") && byUrl.length) page = byUrl[0];
 	else if (byFile.length === 1) page = byFile[0];
 	else if (byFile.length === 0) {
+		if (skipped) return skipped;
 		// The closest URLs: the ones that share the target's last part.
 		const parts = target.replace(/\/+$/, "").split("/");
 		const last = asciiLower(parts[parts.length - 1].replace(/(\.md)+$/, ""));
@@ -149,6 +150,30 @@ export async function trace(config: Config, target: string): Promise<Trace> {
 		collections,
 		fields: fieldsOf(config, dirs, global, page),
 	};
+}
+
+/** Why a source did not make a page and how to trace it. */
+export function skippedText(skipped: SkippedPage): string {
+	const { inputPath, reason, file, line, pattern, format } = skipped;
+	const from = file === undefined ? "" : ` in ${quoted(file).slice(1, -1)}${line === undefined ? "" : `:${line}`}`;
+	const input = quoted(inputPath);
+	switch (reason) {
+		case "draft": {
+			const source = inputPath.startsWith("-") ? `./${inputPath}` : inputPath;
+			// Quote shell metacharacters literally (apostrophes are doubled in PowerShell).
+			const arg = /^[\w./-]+$/.test(source) ? source : `'${source.replaceAll("'", process.platform === "win32" ? "''" : "'\\''")}'`;
+			const command = /[\x00-\x1f\x7f]/.test(source) ? "ssqch trace <source> --env development" : `ssqch trace ${arg} --env development`;
+			return `${input} was skipped in production because \`draft: true\` was set${from}. From the project root, run ${command} to trace it as a draft.`;
+		}
+		case "ignore":
+			return `${input} was skipped because it matched ${pattern === undefined ? "" : `${quoted(pattern)} in `}\`ignore\`${from}. Remove or narrow the matching \`ignore\` rule to render it.`;
+		case "passthrough":
+			return `${input} matched ${pattern === undefined ? "" : `${quoted(pattern)} in `}\`passthrough\`${from} and is copied without rendering. Remove the match from \`passthrough\` to render it as a page.`;
+		case "template-formats": {
+			const omitted = format === undefined ? "its format" : quoted(format);
+			return `${input} was skipped because \`templateFormats\`${from} omits ${omitted}. Add ${omitted} to \`templateFormats\` to render it.`;
+		}
+	}
 }
 
 const asciiLower = (text: string) => text.replace(/[A-Z]/g, (c) => c.toLowerCase());

@@ -55,6 +55,8 @@ Set `draft` directly in front matter or a data file as a boolean. Both environme
 
 A static layout can supply `draft`, and a page's own flag takes precedence. If `computed.layout` chooses a layout after page selection and that layout would supply `draft`, the build stops. Set the flag directly on the page or in its folder data so selection can use it. Choose a pagination alias such as `post` because `pagination.alias` reserves `draft` for publication.
 
+[Trace the source file](where-values-come-from.md#why-a-source-file-was-skipped) to find where a draft flag was set, or add `--env development` to inspect the draft's data.
+
 ### `nav`
 
 `nav: { key: Packing, parent: Guide, order: 2 }` puts a page under `Guide` when you build a navigation tree with `pagesTree(collections.docs)`. The `key` defaults to the page title. `parent` names another entry's key or creates a heading if no page has that key. `order` sorts siblings. Use `nav: true` to include a page with its title and URL, or set `nav.title` and `nav.url` to override them. [A sidebar from front matter](#a-sidebar-from-front-matter) shows how to render the result, and `ssqch docs navTree` covers navigation written in a data file.

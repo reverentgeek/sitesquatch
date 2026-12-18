@@ -39,7 +39,8 @@ import { mkdocsGlobals, tocOf } from "./mkdocs.ts";
 import { currentRendering, renderingAs, safe } from "./rendering.ts";
 import { startedBuild } from "./slug.ts";
 import { checkPages, paginated } from "./schema.ts";
-import type { CopyJob, Page, Tpl } from "./site.ts";
+import type { CopyJob, Page, SkippedPage, Tpl } from "./site.ts";
+export type { SkippedPage } from "./site.ts";
 import type { Diagnostic } from "./diagnostics.ts";
 import { Site, Timer, errorsTogether, incremental, readsCollections } from "./site.ts";
 import type { Profile, ProfileReport } from "./profile.ts";
@@ -286,8 +287,8 @@ export interface TracedPage {
  * them (a plugin that learns the build's context there, a command that writes a data file). No
  * page is rendered or written, and `afterBuild` hooks don't run.
  */
-export async function tracePages(config: Config): Promise<{ dirs: Dirs; global: Data; pages: TracedPage[] }> {
-	const site = new Site(config, true);
+export async function tracePages(config: Config, target?: string): Promise<{ dirs: Dirs; global: Data; pages: TracedPage[]; skipped?: SkippedPage }> {
+	const site = new Site(config, true, target);
 	const { dirs } = site;
 	if (!isDir(dirs.input)) bail(`input directory ${shownDir(config, config.input)} does not exist`);
 	await runFileBuilders(config, dirs);
@@ -307,7 +308,8 @@ export async function tracePages(config: Config): Promise<{ dirs: Dirs; global: 
 		data: p.data,
 		layers: p.tpl.layers,
 	}));
-	return { dirs, global: site.global, pages };
+	const skipped = site.skippedPage;
+	return { dirs, global: site.global, pages, ...(skipped ? { skipped } : {}) };
 
 	/** "git: the last commit to src/privacy.md", or why it's the file's time: git's answer fell back quietly in a build (Squatch Snacks, E8). */
 	function gitFrom(fromGit: boolean, setting: string, file: string): string {

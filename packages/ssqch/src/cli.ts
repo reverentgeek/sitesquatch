@@ -16,7 +16,7 @@ import type { Equivalent } from "./equivalents.ts";
 // that never builds, and `--help` needs none of them.
 import { DEFAULT_ENGINE } from "./commands/init.ts";
 import type { NewCommand } from "./commands/new.ts";
-import type { Field as TracedField, Trace } from "./trace.ts";
+import type { Field as TracedField } from "./trace.ts";
 import { describeThrown } from "./modules.ts";
 import { isDir, relative } from "./paths.ts";
 import { prettyJson, quoted } from "./quote.ts";
@@ -84,7 +84,7 @@ const COMMANDS: Array<Command & { stage?: number; own?: boolean }> = [
 		about: "Follow a page's tracks: where it comes from, and which level of the data cascade set each value",
 		options: [{ long: "field", value: "NAME", help: "One field of its data, in full, with every level that set it (a dotted path reaches inside: hero.alt)" }, FORMAT],
 		positionals: [{ name: "PAGE", help: "The page: its URL (/about/), or its template's path", required: true }],
-		afterHelp: "The site is read as a build reads it, up to rendering: beforeBuild hooks run (data can depend on them),\nbut no page is rendered or written, and afterBuild hooks don't run. Standard output is only the report.\n\n  ssqch trace /guides/install/\n  ssqch trace src/guides/install.md --field title\n  ssqch trace /guides/install/ --field hero.alt --format json",
+		afterHelp: "The site is read as a build reads it, up to rendering: beforeBuild hooks run (data can depend on them),\nbut no page is rendered or written, and afterBuild hooks don't run. Standard output is only the report.\nGive the source path to see why a file was skipped. Use --env development to trace a draft.\nMore: ssqch docs \"Why a source file was skipped\"\n\n  ssqch trace /guides/install/\n  ssqch trace src/guides/install.md --field title\n  ssqch trace /guides/install/ --field hero.alt --format json",
 	},
 	{
 		name: "completions",
@@ -458,10 +458,7 @@ export async function main(argv: string[]): Promise<number> {
 		return commandError(format, diagnostics.describe(e, "config", new Locator(root)), 1);
 	}
 	try {
-		if (tracing) {
-			await runTrace(config, cli.positionals[0], value("field"), format);
-			return 0;
-		}
+		if (tracing) return await runTrace(config, cli.positionals[0], value("field"), format);
 		if (command === "patrol") return runPatrol(shownDir(config, config.output), shownOutput(config), format, value("url"), value("allow"));
 		if (command === "footprint") {
 			const dirs = dirsOf(config);
@@ -481,8 +478,8 @@ export async function main(argv: string[]): Promise<number> {
 }
 
 /** Keep the error on stderr and give a JSON caller one document it can parse. */
-function commandError(format: string, message: string, exitCode: number): number {
-	diagnostics.printJsonFailure(format, message);
+function commandError(format: string, message: string, exitCode: number, details?: Record<string, unknown>): number {
+	diagnostics.printJsonFailure(format, message, details);
 	process.stderr.write(`${diagnostics.red("error:")} ${message}\n`);
 	return exitCode;
 }
@@ -508,15 +505,13 @@ const checkFormat = (format: string) => {
 };
 
 /** `ssqch trace`: prints where a page (or one field of its data) comes from. */
-async function runTrace(config: Config, target: string, name: string | undefined, format: string): Promise<void> {
+async function runTrace(config: Config, target: string, name: string | undefined, format: string): Promise<number> {
 	checkFormat(format);
-	const { field, fieldText, trace, traceJson, traceText } = await import("./trace.ts");
-	let report: Trace;
-	try {
-		report = await trace(config, target);
-	} finally {
+	const { field, fieldText, skippedText, trace, traceJson, traceText } = await import("./trace.ts");
+	const report = await trace(config, target).finally(() => {
 		for (const found of diagnostics.takeWarnings()) process.stderr.write(`warn: ${found.message}\n`);
-	}
+	});
+	if ("reason" in report) return commandError(format, skippedText(report), 1, { skipped: report });
 	let one: TracedField | undefined;
 	if (name !== undefined) {
 		one = field(report, name);
@@ -524,6 +519,7 @@ async function runTrace(config: Config, target: string, name: string | undefined
 	}
 	if (format === "json") process.stdout.write(prettyJson(traceJson(report, one)) + "\n");
 	else process.stdout.write(one ? fieldText(one) : traceText(report));
+	return 0;
 }
 
 /** `ssqch diff`: prints the comparison, and answers 0 when the builds are the same, 1 when they differ and 2 on an error. */

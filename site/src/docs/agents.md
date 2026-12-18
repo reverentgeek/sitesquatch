@@ -81,6 +81,11 @@ ssqch serve --port 0 --ready-file .cache/ready.json &
 
 The other commands with JSON are [`ssqch trace --format json`](where-values-come-from.md) (where a page's data came from), [`ssqch diff --format json`](comparing-builds.md) (what a change did to the output; it exits with 0, 1 or 2 like `diff`), [`ssqch footprint --format json`](footprint.md) (what the build weighs), [`ssqch patrol --format json`](patrol.md) (what agents and crawlers find in it), `ssqch new --format json` (the file it made), `ssqch scout --format json` (what a move takes) and `ssqch docs --format json`. `ssqch capabilities --format json` lists them all as `json`.
 
+> [!NOTE]
+> **Not released yet.** This ships with the next version of ssqch.
+
+When a page is missing and you have its source path, run `ssqch trace <source> --format json` and check for `skipped.reason` on a failed report (exit `1`). Use `ssqch docs "Why a source file was skipped"` for the reasons, fields and fixes.
+
 ## Moving a site with an agent
 
 Every move from another generator so far ran the same loop: build the old site, build the new one, compare, fix the biggest group of differences, repeat. It's a loop an agent can run, as long as each step has an answer it can read:

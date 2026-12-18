@@ -95,6 +95,124 @@ test("inspect_says_where_a_page_and_its_data_come_from", () => {
 	}
 });
 
+// DELIBERATE: a skipped source path adds its cause to the failure report without tracing its data.
+test("trace_explains_drafts_from_the_winning_declaration", () => {
+	const dir = tempDir("trace-drafts");
+	const inputPath = "src/posts/pine '$HOME'.md";
+	write(dir, {
+		"ssqch.config.js": `import { appendFileSync } from "node:fs";
+export default {
+	dirs: { input: "src", output: "dist" },
+	beforeBuild: () => appendFileSync("before.txt", "before"),
+	afterBuild: () => appendFileSync("after.txt", "after"),
+};
+`,
+		[inputPath]: "---\ntitle: Cedar's secret\ndraft: true\n---\nPrivate.\n",
+		"src/posts/posts.data.json": '{\n  "draft": true\n}\n',
+		"src/posts/fir.md": "# Fir\n",
+		"src/posts/spruce.md": "# Spruce\n",
+		"src/posts/spruce.data.json": '{\n  "related": {\n    "draft": true\n  },\n  "draft": true\n}\n',
+		"src/posts/cedar.md": "---\ndraft: false\n---\nPublished.\n",
+		"src/_includes/draft.jinja": "---\ndraft: true\n---\n{{ content }}\n",
+		"src/hickory.md": "---\nlayout: draft.jinja\n---\nPrivate.\n",
+		"src/hickory.data.js": 'export default { computed: { title() { throw new Error("computed draft title ran"); } } };\n',
+	});
+	const run = (target, ...args) => ssqch(["trace", "--root", dir, target, "--env", "production", ...args]);
+	const text = run(inputPath);
+	assert.equal(text.code, 1, text.log);
+	assert.equal(text.stdout, "");
+	assert.match(text.stderr, /draft: true.*pine.*\.md:3/);
+	const quotedSource = process.platform === "win32" ? "'src/posts/pine ''$HOME''.md'" : "'src/posts/pine '\\''$HOME'\\''.md'";
+	assert.ok(text.stderr.includes(`From the project root, run ssqch trace ${quotedSource} --env development`), text.stderr);
+	assert.equal(fs.readFileSync(path.join(dir, "before.txt"), "utf8"), "before");
+
+	for (const [target, input, file, line] of [
+		[inputPath, inputPath, inputPath, 3],
+		["posts/fir.md", "src/posts/fir.md", "src/posts/posts.data.json", 2],
+		[path.join(dir, "src/posts/spruce.md"), "src/posts/spruce.md", "src/posts/spruce.data.json", 5],
+		["src/hickory.md", "src/hickory.md", "src/_includes/draft.jinja", 2],
+	]) {
+		const r = run(target, "--format", "json", "--field", "title");
+		assert.equal(r.code, 1, r.log);
+		const report = JSON.parse(r.stdout);
+		assert.deepEqual(report, { schemaVersion: 1, ok: false, error: report.error, skipped: { inputPath: input, reason: "draft", file, line } });
+		assert.ok(r.stderr.includes(`error: ${report.error}\n`), r.log);
+		assert.doesNotMatch(r.log, /Cedar's secret|Private\./);
+	}
+
+	const published = run("src/posts/cedar.md", "--format", "json");
+	assert.ok(published.ok, published.log);
+	assert.equal(JSON.parse(published.stdout).url, "/posts/cedar/");
+	// Development expands the layout's draft as a page. Production trace reports the skip before computing it.
+	const development = ssqch(["trace", "--root", dir, inputPath, "--env", "development", "--field", "title", "--format", "json"]);
+	assert.equal(development.code, 1, development.log);
+	assert.match(JSON.parse(development.stdout).error, /computed draft title ran/);
+	fs.unlinkSync(path.join(dir, "src/hickory.data.js"));
+	const preview = ssqch(["trace", "--root", dir, inputPath, "--env", "development", "--field", "title", "--format", "json"]);
+	assert.ok(preview.ok, preview.log);
+	assert.equal(JSON.parse(preview.stdout).field.value, "Cedar's secret");
+	const url = run("/posts/fir/", "--format", "json");
+	assert.equal(url.code, 1, url.log);
+	assert.match(JSON.parse(url.stdout).error, /no page at "\/posts\/fir\/"/);
+	assert.equal(JSON.parse(url.stdout).skipped, undefined);
+	write(dir, { "src/_data/draft.json": "true\n", "src/ash.md": "# Ash\n" });
+	const global = run("src/ash.md", "--format", "json");
+	assert.equal(global.code, 1, global.log);
+	assert.deepEqual(JSON.parse(global.stdout).skipped, { inputPath: "src/ash.md", reason: "draft", file: "src/_data/draft.json", line: 1 });
+	assert.ok(!exists(dir, "dist") && !exists(dir, "after.txt"));
+});
+
+test("trace_explains_scan_skips_and_preserves_strict_failures", () => {
+	const dir = tempDir("trace-scan-skips");
+	const config = (strict) => `export default {
+	dirs: { input: "src", output: "dist" },
+	ignore: ["ignored/**"],
+	passthrough: ["src/copy/*.md", { "src/assets": "." }],
+	templateFormats: ["md"],
+	strict: ${strict},
+};
+`;
+	write(dir, {
+		"ssqch.config.js": config(false),
+		"src/index.md": "# Campsite\n",
+		"src/ignored/not-a-page.md": "---\ndraft: secret\n---\n",
+		"src/copy/not-a-page.md": "---\ndraft: secret\n---\n",
+		"src/assets/nested/sample.md": "# Sample\n",
+		"src/spruce.edge": "Disabled.\n",
+		"src/archive.bin": "Unrecognized.\n",
+	});
+	const run = (target, ...args) => ssqch(["trace", "--root", dir, target, "--format", "json", ...args]);
+	for (const [inputPath, evidence, fix] of [
+		["src/ignored/not-a-page.md", { reason: "ignore", pattern: "ignored/**" }, /Remove or narrow the matching `ignore` rule/],
+		["src/copy/not-a-page.md", { reason: "passthrough", pattern: "src/copy/*.md" }, /copied without rendering/],
+		["src/assets/nested/sample.md", { reason: "passthrough", pattern: "src/assets" }, /copied without rendering/],
+		["src/spruce.edge", { reason: "template-formats", format: "edge" }, /Add "edge" to `templateFormats`/],
+	]) {
+		const r = run(inputPath);
+		assert.equal(r.code, 1, r.log);
+		const report = JSON.parse(r.stdout);
+		assert.deepEqual(report, { schemaVersion: 1, ok: false, error: report.error, skipped: report.skipped });
+		const { file: _file, line: _line, ...skipped } = report.skipped;
+		assert.deepEqual(skipped, { inputPath, ...evidence });
+		assert.match(report.error, fix);
+		assert.ok(r.stderr.includes(`error: ${report.error}\n`), r.log);
+		assert.doesNotMatch(r.log, /draft: secret/);
+	}
+	for (const target of ["src/ignored/missing.md", "src/archive.bin", "/spruce/"]) {
+		const r = run(target);
+		assert.equal(r.code, 1, r.log);
+		const report = JSON.parse(r.stdout);
+		assert.match(report.error, /no page at /);
+		assert.equal(report.skipped, undefined);
+	}
+	write(dir, { "ssqch.config.js": config(true) });
+	const strict = run("src/spruce.edge");
+	assert.equal(strict.code, 1, strict.log);
+	assert.match(JSON.parse(strict.stdout).error, /strict is on/);
+	assert.equal(JSON.parse(strict.stdout).skipped, undefined);
+	assert.ok(!exists(dir, "dist"));
+});
+
 // Squatch Snacks (B6): `trace --format json` had the machine's whole path in it, as
 // `data.page.outputPath`, which is the value a template gets. 0.7 gave the output folder's path
 // joined to the page's, and a page that printed it wasn't the same on two machines.

@@ -139,6 +139,86 @@ export class Timer {
 /** A file to copy, and where to. */
 export type CopyJob = [from: string, to: string];
 
+/** A template source excluded before pages were made. */
+export interface SkippedPage {
+	inputPath: string;
+	reason: "draft" | "ignore" | "passthrough" | "template-formats";
+	file?: string;
+	line?: number;
+	pattern?: string;
+	format?: string;
+}
+
+type DraftSource = { file: string; kind: "front-matter" | "data" | "global" | "config" };
+
+/** Locate a direct declaration only when that spot changes the parsed draft value. */
+function draftLine({ file, kind }: DraftSource, text?: string): number | undefined {
+	if (kind === "config") return undefined;
+	const ext = path.extname(file).slice(1);
+	if (kind !== "front-matter" && !STATIC_DATA_EXTENSIONS.includes(ext)) return undefined;
+	try {
+		const source = text ?? readText(file);
+		if (kind === "global") {
+			// _data/draft.* is itself the value, not a mapping containing a draft key.
+			const scalar = /^(\s*)(?:true|True|TRUE)[\t ]*(?:#[^\r\n]*)?\s*$/.exec(source);
+			return scalar ? scalar[1].split("\n").length : undefined;
+		}
+		const front = kind === "front-matter";
+		const body = front ? parseFrontMatter(source).body : "";
+		const data = source.slice(0, source.length - body.length);
+		const declaration = /(?:^|[{,])[^\S\r\n]*(?:draft|"draft"|'draft')[^\S\r\n]*[:=][^\S\r\n]*(true|True|TRUE)\b/gm;
+		let attempts = 0;
+		for (const match of data.matchAll(declaration)) {
+			// A data file can contain an entire collection of nested draft keys.
+			if (++attempts > 8) break;
+			const offset = match.index + match[0].length - match[1].length;
+			const changed = data.slice(0, offset) + "false" + data.slice(offset + match[1].length);
+			try {
+				if (parseFrontMatter(front ? changed : `---${ext}\n${changed}\n---\n`).data.draft === false) return data.slice(0, offset).split("\n").length;
+			} catch { /* An indirect or differently formatted declaration can lack a line. */ }
+		}
+	} catch { /* The file can change after it was loaded; a line is optional. */ }
+	return undefined;
+}
+
+/** Track only the requested source, and prefer the project-relative spelling when both exist. */
+class TraceSelection {
+	private paths: Array<{ file: string; real: string }>;
+	private names: Set<string>;
+	private selected?: { file: string; rank: number; page: SkippedPage };
+
+	constructor(root: string, input: string, target: string) {
+		this.paths = [root, input].map((base) => {
+			const file = path.resolve(base, target);
+			return { file, real: realPath(file) };
+		});
+		this.names = new Set(this.paths.map(({ real }) => path.basename(real)));
+	}
+
+	rank(file: string, real?: string): number {
+		const exact = this.paths.findIndex((candidate) => candidate.file === file);
+		if (exact !== -1) return exact;
+		if (!this.names.has(path.basename(file))) return -1;
+		real ??= realPath(file);
+		const resolved = this.paths.findIndex((candidate) => candidate.real === real);
+		return resolved === -1 ? -1 : this.paths.length + resolved;
+	}
+
+	record(file: string, rank: number, page: SkippedPage): void {
+		if (rank < 0) return;
+		const old = this.selected;
+		if (!old || rank < old.rank || (rank === old.rank && comparePaths(file, old.file) < 0)) this.selected = { file, rank, page };
+	}
+
+	/** Check just the named source under a pruned passthrough folder. */
+	under(file: string, real: string): string[] {
+		return this.paths.flatMap((candidate) => isInside(file, candidate.file) ? [candidate.file]
+			: isInside(real, candidate.real) ? [path.join(file, path.relative(real, candidate.real))] : []);
+	}
+
+	get skipped(): SkippedPage | undefined { return this.selected?.page; }
+}
+
 /** A file's modification time, or the pinned build time when `SOURCE_DATE_EPOCH` is set. */
 const fileTime = (mtime: Date): Date => (sourceDateEpoch() === undefined ? mtime : new Date(sourceDateEpoch()!));
 
@@ -205,6 +285,11 @@ export class Site {
 	/** Front matter dates that aren't dates, said with the schemas' errors (`checkPages`), so a page's other mistakes are said with them. */
 	badDates: Diagnostic[] = [];
 	private keepLayers: boolean;
+	private traceTarget?: string;
+	private traceSelection?: TraceSelection;
+	private draftDirectories?: Map<string, string>;
+	private globalDraft?: DraftSource;
+	get skippedPage(): SkippedPage | undefined { return this.traceSelection?.skipped; }
 	/**
 	 * While serving: who reads a page's date, by the page's key. The renderer sets it while pages
 	 * render (a page that shows another's date renders when that date moves); before then a read
@@ -239,10 +324,11 @@ export class Site {
 	profile: Profile;
 	private locales?: Map<string, string>;
 
-	constructor(config: Config, keepLayers = false) {
+	constructor(config: Config, keepLayers = false, traceTarget?: string) {
 		this.config = config;
 		this.dirs = dirsOf(config);
 		this.keepLayers = keepLayers;
+		this.traceTarget = traceTarget;
 		this.profile = new Profile(config.profile);
 		this.locales = config.locales && new Map(config.locales.map((lang) => [lang.toLowerCase(), lang]));
 	}
@@ -440,21 +526,31 @@ export class Site {
 		timer.lap("setup");
 
 		// ---- global data
+		if (this.traceTarget !== undefined) {
+			this.traceSelection = new TraceSelection(dirs.root, dirs.input, this.traceTarget);
+			if (config.env === "production") this.draftDirectories = new Map();
+		}
 		const skipped: string[] = [];
 		const dataSchemas = config.schemas.filter((schema) => schema.data !== undefined);
 		const siteFiles: GlobalDataFiles | undefined = dataSchemas.length ? new Map() : undefined;
-		const siteData = await this.loadGlobalData(dirs.data, skipped, "", undefined, siteFiles);
+		const siteSources = this.draftDirectories && new Map<string, string>();
+		const siteData = await this.loadGlobalData(dirs.data, skipped, "", siteSources, siteFiles);
 		// Themes' `_data` first (the one on top last), then the site's over it.
 		let global: Data = {};
 		let dataOrigin: DataOrigin = (parts) => ({ path: parts });
 		for (const theme of [...config.themes].reverse()) {
 			const files: GlobalDataFiles | undefined = siteFiles && new Map();
-			const data = await this.loadGlobalData(path.join(theme, "_data"), [], "", undefined, files);
+			const sources = this.draftDirectories && new Map<string, string>();
+			const data = await this.loadGlobalData(path.join(theme, "_data"), [], "", sources, files);
+			const draft = sources?.get("draft");
+			if (draft !== undefined) this.globalDraft = { file: draft, kind: "global" };
 			if (files) dataOrigin = mergeDataOrigin(global, data, config.deepMerge, dataOrigin, fileDataOrigin(files));
 			global = merge(global, data, config.deepMerge);
 		}
 		if (siteFiles) dataOrigin = mergeDataOrigin(global, siteData, config.deepMerge, dataOrigin, fileDataOrigin(siteFiles));
 		global = merge(global, siteData, config.deepMerge);
+		const siteDraft = siteSources?.get("draft");
+		if (siteDraft !== undefined) this.globalDraft = { file: siteDraft, kind: "global" };
 		const provided = await Promise.all(config.globalData.map(async ({ name, value, fn }) => {
 			if (!fn) return [name, value] as const;
 			try {
@@ -466,6 +562,10 @@ export class Site {
 		}));
 		for (const [name, value] of provided) {
 			if (name === "draft" || name === "computed" || name === "eleventyComputed") this.checkDraftData({ [name]: value }, config.file ?? undefined, "data", config.definedIn.get(`data.${name}`));
+			if (this.draftDirectories && name === "draft") {
+				const where = config.definedIn.get("data.draft");
+				this.globalDraft = config.file && where === path.basename(config.file) ? { file: config.file, kind: "config" } : undefined;
+			}
 			global[name] = value;
 		}
 		const dataAliases = siteFiles ? new Map(FRONT_MATTER_ALIASES.filter((row) => Object.hasOwn(global, row.word)).map((row) => [row.ssqch, row.word])) : undefined;
@@ -658,15 +758,30 @@ export class Site {
 		const { config, dirs } = this;
 		const formats = this.formats();
 		const ignore = globSet("ignore", config.ignore);
-		const passthroughGlobs = globSet("passthrough", config.passthrough.map((p) => p.from).filter(isGlob));
+		const copyGlobs = config.passthrough.map((p) => p.from).filter(isGlob);
+		const passthroughGlobs = globSet("passthrough", copyGlobs);
 		// `_blueprints` holds the pages `ssqch new` starts from, which aren't pages of the site.
 		// A theme folder inside the input folder is a theme, not pages of the site's own.
-		const skipDirs = new Set([dirs.includes, dirs.layouts, dirs.data, dirs.output, path.join(dirs.input, "_blueprints"), ...(config.servedOutput === undefined ? [] : [path.resolve(dirs.root, config.servedOutput)]), ...config.themes, ...config.passthrough.map((p) => path.resolve(dirs.root, p.from))].map(realPath));
+		const reserved = [dirs.includes, dirs.layouts, dirs.data, dirs.output, path.join(dirs.input, "_blueprints"), ...(config.servedOutput === undefined ? [] : [path.resolve(dirs.root, config.servedOutput)]), ...config.themes].map(realPath);
+		const copyPaths = config.passthrough.map((p) => realPath(path.resolve(dirs.root, p.from)));
+		const skipDirs = new Set([...reserved, ...copyPaths]);
 		// Files in a template language the site has but doesn't render, by extension: usually a
 		// missing `templateFormats` entry.
 		const engines = this.engineLanguages();
 		const unrendered = new Map<string, string[]>();
 		const files: string[] = [];
+		const trace = this.traceSelection;
+		const traceLiteralCopy = trace && ((file: string, real: string, directory: boolean) => {
+			if (reserved.includes(real)) return;
+			const index = copyPaths.findIndex((copyPath, i) => copyPath === real && !isGlob(config.passthrough[i].from));
+			if (index < 0) return;
+			for (const candidate of trace.under(file, real)) {
+				if (!directory && candidate !== file) continue;
+				const ext = path.extname(candidate).slice(1).toLowerCase();
+				if ((!formats.has(ext) && !engines.has(ext) && !this.traceKnownFormat(ext)) || isDataFile(path.basename(candidate)) || candidate === config.file || loadedFiles.has(candidate) || !fs.existsSync(candidate) || !isFile(candidate)) continue;
+				trace.record(candidate, trace.rank(candidate), { inputPath: relative(dirs.root, candidate), reason: "passthrough", pattern: config.passthrough[index].from });
+			}
+		});
 		// Links are followed: a linked folder's pages are pages under the link's name too. A link
 		// that leads back up to a folder it's inside, or to nothing, is an error.
 		const lost = (problem: { path: string; loop?: string }): never => bail(problem.loop !== undefined ? `File system loop found: ${problem.path} points to an ancestor ${problem.loop}` : `IO error for operation on ${problem.path}: No such file or directory (os error 2)`);
@@ -674,7 +789,10 @@ export class Site {
 			for (const entry of readFollowing(dir, above, lost)) {
 				const { name, path: file } = entry;
 				if (name.startsWith(".") || name === "node_modules") continue;
-				if (skipDirs.has(entry.real)) continue;
+				if (skipDirs.has(entry.real)) {
+					if (entry.isFile || entry.isDirectory) traceLiteralCopy?.(file, entry.real, entry.isDirectory);
+					continue;
+				}
 				if (entry.isDirectory) {
 					if (isBundlerInstall(file)) continue;
 					// `_site` at the top is where Jekyll and Eleventy write: another generator's build,
@@ -691,10 +809,19 @@ export class Site {
 				// when `templateFormats` has "js" for a site's `.js` templates.
 				if (file === config.file || loadedFiles.has(file)) continue;
 				const ext = path.extname(name).slice(1).toLowerCase();
-				if (!formats.has(ext) && !engines.has(ext)) continue;
+				if (!formats.has(ext) && !engines.has(ext) && !(trace && this.traceKnownFormat(ext))) continue;
 				const rel = relative(dirs.input, file);
-				if (ignore(rel) || passthroughGlobs(relative(dirs.root, file))) continue;
+				if (ignore(rel)) {
+					if (trace) this.recordDiscovery(file, entry.real, "ignore", rel, config.ignore);
+					continue;
+				}
+				if (passthroughGlobs(relative(dirs.root, file))) {
+					if (trace) this.recordDiscovery(file, entry.real, "passthrough", relative(dirs.root, file), copyGlobs);
+					continue;
+				}
 				if (!formats.has(ext)) {
+					if (trace) this.recordDiscovery(file, entry.real, "template-formats", ext);
+					if (!engines.has(ext)) continue;
 					if (!unrendered.has(ext)) unrendered.set(ext, []);
 					unrendered.get(ext)!.push(relative(dirs.root, file));
 					continue;
@@ -705,9 +832,25 @@ export class Site {
 		// The input folder itself is skipped too when it's one of those, as 0.7 skipped it: with
 		// `--output .` the input folder is the output, and its pages would be written over
 		// themselves.
-		if (!skipDirs.has(realPath(dirs.input))) walk(dirs.input, [realPath(dirs.input)]);
+		const realInput = realPath(dirs.input);
+		if (!skipDirs.has(realInput)) walk(dirs.input, [realInput]);
+		else traceLiteralCopy?.(dirs.input, realInput, true);
 		this.warnUnrendered(unrendered);
 		return files.sort(comparePaths);
+	}
+
+	/** These formats are known even when their absence doesn't trigger an unrendered warning. */
+	private traceKnownFormat(ext: string): boolean {
+		return ext === "md" || ext === "markdown" || ext === "html" || ext === "txt";
+	}
+
+	private recordDiscovery(file: string, real: string, reason: "ignore" | "passthrough" | "template-formats", subject: string, patterns?: string[]): void {
+		const trace = this.traceSelection!;
+		const rank = trace.rank(file, real);
+		if (rank < 0) return;
+		const inputPath = relative(this.dirs.root, file);
+		if (reason === "template-formats") trace.record(file, rank, { inputPath, reason, format: subject });
+		else trace.record(file, rank, { inputPath, reason, pattern: patterns?.find((pattern) => globToRegExp(pattern).test(subject)) });
 	}
 
 	/**
@@ -756,10 +899,16 @@ export class Site {
 					if (!entry.isFile) continue;
 					this.seen.add(file);
 					const rel = relative(theme, file);
-					if (ignore(rel) || fs.existsSync(path.join(dirs.input, rel)) || taken.has(rel)) continue;
-					taken.add(rel);
 					const ext = path.extname(name).slice(1).toLowerCase();
+					const trace = this.traceSelection;
+					if (ignore(rel)) {
+						if (trace && !isDataFile(name) && (languages.has(ext) || this.traceKnownFormat(ext))) this.recordDiscovery(file, entry.real, "ignore", rel, config.ignore);
+						continue;
+					}
+					if (fs.existsSync(path.join(dirs.input, rel)) || taken.has(rel)) continue;
+					taken.add(rel);
 					if (formats.has(ext) && !isDataFile(name)) { pages.push(file); continue; }
+					if (trace && !isDataFile(name) && (languages.has(ext) || this.traceKnownFormat(ext))) this.recordDiscovery(file, entry.real, "template-formats", ext);
 					// A template that isn't rendered isn't copied as it is either: it may be a draft.
 					if (languages.has(ext) && !isDataFile(name)) {
 						if (engines.has(ext)) {
@@ -926,6 +1075,7 @@ export class Site {
 				if (!isPlainObject(value)) continue;
 				const layer = { ...value };
 				this.checkDraftData(layer, file, "data");
+				if (this.draftDirectories && Object.hasOwn(layer, "draft")) this.draftDirectories.set(dir, file);
 				try { aliasDataKeys(layer); } catch (e) { throw context(e, `in ${shown(this.dirs.root, file)}`); }
 				data = merge(data, layer, true);
 			}
@@ -1074,6 +1224,7 @@ export class Site {
 		const { config, dirs } = this;
 		const root = this.rootOf(file);
 		const rel = relative(root, file);
+		const draftRank = this.draftDirectories ? this.traceSelection!.rank(file) : -1;
 		try {
 			const src = decodeText(source);
 			const { data: front, body, duplicate, indented } = parseFrontMatter(src);
@@ -1087,6 +1238,7 @@ export class Site {
 			// Template-level data: directory data (outermost first), then the template's own data
 			// file, then front matter.
 			let own: Data = {};
+			let draftSource: DraftSource | undefined;
 			const layers: Array<[string, Data]> = [];
 			const above: string[] = [];
 			for (let dir = path.dirname(file); isInside(root, dir); dir = path.dirname(dir)) above.unshift(dir);
@@ -1094,6 +1246,10 @@ export class Site {
 				const data = dirData.get(dir);
 				if (!data) continue;
 				own = merge(own, data, config.deepMerge);
+				if (draftRank >= 0) {
+					const source = this.draftDirectories?.get(dir);
+					if (source !== undefined) draftSource = { file: source, kind: "data" };
+				}
 				if (this.keepLayers) {
 					// Named by its file, when there's just the one.
 					const name = path.basename(dir);
@@ -1108,12 +1264,14 @@ export class Site {
 				if (!isPlainObject(value)) continue;
 				const layer = { ...value };
 				this.checkDraftData(layer, candidate, "data");
+				if (draftRank >= 0 && Object.hasOwn(layer, "draft")) draftSource = { file: candidate, kind: "data" };
 				try { aliasDataKeys(layer); } catch (e) { throw context(e, `in ${shown(dirs.root, candidate)}`); }
 				own = merge(own, layer, config.deepMerge);
 				if (this.keepLayers) layers.push([shown(dirs.root, candidate), layer]);
 			}
 			normalizeTags(front);
 			own = merge(own, front, config.deepMerge);
+			if (draftRank >= 0 && Object.hasOwn(front, "draft")) draftSource = { file, kind: "front-matter" };
 			if (this.keepLayers && frontKeys.length) layers.push(["front matter", front]);
 
 			// The template's layout chain is chosen here, before `computed` runs: a computed layout
@@ -1171,6 +1329,17 @@ export class Site {
 			const mtime = new Date(Number(stat.mtimeMs));
 			// Git's dates are by real path: a page in a linked folder is its target's file.
 			const real = commitDates.size > 0 || this.gitChanged.size > 0 ? this.realFile(file) : file;
+			if (draftRank >= 0 && data.draft === true) {
+				const layout = chain.find((layout) => Object.hasOwn(layout.data, "draft"));
+				const origin = draftSource ?? (layout ? { file: layout.path, kind: "front-matter" } : this.globalDraft);
+				const skipped: SkippedPage = { inputPath: relative(dirs.root, file), reason: "draft" };
+				if (origin) {
+					skipped.file = relative(dirs.root, origin.file);
+					const line = draftLine(origin, origin.file === file ? src : undefined);
+					if (line !== undefined) skipped.line = line;
+				}
+				this.traceSelection!.record(file, draftRank, skipped);
+			}
 			return {
 				layers,
 				frontKeys,

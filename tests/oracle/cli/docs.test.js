@@ -71,6 +71,7 @@ test("docs_answer_for_every_name", async () => {
 		["page.translations", ["{ lang, url }", "including the current page", "final permalinks"]],
 		["LocalizedPage", ['import type { LocalizedPage } from "ssqch"', "lang?: string", "translations?: readonly { readonly lang: string, readonly url: string }[]", "Both are absent without `locales`", "empty `translations` list"]],
 		["translationKey", ["top-level string", "one published HTML page per language", '`translation` warning']],
+		["Why a source file was skipped", ["ssqch trace src/guides/pine.md --env development", "status `1`", "`passthrough`", "`templateFormats`", "`skipped.reason`", "`skipped.pattern`", "`skipped.format`"]],
 	]) {
 		const answer = json([name]);
 		assert.equal(answer.found, true, JSON.stringify(answer));

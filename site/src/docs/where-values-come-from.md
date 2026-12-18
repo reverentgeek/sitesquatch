@@ -61,3 +61,35 @@ Set by (the last one wins):
 - **Pages made by pagination:** a template that makes many pages needs the URL of one of them. `ssqch trace src/tags.jinja` lists them.
 - **Scripts and agents:** `--format json` prints the report as JSON (`schemaVersion: 1`), with `value`, `from` and `setBy` for each field.
 - **No page is built:** it reads the site as a build does, up to the point of rendering. `beforeBuild` hooks run, since data can depend on them (a command that writes a data file, a plugin that sets itself up there), but no page is rendered or written, and `afterBuild` doesn't run. Standard output is only the report; anything a hook or `console.log` prints goes to standard error.
+
+## Why a source file was skipped
+
+> [!NOTE]
+> **Not released yet.** This ships with the next version of ssqch.
+
+If a page is missing, run `ssqch trace` with the existing source file's path relative to the project root or the input folder. A lookup by a guessed output URL can't identify the skipped file. A skip explanation exits with status `1`, including when you also pass `--field`.
+
+For example, in a project with `dirs.input` set to `src`, save this as `src/guides/pine.md`:
+
+```markdown
+---
+draft: true
+---
+
+# Pine Trail
+```
+
+```sh
+ssqch trace src/guides/pine.md --env production
+ssqch trace src/guides/pine.md --env development
+```
+
+The production trace explains the draft flag and gives its source location when available. The development trace shows the page's data, as it would be used by `ssqch serve`. Tracing the skipped draft doesn't evaluate its computed values or permalink. Set `draft: false` on the page when it's ready to publish, including when a data file or layout sets `draft: true`.
+
+- **Ignored (`ignore`)**. Change the matching `ignore` glob if the file should be a page. These globs are relative to the input folder.
+- **Copied (`passthrough`)**. Narrow or remove the matching `passthrough` entry if the file should be rendered. A literal file, a folder or a glob can match it. Passthrough can copy the source as-is, including a file with `draft: true` in its front matter.
+- **Disabled extension (`template-formats`)**. Add the extension to `templateFormats` to render it, or list the file in `ignore` to leave it out intentionally. With `strict` on, an existing `template-formats` warning still stops the build.
+
+Errors encountered while loading the site still take precedence. A page with `permalink: false` can still be traced by its source path. See [Configuring ssqch](configuring.md) for the `ignore`, `passthrough` and `templateFormats` settings.
+
+`ssqch trace <source> --format json` reports a skip as `schemaVersion: 1`, `ok: false`, an `error` message and a `skipped` object. `skipped.inputPath` is the project-relative source path and `skipped.reason` is `draft`, `ignore`, `passthrough` or `template-formats`. A draft can include `skipped.file` and `skipped.line` for the declaration when known. The ignore and passthrough reasons include the matching `skipped.pattern`. A disabled extension includes `skipped.format` without a leading dot. Other trace failures can omit `skipped`.
