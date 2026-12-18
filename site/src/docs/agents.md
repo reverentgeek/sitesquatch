@@ -81,10 +81,14 @@ ssqch serve --port 0 --ready-file .cache/ready.json &
 
 The other commands with JSON are [`ssqch trace --format json`](where-values-come-from.md) (where a page's data came from), [`ssqch diff --format json`](comparing-builds.md) (what a change did to the output; it exits with 0, 1 or 2 like `diff`), [`ssqch footprint --format json`](footprint.md) (what the build weighs), [`ssqch patrol --format json`](patrol.md) (what agents and crawlers find in it), `ssqch new --format json` (the file it made), `ssqch scout --format json` (what a move takes) and `ssqch docs --format json`. `ssqch capabilities --format json` lists them all as `json`.
 
+To check for new patrol warnings in CI, get the [Comparing patrol reports recipe](comparing-patrol-reports.md) with `ssqch docs comparing-patrol-reports --all`. Its script (`node compare-patrol.mjs dist-before dist`) runs `ssqch patrol --format json` with the same CLI on both local builds, using the base branch as `dist-before`. It exits with 0 when there are no new warnings, 1 when there are new warnings, and 2 when the comparison fails.
+
 > [!NOTE]
 > **Not released yet.** This ships with the next version of ssqch.
 
 When a page is missing and you have its source path, run `ssqch trace <source> --format json` and check for `skipped.reason` on a failed report (exit `1`). Use `ssqch docs "Why a source file was skipped"` for the reasons, fields and fixes.
+
+To check where one page appears in the local build, run `ssqch trace <page> --in-output --format json`. Use `ssqch docs --all -- --in-output` for the report fields and examples.
 
 ## Moving a site with an agent
 

@@ -21,7 +21,7 @@ export default {
 					"@type": "Product",
 					name: snack.name,
 					description: snack.description,
-					sku: snack.slug,
+					sku: snack.sku,
 					url: whole(`/provisions/${snack.slug}/`),
 					image: snack.image ? whole((await imageUrl(snack.image, { width: 800 })).url) : undefined,
 					brand: { "@type": "Brand", name: site.title },

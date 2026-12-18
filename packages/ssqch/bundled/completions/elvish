@@ -104,6 +104,7 @@ set edit:completion:arg-completer[ssqch] = {|@words|
         }
         &'ssqch;trace'= {
             cand --field 'One field of its data, in full, with every level that set it (a dotted path reaches inside: hero.alt)'
+            cand --in-output 'See where the page appears in the existing build (without --field)'
             cand --format 'text or json'
             cand --root 'Project root (defaults to the current directory)'
             cand -o 'Override the output directory (relative to the root)'

@@ -8,9 +8,11 @@ import { minifyPlugin } from "ssqch/minify";
 import { robotsPlugin } from "ssqch/robots";
 import { sitemapPlugin } from "ssqch/sitemap";
 
+import { catalogUrlMap } from "./scripts/catalog-urls.mjs";
+
 const { url } = readData("src/_data/site.json");
 
-export default defineConfig(({ env }) => ({
+export default defineConfig(({ env, serving }) => ({
 	dirs: { input: "src", output: "dist" },
 	templateFormats: ["jinja", "md"],
 	// Printing a value a page doesn't have is an error that names it, not an empty space.
@@ -23,7 +25,7 @@ export default defineConfig(({ env }) => ({
 		// Every snack page needs its snack's price and picture. snack.jinja tags the six pages it
 		// makes `snack` (addAllPagesToCollections), so a snack without a price fails the build and
 		// the error names it.
-		snack: { fields: { snack: { name: "string", slug: "string", price: "number", image: "file", imageAlt: "string" } } },
+		snack: { fields: { snack: { name: "string", sku: "string", slug: "string", price: "number", image: "file", imageAlt: "string" } } },
 		// Job openings, src/careers/jobs/*.md: `ssqch new careers/jobs --title "Trail Cook"` starts
 		// one from src/_blueprints/careers/jobs.md.
 		jobs: {
@@ -67,6 +69,7 @@ export default defineConfig(({ env }) => ({
 		env === "production" && minifyPlugin(),
 		// After elementsPlugin(), so the pricing page's <script> is written before the file is renamed.
 		assetsPlugin({ files: ["/assets/site.css", "/elements/price-toggle.js", "/elements/price-toggle.css"] }),
-		linksPlugin()
+		linksPlugin(),
+		!serving && process.env.RECORD_CATALOG_URLS === "1" && catalogUrlMap()
 	]
 }));

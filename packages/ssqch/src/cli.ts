@@ -82,9 +82,13 @@ const COMMANDS: Array<Command & { stage?: number; own?: boolean }> = [
 	{
 		name: "trace",
 		about: "Follow a page's tracks: where it comes from, and which level of the data cascade set each value",
-		options: [{ long: "field", value: "NAME", help: "One field of its data, in full, with every level that set it (a dotted path reaches inside: hero.alt)" }, FORMAT],
+		options: [
+			{ long: "field", value: "NAME", help: "One field of its data, in full, with every level that set it (a dotted path reaches inside: hero.alt)" },
+			{ long: "in-output", help: "See where the page appears in the existing build (without --field)" },
+			FORMAT,
+		],
 		positionals: [{ name: "PAGE", help: "The page: its URL (/about/), or its template's path", required: true }],
-		afterHelp: "The site is read as a build reads it, up to rendering: beforeBuild hooks run (data can depend on them),\nbut no page is rendered or written, and afterBuild hooks don't run. Standard output is only the report.\nGive the source path to see why a file was skipped. Use --env development to trace a draft.\nMore: ssqch docs \"Why a source file was skipped\"\n\n  ssqch trace /guides/install/\n  ssqch trace src/guides/install.md --field title\n  ssqch trace /guides/install/ --field hero.alt --format json",
+		afterHelp: "The site is read as a build reads it, up to rendering: beforeBuild hooks run (data can depend on them),\nbut no page is rendered or written, and afterBuild hooks don't run. Standard output is only the report.\nGive the source path to see why a file was skipped. Use --env development to trace a draft.\nWith --in-output, trace resolves the page from current source, then checks links, listings and copies\nin the configured build folder. That output may be stale.\nMore: ssqch docs \"Why a source file was skipped\"\n\n  ssqch trace /guides/install/\n  ssqch trace src/guides/install.md --field title\n  ssqch trace /guides/install/ --field hero.alt --format json\n  ssqch trace /guides/install/ --in-output",
 	},
 	{
 		name: "completions",
@@ -402,6 +406,7 @@ export async function main(argv: string[]): Promise<number> {
 	}
 	// `ssqch trace` prints a report: what its hooks and `console.log` say goes to standard error.
 	const tracing = command === "trace";
+	if (tracing && flag("in-output") && value("field") !== undefined) return commandError(format, "--in-output cannot be used with --field", 2);
 	if (tracing) diagnostics.capture();
 
 	const serving = command === "serve";
@@ -458,7 +463,7 @@ export async function main(argv: string[]): Promise<number> {
 		return commandError(format, diagnostics.describe(e, "config", new Locator(root)), 1);
 	}
 	try {
-		if (tracing) return await runTrace(config, cli.positionals[0], value("field"), format);
+		if (tracing) return await runTrace(config, cli.positionals[0], value("field"), format, flag("in-output"));
 		if (command === "patrol") return runPatrol(shownDir(config, config.output), shownOutput(config), format, value("url"), value("allow"));
 		if (command === "footprint") {
 			const dirs = dirsOf(config);
@@ -505,13 +510,19 @@ const checkFormat = (format: string) => {
 };
 
 /** `ssqch trace`: prints where a page (or one field of its data) comes from. */
-async function runTrace(config: Config, target: string, name: string | undefined, format: string): Promise<number> {
+async function runTrace(config: Config, target: string, name: string | undefined, format: string, inOutput: boolean): Promise<number> {
 	checkFormat(format);
 	const { field, fieldText, skippedText, trace, traceJson, traceText } = await import("./trace.ts");
 	const report = await trace(config, target).finally(() => {
 		for (const found of diagnostics.takeWarnings()) process.stderr.write(`warn: ${found.message}\n`);
 	});
 	if ("reason" in report) return commandError(format, skippedText(report), 1, { skipped: report });
+	if (inOutput) {
+		const { traceOutput, traceOutputText } = await import("./trace-output.ts");
+		const output = traceOutput(config, report);
+		process.stdout.write(format === "json" ? prettyJson(output) + "\n" : traceOutputText(output));
+		return 0;
+	}
 	let one: TracedField | undefined;
 	if (name !== undefined) {
 		one = field(report, name);

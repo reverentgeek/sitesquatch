@@ -1,5 +1,6 @@
 [
 	{
+		"sku": "pine-cone-crunch",
 		"slug": "pine-cone-crunch",
 		"name": "Pine Cone Crunch",
 		"tagline": "The one the eyewitnesses can't stop talking about.",
@@ -19,6 +20,7 @@
 		"goLink": "crunch"
 	},
 	{
+		"sku": "huckleberry-hustle",
 		"slug": "huckleberry-hustle",
 		"name": "Huckleberry Hustle",
 		"tagline": "Tart berries for the last mile.",
@@ -36,6 +38,7 @@
 		"goLink": "berry"
 	},
 	{
+		"sku": "summit-smores",
 		"slug": "summit-smores",
 		"name": "Summit S'mores",
 		"tagline": "Campfire not required.",
@@ -54,6 +57,7 @@
 		"goLink": "smores"
 	},
 	{
+		"sku": "moss-mix",
 		"slug": "moss-mix",
 		"name": "Moss Mix",
 		"tagline": "Green, salty and suspiciously good.",
@@ -72,6 +76,7 @@
 		]
 	},
 	{
+		"sku": "bigfoot-jerky",
 		"slug": "bigfoot-jerky",
 		"name": "Bigfoot Jerky",
 		"tagline": "Plant-based. Size 17.",
@@ -89,6 +94,7 @@
 		]
 	},
 	{
+		"sku": "trailhead-toffee",
 		"slug": "trailhead-toffee",
 		"name": "Trailhead Toffee",
 		"tagline": "A small reward for leaving the car.",

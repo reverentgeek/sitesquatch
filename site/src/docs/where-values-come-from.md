@@ -93,3 +93,19 @@ The production trace explains the draft flag and gives its source location when 
 Errors encountered while loading the site still take precedence. A page with `permalink: false` can still be traced by its source path. See [Configuring ssqch](configuring.md) for the `ignore`, `passthrough` and `templateFormats` settings.
 
 `ssqch trace <source> --format json` reports a skip as `schemaVersion: 1`, `ok: false`, an `error` message and a `skipped` object. `skipped.inputPath` is the project-relative source path and `skipped.reason` is `draft`, `ignore`, `passthrough` or `template-formats`. A draft can include `skipped.file` and `skipped.line` for the declaration when known. The ignore and passthrough reasons include the matching `skipped.pattern`. A disabled extension includes `skipped.format` without a leading dot. Other trace failures can omit `skipped`.
+
+## `--in-output`
+
+> [!NOTE]
+> **Not released yet.** This ships with the next version of ssqch.
+
+- `--in-output` shows where a page appears in an existing build. For example, run `ssqch build` and then `ssqch trace /guides/pine/ --in-output --format json` from the project root. A source path works too. Use the same configuration, environment and base path as the build, with `--output` if you built to a different directory. Trace resolves the page as usual, including running `beforeBuild` hooks, then reads the output folder. The output inspection reads only local files. Build again before tracing if the files could be stale.
+- `--in-output` exits with status `1` if the output folder is missing, the source was skipped, no page resolves, or the page has `permalink: false`. If the folder exists but the expected page file is missing, the report still shows where the URL appears. Combining `--field` and `--in-output` exits with status `2`.
+- `--in-output --format json` prints a report with `schemaVersion: 1`. Paths for the files found are relative to the output directory.
+  - `inputPath` and `outputPath` are the source and expected output paths. They are relative to the project for files inside it and absolute for files outside it. `output` is the output directory relative to the project. `url` is the page's URL, and `pagePresent` says whether the expected page file exists.
+  - `linkedFrom` lists other `.html` and `.htm` files with an `<a href>` link to the page. `navigationFrom` lists the subset with a link inside a `<nav>`. An absolute link counts if trace can determine the site's address and the link matches it.
+  - `sitemaps` lists files with a URL entry for the page. `feeds` lists files with an RSS item or Atom entry whose permalink is the page. Trace checks `.xml`, `.atom` and `.rss` files for these entries.
+  - `llmsLists` lists the `llms.txt` files that list the page or its Markdown copy. `markdownCopy` is the conventional copy's path if it exists, or `null`. `markdownLinkedFrom` lists other `.md` files or `llms-full.txt` with a link to the page or copy. `llmsFullCopy` says whether `llms-full.txt` has its own entry for the page.
+  - `--in-output` describes its limits in `unknown`, which lists `custom search indexes` and `scripts`.
+
+A post with `sitemap: false` and `llms: false` can still be in the feed and linked from the home page and its Markdown copy. A guide omitted from the docs starter's sidebar can still have a page, sitemap entry and Markdown copy, even with no incoming HTML links.

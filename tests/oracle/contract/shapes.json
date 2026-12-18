@@ -748,5 +748,36 @@
       "file": "string",
       "line": "number"
     }
+  },
+  "trace --in-output": {
+    "schemaVersion": "number",
+    "inputPath": "string",
+    "url": "string",
+    "outputPath": "string",
+    "output": "string",
+    "pagePresent": "boolean",
+    "linkedFrom": [
+      "string"
+    ],
+    "navigationFrom": [
+      "string"
+    ],
+    "sitemaps": [
+      "string"
+    ],
+    "feeds": [
+      "string"
+    ],
+    "llmsLists": [
+      "string"
+    ],
+    "markdownCopy": "null|string",
+    "markdownLinkedFrom": [
+      "string"
+    ],
+    "llmsFullCopy": "boolean",
+    "unknown": [
+      "string"
+    ]
   }
 }

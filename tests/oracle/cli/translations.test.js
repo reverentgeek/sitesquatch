@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { changeAndWait, serveSite, waitFor } from "../lib/serve.js";
-import { exists, project, read, ssqch, ssqchOk, tempDir, write } from "../lib/ssqch.js";
+import { REPO, exists, project, read, ssqch, ssqchOk, tempDir, write } from "../lib/ssqch.js";
 
 const spanishGuide = "src/en/primeros-pasos.md";
 const englishOutput = "dist/en/getting-started/index.html";
@@ -200,4 +201,25 @@ test("a duplicate translation names both pages competing for the language", () =
 	assert.match(errors[0].message, /\bes\b/);
 	assert.match(errors[0].message, /src\/en\/primeros-pasos\.md/);
 	assert.match(errors[0].message, /src\/es\/empezar\.md/);
+});
+
+test("the multilingual example replaces a fallback when its translation arrives", () => {
+	const dir = tempDir("translated-snacks");
+	const example = path.join(REPO, "examples/sites/multilingual");
+	for (const file of ["src", "ssqch.config.js"]) fs.cpSync(path.join(example, file), path.join(dir, file), { recursive: true });
+	const build = () => ssqchOk(["build", "--root", dir]);
+	build();
+	const spanish = () => read(dir, "dist/es/snacks/index.html");
+	assert.match(spanish(), /rel="canonical" href="\/en\/snacks\/"/);
+	assert.match(spanish(), /<main lang="en">/);
+	assert.doesNotMatch(read(dir, "dist/sitemap.xml"), /\/es\/snacks\//);
+	write(dir, {
+		"src/en/snacks.md": read(dir, "src/en/snacks.md").replace("key: snacks", "translationKey: snacks"),
+		"src/es/snacks.md": "---\ntitle: Bocadillos\ntranslationKey: snacks\n---\nHay bocadillos.\n",
+	});
+	build();
+	assert.match(spanish(), /<h1>Bocadillos<\/h1>/);
+	assert.doesNotMatch(spanish(), /rel="canonical"/);
+	assert.match(read(dir, "dist/en/snacks/index.html"), /rel="alternate" hreflang="es" href="\/es\/snacks\/"/);
+	assert.match(read(dir, "dist/sitemap.xml"), /hreflang="es" href="https:\/\/sitesquatch.dev\/es\/snacks\/"/);
 });

@@ -82,10 +82,18 @@ test("docs_answer_for_every_name", async () => {
 	for (const phrase of ["ssqch diff dist-before dist --check-redirects", "`--text`", "`missing-anchor`", "`unverified`", "`redirectChecks`"]) {
 		assert.ok(redirects.section?.text?.includes(phrase), JSON.stringify(redirects));
 	}
+	const inOutput = json(["--", "--in-output"]);
+	assert.equal(inOutput.found, true, JSON.stringify(inOutput));
+	for (const phrase of ["ssqch trace /guides/pine/ --in-output --format json", "`beforeBuild`", "status `2`", "`pagePresent`", "`navigationFrom`", "`sitemaps`", "`feeds`", "`llmsLists`", "`markdownLinkedFrom`", "`llmsFullCopy`", "`unknown`"]) {
+		assert.ok(inOutput.section?.text?.includes(phrase), JSON.stringify(inOutput));
+	}
+	const inOutputAll = json(["--all", "--", "--in-output"]);
+	assert.ok(inOutputAll.text?.includes("A post with `sitemap: false` and `llms: false`") && inOutputAll.text.includes("the docs starter's sidebar"), JSON.stringify(inOutputAll));
 
 	const guides = [
 		["Validating a catalog", ["src/_data/catalog.yml", "DataSchemas", "pagination:", "dataSource(", "dataError("]],
 		["Checking a URL move", ["--check-redirects", "missing-anchor", "check-redirects.mjs", "redirectChecks"]],
+		["Comparing patrol reports", ["compare-patrol.mjs", "dist-before", "--format", "(site)", "github.event.pull_request.base.sha", "working-directory: base", "working-directory: proposed", "run: node compare-patrol.mjs ../base/dist dist"]],
 		["Checking the docs sidebar", ["src/_data/nav.yml", "/docs/guides/search/", "sidebar: false"]],
 		["Browser code", ["ssqch types --schemas-only", "PUBLIC_TRAIL_UNIT", "200!", "build-service-worker.js", "Content-Security-Policy-Report-Only"]],
 		["Use fetched data in offline builds", ["src/_data/issue.js", "response.url", "--offline", "credentials, a query or a fragment"]],

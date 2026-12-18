@@ -1,6 +1,6 @@
 ---
 title: The trails
-key: trails
+translationKey: trails
 ---
 ## Cedar Trail
 

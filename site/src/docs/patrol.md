@@ -22,6 +22,8 @@ It reads the site's output folder, or any build folder you name, another generat
 
 `--allow <codes>` accepts warnings you know about, by code, comma-separated: `ssqch patrol --allow placeholder-url` before the first deploy, when the site has no real address yet. An accepted warning is still listed, after the rest (`Accepted with --allow: placeholder-url (14 files).`, or after `All clear` when nothing else is left), and in the JSON report as `allowed` (each with its `code`, `message` and `files`, as `warnings` has them), but it doesn't count toward the exit code. A code patrol doesn't have is an error that names the nearest (`--allow placeholder-urls: patrol has no such code (did you mean placeholder-url?)`), since a misspelled one would accept nothing without a word. Take it off once the warning is fixed: it hides the code for every file, a new one included.
 
+To accept an existing warning on a particular file while still catching it on new files, compare the pull request's build with its base branch. The [Comparing patrol reports guide](comparing-patrol-reports.md) has a CI recipe that compares warnings by code and file.
+
 The `AI crawlers` line reads `robots.txt` the way each crawler does: the group that names it, or the `*` group when none does, and it's kept out by `Disallow: /`. It counts the crawlers `robotsPlugin()` writes rules for, by what they're for (training models, AI search, a fetch a person asked for; [robots.txt](robots.md) lists them), so it answers "what does my site let AI do?" for any build, `robotsPlugin()`'s or a robots.txt of your own. A purpose split both ways says so: `training 5 refused, 2 allowed`.
 
 ## What patrol checks

@@ -11,6 +11,8 @@ A build is a folder of files, so any static host serves it. Three have a page of
 
 When pages move on a host that reads `_redirects`, [check the old URLs and bookmarks against the new build](checking-a-url-move.md) before deploying.
 
+To catch new crawler and agent warnings before deployment, [compare patrol reports in CI](comparing-patrol-reports.md) against the base branch's build.
+
 For host functions, browser routes, or offline support, see [Browser code](browser-code.md#host-functions-and-rewrites) for local testing and a production service worker.
 
 ## Keep the image cache between builds

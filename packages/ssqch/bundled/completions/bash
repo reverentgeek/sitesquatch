@@ -747,7 +747,7 @@ _ssqch() {
             return 0
             ;;
         ssqch__subcmd__trace)
-            opts="-o -q -v -h --field --format --root --output --base --offline --env --quiet --verbose --help"
+            opts="-o -q -v -h --field --in-output --format --root --output --base --offline --env --quiet --verbose --help"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0

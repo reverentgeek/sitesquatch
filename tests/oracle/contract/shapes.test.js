@@ -24,6 +24,7 @@ const ADDED = {
 	"diff (several builds)": "0.8.1", "build --profile": "0.10.1", "scout": "0.11.0", "diff --text": "0.12.0", "patrol": "0.13.0", "scout (failed)": "0.15.1",
 	"trace (failed)": "Unreleased", "new (failed)": "Unreleased", "patrol (failed)": "Unreleased", "diff (failed)": "Unreleased", "footprint (failed)": "Unreleased", "docs (failed)": "Unreleased",
 	"trace (skipped)": "Unreleased",
+	"trace --in-output": "Unreleased",
 };
 const shapes = {};
 
@@ -176,6 +177,25 @@ test("inspect report", () => {
 	// Frozen under 0.7's name for the command, `inspect`; `ssqch trace` writes the same JSON.
 	check("inspect", json(["trace", "/", "--root", dir]));
 	check("inspect --field", json(["trace", "/", "--field", "title", "--root", dir]));
+});
+
+// DELIBERATE: tracing existing output has its own report, with the resolved page and what is on disk.
+test("trace in-output report", () => {
+	const dir = site();
+	write(dir, {
+		"dist/index.html": "<nav><a href='/about/'>About</a></nav>",
+		"dist/about/index.html": "<h1>About</h1>",
+		"dist/about/index.md": "# About\n",
+		"dist/index.md": "[About](/about/index.md)\n",
+		"dist/llms.txt": "# Trails\n\n## Pages\n\n- [About](/about/index.md)\n",
+		"dist/llms-full.txt": "# Trails\n\n---\nurl: /about/\n---\n\n# About\n",
+		"dist/sitemap.xml": "<urlset><url><loc>/about/</loc></url></urlset>",
+		"dist/feed.xml": "<feed><entry><link href='/about/' /></entry></feed>",
+	});
+	const trace = (page) => json(["trace", page, "--root", dir, "--in-output"]);
+	const about = trace("/about/");
+	fs.unlinkSync(path.join(dir, "dist/index.md"));
+	check("trace --in-output", about, trace("/"));
 });
 
 test("diff report", () => {

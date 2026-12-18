@@ -84,6 +84,7 @@ complete -c ssqch -n "__fish_ssqch_using_subcommand new" -s q -l quiet -d 'Print
 complete -c ssqch -n "__fish_ssqch_using_subcommand new" -s v -l verbose -d 'Also list every page written, and the slowest images to encode'
 complete -c ssqch -n "__fish_ssqch_using_subcommand new" -s h -l help -d 'Print help'
 complete -c ssqch -n "__fish_ssqch_using_subcommand trace" -l field -d 'One field of its data, in full, with every level that set it (a dotted path reaches inside: hero.alt)' -r
+complete -c ssqch -n "__fish_ssqch_using_subcommand trace" -l in-output -d 'See where the page appears in the existing build (without --field)'
 complete -c ssqch -n "__fish_ssqch_using_subcommand trace" -l format -d 'text or json' -r
 complete -c ssqch -n "__fish_ssqch_using_subcommand trace" -l root -d 'Project root (defaults to the current directory)' -r -F
 complete -c ssqch -n "__fish_ssqch_using_subcommand trace" -s o -l output -d 'Override the output directory (relative to the root)' -r -F

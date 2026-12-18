@@ -1,7 +1,6 @@
 {#- On a fallback page, `stand_in.page` is the page it copies (src/fallback.jinja). -#}
 {%- set original = stand_in.page if stand_in else none -%}
-{%- set versions = key | versions -%}
-{%- set translated = versions | selectattr("translated") | list -%}
+{%- set versions = (translationKey or key) | versions(page.translations) -%}
 <!doctype html>
 <html lang="{{ lang }}">
 <head>
@@ -11,10 +10,10 @@
 {% if original %}
 {# A fallback page is a copy of the original: search engines should list that one. #}
 <link rel="canonical" href="{{ original.url }}">
-{% elif translated | length > 1 %}
+{% elif page.translations | length > 1 %}
 {# Each real translation, the page itself included, and the default language for everyone else. #}
-{% for v in translated %}<link rel="alternate" hreflang="{{ v.lang }}" href="{{ v.url }}">
-{% endfor %}<link rel="alternate" hreflang="x-default" href="{{ translated[0].url }}">
+{% for v in page.translations %}<link rel="alternate" hreflang="{{ v.lang }}" href="{{ v.url }}">
+{% endfor %}<link rel="alternate" hreflang="x-default" href="{{ page.translations[0].url }}">
 {% endif %}
 <style>
   /* Ranger Station '76: soft white (green charcoal in dark mode), pine headings and navigation,

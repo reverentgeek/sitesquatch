@@ -34,9 +34,11 @@
     - comparing-builds.md
     - footprint.md
     - patrol.md
+    - comparing-patrol-reports.md
 - title: Ship
   pages:
     - deploying.md
+    - stable-urls.md
     - checking-a-url-move.md
     - netlify.md
     - cloudflare.md

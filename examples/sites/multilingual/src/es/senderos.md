@@ -1,6 +1,6 @@
 ---
 title: Los senderos
-key: trails
+translationKey: trails
 ---
 ## Sendero Cedar
 

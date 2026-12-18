@@ -1,6 +1,6 @@
 ---
 title: Welcome to Cedar Ridge
-key: home
+translationKey: home
 ---
 The ranger station is open from sunrise to sunset. Stop by for a trail map, the weather, and the latest blurry photographs.
 

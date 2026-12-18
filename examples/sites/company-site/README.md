@@ -17,3 +17,5 @@ What it shows:
 - For agents and crawlers: `sitemapPlugin()`, `robotsPlugin()` (no AI training; AI search and fetching allowed), and `llmsPlugin()`'s `llms.txt` and a Markdown copy of each page. `ssqch patrol` checks them after a build.
 
 Build it with `ssqch build`, and check it with `ssqch patrol`. `strict: true` makes a misspelled value in a template an error that names it, and `linksPlugin()` fails the build on a broken link.
+
+For the private URL comparison, set `RECORD_CATALOG_URLS=1` for each build and save its `.cache/catalog-urls.json` before the next build overwrites it. Then run `node scripts/compare-catalog-urls.mjs before.json after.json` with the two saved maps. Keep the SKU fixed when editing a snack's name or changing its slug. The [stable URLs guide](../../../site/src/docs/stable-urls.md) explains how to read the report.

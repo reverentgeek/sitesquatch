@@ -23,6 +23,10 @@ where that version matches.
 - `ssqch trace` explains why an existing source path was skipped when a draft, `ignore`,
   `passthrough` or `templateFormats` kept it from being rendered. It suggests a fix and includes
   a `skipped` object in the JSON error. Use `--env development` to trace a draft's data.
+- `ssqch trace <page> --in-output` reports whether a page exists in the local build, which pages
+  link to it, where it is listed and whether it has Markdown copies. It reads the existing files
+  without rebuilding. Use `--format json` to read the report from a script. The `AGENTS.md` that
+  `ssqch init` generates points agents to the command.
 - `ssqch diff --check-redirects` follows local `_redirects` rules for removed URLs and reports the
   destinations, loops, missing targets and lost anchors. External destinations and unsupported
   rules are unverified. The JSON report adds `redirectChecks` when the flag is used.
@@ -39,10 +43,16 @@ where that version matches.
   offline support and Content Security Policy.
 - Added an offline fetch guide that follows a redirected JSON feed, warms the cache and checks
   that builds can reuse the saved response with its final URL.
+- Added a CI guide for comparing patrol reports against the base branch's build. The recipe shows
+  new, resolved and persistent warnings by code and file and fails CI on new warnings or errors.
 - Configure `locales` to derive `page.lang` from front matter or a source folder and group
   published HTML pages by `translationKey`. Use `page.translations` for language links and get
   automatic sitemap `hreflang` entries. Duplicate languages in a group fail the build. Missing
   translations produce a warning. New docs starters include the updated declarations.
+- The stable URLs guide shows how to keep bookmarks tied to the same record. The company-site
+  example can save a private map of product URLs and flag addresses reassigned to another SKU.
+- The multilingual example uses translation groups for language links and shows how to replace
+  an English fallback with a Spanish translation.
 
 ### Fixed
 

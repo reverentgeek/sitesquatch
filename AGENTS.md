@@ -279,6 +279,10 @@ relative symlink to the corresponding skill folder, including its scripts and re
 Edit the originals in `.claude/skills/` and add a matching link for each new skill. If skill
 discovery or symlinks are unavailable, read the original `SKILL.md` directly.
 
+- Use this repository's `write` skill (`.claude/skills/write/SKILL.md`) whenever you draft,
+  revise, or review anything people read, including text added during code changes. Use it in
+  preference to a personal skill of the same name. It covers the README, docs, website, starters,
+  examples, changelog, release notes, contributor material, comments, CLI help, and diagnostics.
 - `release`: a release from the commit to the blog's bump, with what to do when a step fails.
   `scripts/preflight.mjs` checks a release commit for what the workflow would refuse its tag for.
 - `done-check`: what "done" means for a change, as one pass over "Commands", "Rules" and
@@ -333,6 +337,10 @@ token. Read both before any release work. What always holds:
 - Error messages name the file and what went wrong (`ssqch.config.js: too many pine cones`).
 
 ## The Sasquatch voice
+
+The project `write` skill applies this voice to all human-readable documentation and content.
+Keep the answer easy to find. Let a sample name, a heading, or the occasional dry observation
+carry the humor. The rules below also protect the CLI's output and the sites people build.
 
 ssqch reports like a deadpan park ranger who knows a lot about HTML: what happened comes first,
 and now and then something large walks through the log (`Fresh tracks in src/posts/hello.md`,

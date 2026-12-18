@@ -9,6 +9,8 @@ Compare the last published build with the one you plan to deploy when you move p
 
 Read the full walkthrough and CI script in the terminal with `ssqch docs "Checking a URL move" --all`.
 
+A URL can also stay in a build and start showing a different product. For a catalog with permanent IDs, [compare which record owns each URL](stable-urls.md#compare-which-record-owns-each-url).
+
 ## Follow a move through two redirects
 
 Save the published output as `dist-before` and build the change into an empty `dist`. If both versions use ssqch, run `ssqch build --output dist-before` before editing and `ssqch build --output dist` afterward. If you're moving from another generator, use its output as `dist-before`.

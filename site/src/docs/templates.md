@@ -166,6 +166,8 @@ export default {
 
 ## A page per item when titles repeat
 
+If people bookmark these pages, [store a stable slug on each record](stable-urls.md). The suffixes in the example below depend on the order of the sightings. Inserting a sighting at the front can send an old bookmark to a different sighting.
+
 Pagination over a list with repeated titles (two sightings are both a "Footprint by the creek") can't take its permalink from the title: with `permalink: "/sightings/{{ sighting.title | slugify }}/"`, the two are one address, and the build stops with `output conflicts`: `sighting.jinja makes 2 pages that write to ./dist/sightings/footprint-by-the-creek/index.html`. `slugger()` is `slugify` with a memory: it numbers a slug it has made before. Give each item its slug in a data file, so the page's permalink and every link to it agree:
 
 ```js

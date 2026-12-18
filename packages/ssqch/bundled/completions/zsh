@@ -102,6 +102,7 @@ _arguments "${_arguments_options[@]}" : \
 (trace)
 _arguments "${_arguments_options[@]}" : \
 '--field=[One field of its data, in full, with every level that set it (a dotted path reaches inside\: hero.alt)]:NAME:_default' \
+'--in-output[See where the page appears in the existing build (without --field)]' \
 '--format=[text or json]:FORMAT:_default' \
 '--root=[Project root (defaults to the current directory)]:ROOT:_files' \
 '-o+[Override the output directory (relative to the root)]:OUTPUT:_files' \

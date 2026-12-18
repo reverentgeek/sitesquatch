@@ -68,6 +68,9 @@ Go through these against the diff. Each is a rule in AGENTS.md; the reason is be
 
 **Who it's for** (AGENTS.md, "What ssqch is for"):
 
+- [ ] Review changed human-readable text with the project's `write` skill
+      (`.claude/skills/write/SKILL.md`). The reader can still find the answer and act on it
+      without knowing the joke.
 - [ ] A new option is worth learning for every ssqch site. If it helps only the people leaving one generator, it belongs in that generator's trailhead or `from-*` module ("Gaps a move finds").
 - [ ] An error names the file and what went wrong, points at the line, and suggests what was meant. A themed line keeps the facts and the words people search for, and `--format json` has none of it.
 

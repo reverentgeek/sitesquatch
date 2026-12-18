@@ -266,6 +266,7 @@ BUILTINS.set("ssqch/llms", (config: Config, given) => {
 	const description = o.string("description");
 	const details = o.string("details");
 	const address = (url ?? "").replace(/\/+$/, "");
+	if (address !== "") config.llmsAddress = address;
 	const givenBudget = o.get("budget");
 	if (givenBudget !== undefined && givenBudget !== false && !(typeof givenBudget === "number" && Number.isInteger(givenBudget) && givenBudget > 0)) bail(`budget must be a number of characters, like 50000, or false for no limit (got ${shown(givenBudget)})`);
 	const budget = givenBudget === false ? Infinity : (givenBudget as number | undefined) ?? BUDGET;

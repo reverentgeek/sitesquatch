@@ -1,6 +1,6 @@
 ---
 title: Bienvenidos a Cedar Ridge
-key: home
+translationKey: home
 ---
 La estación de guardabosques abre desde el amanecer hasta el atardecer. Pasa por un mapa de senderos, el pronóstico del tiempo y las últimas fotos borrosas.
 

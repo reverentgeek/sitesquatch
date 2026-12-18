@@ -168,6 +168,8 @@ export interface Config {
 	htmlTransforms: Array<[string, TransformFn]>;
 	/** While `llmsPlugin()` is on: each Markdown page's text as its Markdown engine got it (after its template engine), by URL, for the page's copy. */
 	markdownSources?: Map<string, string>;
+	/** The address llmsPlugin() uses for its links, when one was configured. */
+	llmsAddress?: string;
 	/** While `sitemapPlugin()` is on: the sitemap's whole address (with `base`), for robots.txt's `Sitemap:` line. */
 	sitemap?: () => string;
 	/** The `markdown` options the site's config sets itself, which plugins' `defaults` don't replace. */

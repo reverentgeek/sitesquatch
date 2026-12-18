@@ -7,6 +7,105 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { ssqch, tempDir, write, exists } from "../lib/ssqch.js";
 
+// DELIBERATE: this mode reports what exists in a build, separately from the cascade.
+test("trace_in_output_reports_a_post_excluded_from_sitemap_and_llms", () => {
+	const dir = tempDir("trace-output-blog");
+	const started = ssqch(["init", dir]);
+	assert.ok(started.ok, started.log);
+	const inputPath = "src/posts/cedar.md";
+	write(dir, { [inputPath]: "---\ntitle: Cedar tracks\ndate: 2026-01-03\ntags: [stumps]\nsitemap: false\nllms: false\n---\nThe track ends at a cedar.\n" });
+	const built = ssqch(["build", "--root", dir, "--base", "/preview/", "--output", "review"]);
+	assert.ok(built.ok, built.log);
+	assert.match(fs.readFileSync(path.join(dir, "review/feed.xml"), "utf8"), /The track ends at a cedar/);
+
+	const trace = ssqch(["trace", inputPath, "--root", dir, "--base", "/preview/", "--output", "review", "--in-output", "--format", "json"]);
+	assert.ok(trace.ok, trace.log);
+	const report = JSON.parse(trace.stdout);
+	assert.equal(report.schemaVersion, 1);
+	assert.equal(report.inputPath, inputPath);
+	assert.equal(report.outputPath, "review/posts/cedar/index.html");
+	assert.equal(report.output, "review");
+	assert.equal(report.pagePresent, true);
+	assert.ok(report.linkedFrom.includes("index.html"), trace.stdout);
+	assert.ok(!report.navigationFrom.includes("index.html"), trace.stdout);
+	assert.deepEqual(report.sitemaps, []);
+	assert.deepEqual(report.feeds, ["feed.xml"]);
+	assert.deepEqual(report.llmsLists, []);
+	assert.equal(report.markdownCopy, null);
+	assert.ok(report.markdownLinkedFrom.includes("index.md") && report.markdownLinkedFrom.includes("llms-full.txt"), trace.stdout);
+	assert.equal(report.llmsFullCopy, false);
+	assert.deepEqual(report.unknown, ["custom search indexes", "scripts"]);
+});
+
+test("trace_in_output_reports_a_docs_guide_outside_the_sidebar", () => {
+	const dir = tempDir("trace-output-docs");
+	const started = ssqch(["init", dir, "--starter", "docs"]);
+	assert.ok(started.ok, started.log);
+	const inputPath = "src/docs/guides/cedar.md";
+	write(dir, { [inputPath]: "---\ntitle: Cedar tracks\nsidebar: false\n---\nThe track ends at a cedar.\n" });
+	const built = ssqch(["build", "--root", dir], { env: { SEARCH: "0" } });
+	assert.ok(built.ok && built.log.includes(", 0 broken"), built.log);
+	const route = "/docs/guides/cedar/";
+	const trace = (...args) => ssqch(["trace", route, "--root", dir, "--in-output", ...args]);
+	const result = trace("--format", "json");
+	assert.ok(result.ok, result.log);
+	const report = JSON.parse(result.stdout);
+	assert.deepEqual(report, {
+		schemaVersion: 1,
+		inputPath,
+		url: route,
+		outputPath: "dist/docs/guides/cedar/index.html",
+		output: "dist",
+		pagePresent: true,
+		linkedFrom: [],
+		navigationFrom: [],
+		sitemaps: ["sitemap.xml"],
+		feeds: [],
+		llmsLists: ["llms.txt"],
+		markdownCopy: "docs/guides/cedar/index.md",
+		markdownLinkedFrom: [],
+		llmsFullCopy: true,
+		unknown: ["custom search indexes", "scripts"],
+	});
+	const text = trace();
+	assert.ok(text.ok && text.stdout.includes(route) && text.stdout.includes("sitemap.xml") && text.stdout.includes("llms.txt"), text.log);
+
+	// The file can disappear while the generated listings still refer to it. Trace leaves them as found.
+	fs.unlinkSync(path.join(dir, report.outputPath));
+	const missing = trace("--format", "json");
+	assert.ok(missing.ok, missing.log);
+	assert.deepEqual(JSON.parse(missing.stdout), { ...report, pagePresent: false });
+	assert.ok(!exists(dir, report.outputPath));
+});
+
+test("trace_in_output_preserves_trace_failures_and_requires_a_built_page_route", () => {
+	const dir = tempDir("trace-output-errors");
+	write(dir, {
+		"ssqch.config.js": "export default { dirs: { input: 'src', output: 'dist' } };\n",
+		"src/cedar.md": "# Cedar\n",
+		"src/draft.md": "---\ndraft: true\n---\n# Draft\n",
+		"src/unwritten.md": "---\npermalink: false\n---\n# Unwritten\n",
+	});
+	const trace = (target, ...args) => ssqch(["trace", target, "--root", dir, "--in-output", "--env", "production", "--format", "json", ...args]);
+	const failure = (target, message) => {
+		const result = trace(target);
+		assert.equal(result.code, 1, result.log);
+		const report = JSON.parse(result.stdout);
+		assert.equal(report.ok, false, result.log);
+		assert.match(report.error, message);
+		return report;
+	};
+	failure("/cedar/", /dist/);
+	assert.ok(!exists(dir, "dist"));
+	assert.equal(failure("src/draft.md", /draft/).skipped.reason, "draft");
+	failure("/missing/", /no page at "\/missing\/"/);
+	fs.mkdirSync(path.join(dir, "dist"));
+	failure("src/unwritten.md", /permalink: false/);
+	const usage = trace("/cedar/", "--field", "title");
+	assert.equal(usage.code, 2, usage.log);
+	assert.match(usage.stderr, /--field/);
+});
+
 test("inspect_says_where_a_page_and_its_data_come_from", () => {
 	const dir = tempDir("inspect");
 	const d = dir;
