@@ -470,6 +470,7 @@ function incrementalPages(site: Site, wanted: Page[], late: Set<Page>): Set<Page
 	const { config } = site;
 	if (!incremental(config)) return "off";
 	if (!config.changed?.length) return "the first build";
+	if (config.locales) return "templates can read other pages' translations";
 	if (!site.keepingTemplates) return `templates aren't kept: ${site.notKept}`;
 	// A data file, or what the data's code made: every page's data may differ, whatever was named.
 	if (!site.sameShared) return "the data changed";

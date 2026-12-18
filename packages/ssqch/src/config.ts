@@ -113,6 +113,7 @@ export interface Config {
 	/** The engine that pre-processes `.html` files. */
 	htmlEngine: string | null;
 	markdown: MarkdownOptions;
+	locales?: string[];
 	deepMerge: boolean;
 	leaveNoTrace: boolean;
 	ignore: string[];
@@ -373,6 +374,25 @@ function checkTimeZone(value: unknown): string {
 	return value;
 }
 
+/** Language tag structure without ICU's registry or preferred spellings. */
+export function isLocaleTag(tag: unknown): tag is string {
+	return typeof tag === "string" && tag === tag.trim() && /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(tag);
+}
+
+function checkLocales(value: unknown): string[] {
+	if (!Array.isArray(value) || value.length === 0) bail(`locales must be a nonempty array of language tags, like ["en", "es", "pt-BR"]`);
+	const locales = new Map<string, string>();
+	for (const tag of value) {
+		if (typeof tag !== "string") bail(`locales: each language tag must be a string, like "en", "es" or "pt-BR"`);
+		if (!isLocaleTag(tag)) bail(`locales: ${JSON.stringify(tag)} must be a language tag, like "en", "es" or "pt-BR"`);
+		const lower = tag.toLowerCase();
+		const earlier = locales.get(lower);
+		if (earlier !== undefined) bail(`locales: "${tag}" duplicates "${earlier}"; language tags are matched without regard to case`);
+		locales.set(lower, tag);
+	}
+	return [...locales.values()];
+}
+
 /** A JavaScript data file's value: its default export, called if it's a function. */
 async function loadJsData(file: string, root: string): Promise<unknown> {
 	const name = path.relative(root, file).split(path.sep).join("/");
@@ -417,7 +437,7 @@ export class EngineCache {
 
 // ---- ssqch.config.js -------------------------------------------------------------------------
 
-const SETTINGS = ["dirs", "templateFormats", "markdownEngine", "htmlEngine", "markdown", "deepMerge", "leaveNoTrace", "ignore", "pageBundles", "strict", "jinja", "lastModified", "dateFallback", "timeZone", "urls", "layoutAliases", "base", "schemas", "theme", "serve", "budgets"];
+const SETTINGS = ["dirs", "templateFormats", "markdownEngine", "htmlEngine", "markdown", "deepMerge", "leaveNoTrace", "ignore", "pageBundles", "strict", "jinja", "lastModified", "dateFallback", "timeZone", "urls", "layoutAliases", "base", "schemas", "theme", "serve", "budgets", "locales"];
 const PARTS = ["data", "filters", "collections", "transforms", "engines", "passthrough", "watch", "beforeBuild", "afterBuild", "plugins"];
 /**
  * Engine names a config can't replace. `md` can be: a site that keeps its markdown-it replaces
@@ -812,6 +832,7 @@ async function loadJs(config: Config, file: string): Promise<void> {
 
 /** The settings a config made, checked and put in `config`. */
 function applySettings(config: Config, settings: Data): void {
+	if (settings.locales !== undefined) config.locales = checkLocales(settings.locales);
 	for (const key of DIRS) {
 		const value = settings[key];
 		if (value === undefined || value === null) continue;
@@ -942,7 +963,7 @@ function addTheme(config: Config, theme: unknown): void {
 
 // ---- sitesquatch.toml ------------------------------------------------------------------------
 
-const TOML_KEYS = ["input", "output", "includes", "layouts", "data", "template_formats", "markdown_engine", "html_engine", "data_deep_merge", "clean", "leave_no_trace", "ignore", "page_bundles", "strict", "base", "last_modified", "before_build", "after_build", "budgets", "serve", "theme", "schemas", "markdown", "passthrough"];
+const TOML_KEYS = ["input", "output", "includes", "layouts", "data", "template_formats", "markdown_engine", "html_engine", "data_deep_merge", "clean", "leave_no_trace", "ignore", "page_bundles", "strict", "base", "last_modified", "before_build", "after_build", "budgets", "serve", "theme", "schemas", "markdown", "passthrough", "locales"];
 
 /** A TOML table with its keys (and its tables' keys) in the order of their names, as 0.7's TOML library kept them. */
 function byName(table: Data): Data {
@@ -1042,6 +1063,8 @@ function applyToml(config: Config, file: string): void {
 		config.strict = flag("strict") ?? config.strict;
 		const base = text("base");
 		if (base !== undefined) config.base = normalizeBase(base);
+		at = ["locales"];
+		if (site.locales !== undefined) config.locales = checkLocales(site.locales);
 		if (site.budgets !== undefined) {
 			at = ["budgets"];
 			if (!isPlainObject(site.budgets)) bail("budgets must be a table");

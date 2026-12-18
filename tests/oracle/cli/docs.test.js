@@ -66,6 +66,11 @@ test("docs_answer_for_every_name", async () => {
 		["data schemas", ["catalog.products"]],
 		["dataSource", ["dataSource", "file", "line"]],
 		["dataError", ["dataError", "file", "line"]],
+		["locales", ['["en", "es", "pt-BR"]', "without regard to case", "order of `page.translations`"]],
+		["page.lang", ["top-level `lang`", "first source folder", "src/es/senderos.md"]],
+		["page.translations", ["{ lang, url }", "including the current page", "final permalinks"]],
+		["LocalizedPage", ['import type { LocalizedPage } from "ssqch"', "lang?: string", "translations?: readonly { readonly lang: string, readonly url: string }[]", "Both are absent without `locales`", "empty `translations` list"]],
+		["translationKey", ["top-level string", "one published HTML page per language", '`translation` warning']],
 	]) {
 		const answer = json([name]);
 		assert.equal(answer.found, true, JSON.stringify(answer));
@@ -82,6 +87,7 @@ test("docs_answer_for_every_name", async () => {
 		["Checking a URL move", ["--check-redirects", "missing-anchor", "check-redirects.mjs", "redirectChecks"]],
 		["Checking the docs sidebar", ["src/_data/nav.yml", "/docs/guides/search/", "sidebar: false"]],
 		["Browser code", ["ssqch types --schemas-only", "PUBLIC_TRAIL_UNIT", "200!", "build-service-worker.js", "Content-Security-Policy-Report-Only"]],
+		["Use fetched data in offline builds", ["src/_data/issue.js", "response.url", "--offline", "credentials, a query or a fragment"]],
 		["TypeScript", ["ssqch types --schemas-only", "ssqch-schemas.d.ts", "Node globals"]],
 		["Environment variables", ["PUBLIC_TRAIL_UNIT", "trailUnit | escape", "private environment variables"]],
 		["Service workers", ["build-service-worker.js", "dirs.output", "serve --built"]],
@@ -92,6 +98,9 @@ test("docs_answer_for_every_name", async () => {
 		assert.equal(answer.section?.title, title, JSON.stringify(answer));
 		for (const phrase of phrases) assert.ok(answer.text?.includes(phrase), `${title}: missing ${phrase}`);
 	}
+	const offlineFetch = json(["offline-fetch", "--all"]);
+	assert.equal(offlineFetch.section?.title, "Use fetched data in offline builds", JSON.stringify(offlineFetch));
+	assert.ok(offlineFetch.text?.includes('fetch(url, { cache: "1h" })'), JSON.stringify(offlineFetch));
 
 	// DELIBERATE: a passthrough conflict stops the build. Show how to fix it
 	// and where a folder lands, even when another page mentions copying CSS.
@@ -228,9 +237,9 @@ test("docs_explain_what_migrations_asked_about", () => {
 		["containers", "a block between `::: name` and `:::`"],
 		["pagination", "one template makes a page for each item"],
 		["data", "is called on each build, and what it answers is that name's value"],
-		["i18n", "ssqch has no built-in i18n yet"],
-		["translations", "A page's translations"],
-		["hreflang", "x-default"],
+		["i18n", "_data/i18n/<lang>.json"],
+		["translations", "build a language switcher"],
+		["hreflang", "writes automatic alternates when at least two translations are eligible"],
 		["seo", "a partial in its layout"],
 		// Added in 0.11: what the Jekyll and Eleventy moves needed.
 		// DELIBERATE (0.13): the other generators' options are modules, documented in their trailheads.

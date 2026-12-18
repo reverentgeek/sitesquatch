@@ -155,11 +155,11 @@ grass writes a few things differently from Dart Sass; a site that needs Dart Sas
 | `lastmod` | `true` | Each page's `<lastmod>`: its `page.lastModified` with the `lastModified` setting, or its date. |
 | `output` | `"/sitemap.xml"` | Where it's written. |
 | `paginated` | `false` | Lists every page of a list split into pages. |
-| `alternates` | none | A page's translations as hreflang links (below). |
+| `alternates` | Derived from translation groups | A function to supply your own hreflang links (below). |
 
 **Left out:** pages with `sitemap: false` in their data, 404 pages, pages 2 and on of a list split into pages (pagination with a `size` over 1; a page per tag is still listed), and URLs matching `exclude` globs.
 
-**Translations:** `alternates` is a function that gets each page (`url`, `inputPath`, `outputPath`, `date`, `data`) and returns `[{ hreflang: "fr", href: "/fr/guide/" }]`, the page itself included (`x-default` too, if you have one), or nothing. An `href` from the site's root gets the address and `base` in front, after its `<lastmod>` (the order the sitemap schema checks), and the sitemap gets the `xhtml` namespace only when a page has some: `alternates: (page) => page.data.translations?.map((t) => ({ hreflang: t.lang, href: t.url }))`. It's called at once, so work the translations out in data or a collection first.
+**Translations.** With [translation groups](multilingual.md), the sitemap adds hreflang links for each group with at least two eligible pages, including each page's link to itself. The same sitemap exclusions apply to these automatic alternates. A custom `alternates` function takes precedence, even when it returns nothing. It gets each eligible page (`url`, `inputPath`, `outputPath`, `date`, `data`) and can return `[{ hreflang: "fr", href: "/fr/guide/" }]` with all eligible languages, the page itself and an optional `x-default`. The callback must return synchronously. For root-relative links the plugin applies the site's address and `base`, as it does for `<loc>`. The sitemap writes alternate links after `<lastmod>` and includes the `xhtml` namespace when it has alternate links.
 
 **Checking it against the schema:** to check a sitemap with alternates against sitemaps.org's `sitemap.xsd` (`xmllint --schema`), import W3C's XHTML schema beside it: the sitemap schema takes another namespace's elements only when their schema is known (`No matching global element declaration available, but demanded by the strict wildcard`, otherwise).
 

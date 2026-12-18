@@ -34,6 +34,12 @@ where that version matches.
   walkthrough in the field guide.
 - Added a Browser code guide for TypeScript custom elements, public settings, Netlify Dev,
   offline support and Content Security Policy.
+- Added an offline fetch guide that follows a redirected JSON feed, warms the cache and checks
+  that builds can reuse the saved response with its final URL.
+- Configure `locales` to derive `page.lang` from front matter or a source folder and group
+  published HTML pages by `translationKey`. Use `page.translations` for language links and get
+  automatic sitemap `hreflang` entries. Duplicate languages in a group fail the build. Missing
+  translations produce a warning. New docs starters include the updated declarations.
 
 ### Fixed
 

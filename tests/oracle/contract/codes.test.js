@@ -21,6 +21,9 @@ const CASES = [
 	["front-matter", { "ssqch.config.js": base(), "src/index.md": "---\ntitle: [unclosed\n---\nhi" }, { ok: false, in: "errors", file: "src/index.md", line: 3 }],
 	["template", { "ssqch.config.js": base(), "src/index.njk": "line one\n{{ nope | nofilter }}\n" }, { ok: false, in: "errors", file: "src/index.njk", line: 2 }],
 	["schema", { "ssqch.config.js": base(", schemas: { posts: { fields: { title: \"string\" } } }"), "src/posts/a.md": "---\ntags: posts\n---\nhi" }, { ok: false, in: "errors", file: "src/posts/a.md", field: "title" }],
+	// DELIBERATE: an incomplete translation group can ship, but an invalid language on a keyed page cannot.
+	["translation", { "ssqch.config.js": base(", locales: [\"en\", \"es\"]"), "src/en/a.md": "---\ntranslationKey: guide\n---\nhi" }, { ok: true, in: "warnings", file: "src/en/a.md", line: 2, field: "translationKey" }],
+	["translation", { "ssqch.config.js": base(", locales: [\"en\", \"es\"]"), "src/en/a.md": "---\ntranslationKey: guide\nlang: fr\n---\nhi" }, { ok: false, in: "errors", file: "src/en/a.md", line: 3, field: "lang" }],
 	["conflict", { "ssqch.config.js": base(), "src/a.md": "---\npermalink: /x/\n---\na", "src/b.md": "---\npermalink: /x/\n---\nb" }, { ok: false, in: "errors", file: "src/b.md" }],
 	["links", { "ssqch.config.js": plugin("links", "linksPlugin"), "src/index.md": "[gone](/nowhere/)" }, { ok: false, in: "errors", url: "/" }],
 	["images", { "ssqch.config.js": plugin("image", "imagePlugin"), "src/index.md": "![x](/img/missing.png)" }, { ok: true, in: "warnings" }],
@@ -48,7 +51,7 @@ test("foreign-global leaves out a page that isn't a template", () => {
 });
 
 for (const [code, files, want, args = []] of CASES) {
-	test(`the ${code} code`, () => {
+	test(code === "translation" ? `the translation code in ${want.in}` : `the ${code} code`, () => {
 		const dir = project(files, code);
 		const r = ssqch(["build", "--root", dir, "--format", "json", ...args]);
 		const report = JSON.parse(r.stdout);

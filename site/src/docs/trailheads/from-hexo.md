@@ -66,7 +66,7 @@ markdown: {
 | `source/_drafts/`, `published: false` | `draft: true` (built in development only) |
 | `source/_data/*.yml` (`site.data.menu`) | `_data/menu.yml` is `{{ menu }}` |
 | Post asset folders (`post_asset_folder: true`, `_posts/x.md` with `_posts/x/` beside it) | `passthrough` each post's folder to its URL (`{ "source/_posts/x": "2026/05/08/x" }`, or a glob per year); `pageBundles: true` (`bundles` before 0.17) covers only a post written as `x/index.md`, which gets the folder's other files next to it |
-| `lang` and `i18n_dir` | Not yet: folders per language work with directory data, but there's no translation lookup |
+| `lang` and `i18n_dir` | Set [`locales`](../multilingual.md) and group translations with `translationKey`. Put each language under its own input folder or set `lang` in front matter or directory data. |
 
 ## Themes and helpers
 

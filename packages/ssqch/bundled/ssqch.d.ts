@@ -51,12 +51,20 @@ declare module "ssqch" {
 		/** Where the page is written, from the project root like `inputPath` (`./dist/posts/pine/index.html`), or `false`. */
 		outputPath: string | false;
 		/** `url`, `inputPath`, `date` and the rest, plus `headings` from the rendered body. */
-		page: Record<string, unknown> & { headings?: Heading[]; excerpt?: string; lastModified?: Date; updated?: Date };
+		page: Record<string, unknown> & LocalizedPage & { headings?: Heading[]; excerpt?: string; lastModified?: Date; updated?: Date };
 		/** The page's data: front matter, data files and the rest of the cascade. */
 		data: Data & Record<string, any>;
 		/** The rendered body, without layouts. */
 		templateContent: string;
 		content: string;
+	}
+
+	/** Language and translation fields on a page when the site's config sets `locales`. */
+	export interface LocalizedPage {
+		/** With `locales`, the configured language from `lang` or the first input folder, if either matches. */
+		lang?: string;
+		/** With `locales`, the published translations in config order, including this page. Empty for pages outside a group. URLs start at the site root, without `base`. */
+		translations?: readonly { readonly lang: string; readonly url: string }[];
 	}
 
 	/** A heading in a page's rendered body (`page.headings`). */
@@ -247,7 +255,7 @@ declare module "ssqch" {
 		/** The page's data, as its templates see it. */
 		data: Record<string, any>;
 		/** The page (`data.page`): `url`, `inputPath` and the rest. */
-		page: Record<string, any> | undefined;
+		page: (Record<string, any> & LocalizedPage) | undefined;
 		/** The site's `urls`: `"html"` when pages are `/guide/intro.html`. */
 		urls: "folders" | "html";
 		/** Markdown rendered with the site's options and hooks; `{ inline: true }` leaves out the `<p>`. */
@@ -288,6 +296,8 @@ declare module "ssqch" {
 		| undefined;
 
 	export interface Config extends ConfigParts {
+		/** Accept these language tags for `page.lang` and order `page.translations` by them (e.g. `["en", "es"]`). Omit to leave translation grouping off. */
+		locales?: readonly string[];
 		/** Folders. `includes` and `data` are relative to `input`. */
 		dirs?: {
 			/** Default `.`. */
@@ -623,7 +633,7 @@ declare module "ssqch/sitemap" {
 		output?: string;
 		/** List every page of a list split into pages (`/2/`, `/3/`), not just the first. Pagination with `size: 1` (a page per tag, say) is always listed. Default `false`. */
 		paginated?: boolean;
-		/** A page's translations, as `<xhtml:link rel="alternate" hreflang>` links under its `<loc>` (Google's way to list them): a function that gets each page (`url`, `inputPath`, `outputPath`, `date`, `data`) and returns `[{ hreflang: "fr", href: "/fr/guide/" }]`, the page itself included, or nothing. An `href` from the site's root gets the `url` and `base` in front. It's called at once, for each page in the sitemap. */
+		/** A page's translations, as `<xhtml:link rel="alternate" hreflang>` links under its `<loc>`. With `locales`, this defaults to the group when two or more members are in the sitemap. A function that gets each page (`url`, `inputPath`, `outputPath`, `date`, `data`) can return `[{ hreflang: "fr", href: "/fr/guide/" }]` (including the page itself), or nothing for no links. An `href` from the site's root gets the `url` and `base` in front. It's called at once, for each page in the sitemap. */
 		alternates?: (page: { url: string; inputPath: string; outputPath: string; date: Date; data: Record<string, any> }) => Array<{ hreflang: string; href: string }> | undefined | null;
 	}
 

@@ -1,33 +1,144 @@
 ---
 title: "Multilingual sites: translations, i18n and hreflang"
 navTitle: "Multilingual sites"
-description: "ssqch has no built-in i18n yet."
+description: "Group translated pages for language links and sitemap hreflang."
 ---
-ssqch has no built-in i18n yet. What two real sites (one from Jekyll, one from Astro) did instead, with what ssqch has. The [`multilingual` example](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/multilingual/) is all of it in one site that runs (English and Spanish, in Jinja, [live](https://sitesquatch.dev/examples/multilingual/)): copy its `ssqch.config.js`, `src/_includes/base.jinja` and `src/fallback.jinja` to start. It ships with ssqch, so a site that installed it has the files beside its own: `node_modules/ssqch/bundled/examples/multilingual/` (`cp -R node_modules/ssqch/bundled/examples/multilingual/src/_includes/base.jinja src/_includes/`, and so on).
+> [!NOTE]
+> **Not released yet.** This ships with the next version of ssqch.
 
-- **A folder per language** (`content/fr/guide.md`), and the language from directory data (`content/fr/fr.json`: `{ "lang": "fr" }`) or front matter. A key that groups a page's translations (the file's path below the language folder, or a front matter key like `translationKey`).
-- **A page's translations** are a lookup in a collection: `collections.docs | where: "data.key", key` in Liquid, or a filter of your own that groups pages by key once. A loop over every page on every page (a language menu built with `where`) is the slow way on a big site; a filter that groups them once is fast, and the same in every template language:
+Group the published versions of a page so a layout can link to the same content in each language. This example puts the trail guide at `/en/trails/` and its Spanish translation at `/es/senderos/`.
 
-  ```js
-  // ssqch.config.js: each page's translations, by its key and language, worked out once a build.
-  const groups = new WeakMap();
-  const byKey = (pages) => {
-    let map = groups.get(pages);
-    if (!map) {
-      map = new Map();
-      for (const p of pages) if (p.data.key) map.set(p.data.key, { ...map.get(p.data.key), [p.data.lang]: p });
-      groups.set(pages, map);
-    }
-    return map;
-  };
-  export default { filters: { translation: (pages, key, lang) => byKey(pages).get(key)?.[lang] } };
-  ```
+The [`multilingual` example](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/multilingual/) shows how a site can also look up translated strings and serve fallback pages.
 
-  `{% assign fr = collections.docs | translation: key, "fr" %}` is the French page, or nothing.
-- **Fallback pages** (the default language's page at another language's address, while its translation is on its way): a collection function that returns one object for each page a language doesn't have (`{ lang, key, url, page }`, with `page` the default language's), and one template that paginates over it, `pagination: { data: "collections.untranslated", size: 1, alias: "stand_in" }` with `permalink: "{{ stand_in.url }}"`, that writes `stand_in.page.templateContent`. The content pages stay where they are; only the missing ones are written. The example's fallback page has the language's header and a notice in that language, `lang` of the original on its `<main>`, a canonical link to the original, and `sitemap: false`, so search engines list the original. Its `computed` gives it the `lang`, `key` and `title` the layout reads. `templateContent` is the page's body without its own layout, so a page whose layout adds to it (a legal page's heading and "Last changed" date, a job's location) loses that part in its stand-in: move what the stand-in needs into an include that both the page's layout and the fallback template use. `ssqch patrol` notices a stand-in that lost its `<h1>`. A stand-in is a whole page, so on a site of many pages it's a second site: a catalog of 5,000 products in two languages (The North Fake study) got 5,389 more pages, and its second build went from 6.1 s to 21.8 s. Where a visitor can land on the default language's own page, link to it instead: the switch and the menu point at the English page where there's no Spanish one, and nothing is written twice, at the cost of the Spanish visitor leaving the Spanish menu for that page.
-- **The map, once:** the collection function is a good place to group the pages by key, since collections are worked out before any page renders: keep the map in a variable in `ssqch.config.js`, and a filter (the example's `versions`: a page's address in each language) and `sitemapPlugin({ alternates })` read it.
-- **Strings:** `_data/i18n/<lang>.json`, read in templates as `i18n[lang].nav.about`, or a filter that falls back to the default language for a string a language doesn't have yet (the example's `{{ "nav.trails" | t(lang) }}`).
-- **hreflang:** a loop over the page's translations in the layout's `<head>`, the page itself included, with `x-default` for the default language; `sitemapPlugin({ url, alternates })` lists the same translations in the sitemap. Only real translations: a fallback page is a copy, and a page in one language has nothing to list.
-- **The language switch:** a link to the page in each language (its translation, or its fallback), with `hreflang` and `lang` on each link and `aria-current` on the page's own. A home page at `/` that links each language is simpler and kinder than a redirect by the browser's language, which search engines can't follow.
-- **Direction:** `dir` on `<html>` from a language list in data (`{ "ar": { "dir": "rtl" } }`).
-- **Old language codes:** `aliases` on each page, or `redirectsPlugin({ redirects })`.
+## `locales`
+
+- `locales` is a nonempty ordered array of language tags in your site config, such as `["en", "es", "pt-BR"]`. ssqch matches tags without regard to case, uses their configured spelling in output, and rejects invalid or duplicate tags. Start each tag with 2–8 ASCII letters. Any following subtags have 1–8 ASCII letters or digits and are separated by hyphens. The order sets the order of `page.translations`. Your folders and permalinks still determine your routes.
+
+In `ssqch.config.js`, declare the site's languages and add the sitemap plugin. In TOML, use `locales = ["en", "es"]`.
+
+```js
+// ssqch.config.js
+import { sitemapPlugin } from "ssqch/sitemap";
+
+export default {
+	dirs: { input: "src", output: "dist" },
+	locales: ["en", "es"],
+	plugins: [sitemapPlugin({ url: "https://example.org" })],
+};
+```
+
+## `page.lang`
+
+- `page.lang` is the configured spelling of the page's language. With `locales` set, a top-level `lang` value from front matter or the data cascade takes precedence over the first source folder under the input directory. For example, `src/es/senderos.md` resolves to `es` without front matter for its language. A top-level `lang: es` also works for a page in a folder like `src/guides/`. On an unkeyed page with no matching language, `page.lang` is undefined.
+
+## `translationKey`
+
+- `translationKey` is a top-level string shared by translations of the same content. Give real translations the same nonempty key, even if their filenames and permalinks differ. Each group can contain one published HTML page per language. Draft previews, pages with `permalink: false` and non-HTML output stay out of the groups.
+
+In `src/en/trails.md`, use the following front matter.
+
+```yaml
+---
+title: Trails
+layout: base.jinja
+translationKey: trails
+---
+```
+
+In `src/es/senderos.md`, use the same key with a Spanish title.
+
+```yaml
+---
+title: Senderos
+layout: base.jinja
+translationKey: trails
+---
+```
+
+A published HTML page with a translation key needs a configured language. ssqch reports invalid groups, including two pages with the same key and language, as `translation` errors. A group missing a configured language produces one `translation` warning. The translations that exist still render.
+
+## Translations
+
+Use `page.translations` to build a language switcher from a page's published translations. Each link can use the language's own name and mark the current page with `aria-current`.
+
+### `page.translations`
+
+- `page.translations` is an array of `{ lang, url }` entries in `locales` order, including the current page. The URLs are root-relative and use the final permalinks. Pages outside a translation group get an empty list when `locales` is set.
+
+Set `src/_data/site.json` to `{"url":"https://example.org"}` for links in the head. In `src/_includes/base.jinja`, use `page.lang` for the document language and loop over the group for both the head links and the switcher. `absoluteUrl()` makes the head links absolute and includes the site's `base`, if set. ssqch applies the base to the relative links in the switcher when it writes the HTML.
+
+```jinja
+<!doctype html>
+<html lang="{{ page.lang or 'en' }}">
+<head>
+  <meta charset="utf-8">
+  <title>{{ title }}</title>
+  {% if page.translations | length > 1 %}
+    {% for translation in page.translations %}
+      <link rel="alternate" hreflang="{{ translation.lang }}" href="{{ absoluteUrl(translation.url, site.url) }}">
+    {% endfor %}
+  {% endif %}
+</head>
+<body>
+  {% if page.translations | length > 1 %}
+    <nav aria-label="{% if page.lang == 'es' %}Idiomas{% else %}Languages{% endif %}">
+      {% for translation in page.translations %}
+        <a href="{{ translation.url }}" lang="{{ translation.lang }}"{% if translation.lang == page.lang %} aria-current="page"{% endif %}>{{ 'Español' if translation.lang == 'es' else 'English' }}</a>
+      {% endfor %}
+    </nav>
+  {% endif %}
+  <main>
+    <h1>{{ title }}</h1>
+    {{ content | safe }}
+  </main>
+</body>
+</html>
+```
+
+Run `ssqch build` and open both rendered pages. Each switcher should link to the English and Spanish routes and mark its own link as current.
+
+## Types for localized pages
+
+- `LocalizedPage` describes the language fields on `page` in TypeScript. Use `import type { LocalizedPage } from "ssqch"`. Its fields are `lang?: string` and `translations?: readonly { readonly lang: string, readonly url: string }[]`. Both are absent without `locales`. With `locales`, a page outside a translation group has an empty `translations` list, and `lang` is undefined if the page has no matching language.
+
+## hreflang
+
+The layout uses `page.translations` to write an alternate head link for each language, including the current page. The sitemap should list both pages, with the same two translations under each. [The sitemap plugin](plugins.md#a-sitemap) respects its usual exclusions and writes automatic alternates when at least two translations are eligible. Provide a custom `alternates` callback if you need to include an `x-default` entry.
+
+## Translations from paginated data
+
+A catalog can supply one record per translated product. Put those records in `src/_data/products.json`.
+
+```json
+[
+  { "lang": "en", "sku": "cedar", "slug": "cedar-map", "title": "Cedar trail map" },
+  { "lang": "es", "sku": "cedar", "slug": "mapa-de-cedro", "title": "Mapa del sendero de cedro" }
+]
+```
+
+Give `src/product.jinja` the front matter below. The computed values set the language and group key for each record. Both copies share one SKU and have different final URLs. The same layout and sitemap plugin pick up the product pages.
+
+```yaml
+---
+layout: base.jinja
+pagination:
+  data: products
+  size: 1
+  alias: product
+computed:
+  title: "{{ product.title }}"
+  lang: "{{ product.lang }}"
+  translationKey: "product-{{ product.sku }}"
+permalink: "/{{ page.lang }}/{{ product.slug }}/"
+---
+```
+
+Computed data can read the language known before computation starts. A dynamic permalink sees the resolved language after computation. ssqch checks and groups the final pages after pagination, computed data and permalinks. The complete group is available to templates and final collections. Computed data and the preliminary collections that feed it run before groups exist. When `locales` is set, `ssqch serve` renders all pages on a rebuild so a change to a translation reaches every page that links to it.
+
+## i18n strings and fallback pages
+
+See the English and Spanish example [live](https://sitesquatch.dev/examples/multilingual/) or copy it from `node_modules/ssqch/bundled/examples/multilingual/`. Its language policies live in config, data and templates, including its sitemap's `x-default` entry.
+
+- **Strings.** Put dictionaries in `_data/i18n/<lang>.json` and read them in a template as `i18n[page.lang].nav.about`. The example uses a filter (`{{ "nav.trails" | t(lang) }}`) that looks for a string in the current language, then in the default language.
+- **Fallback pages.** A collection function can return `{ lang, key, url, page }` for each missing translation, where `page` is the original. The example uses `pagination: { data: "collections.untranslated", size: 1, alias: "stand_in" }` and `permalink: "{{ stand_in.url }}"`. Its template renders `stand_in.page.templateContent`, which is the original's body before the layout. It adds a localized notice, sets `lang` on the copied content to its actual language, declares the original as canonical and uses `sitemap: false`. Leave the fallback copy's `translationKey` unset so only real translations appear in its group. For a layout that adds headings or other text to the body, move what both pages need into an include. Linking to the original keeps the build smaller. In the North Fake study, stand-ins for a catalog of 5,000 products added 5,389 pages and took the second build from 6.1 s to 21.8 s.
+- **Language entry points and older URLs.** A home page at `/` can link to each language's starting page. Use `aliases` or `redirectsPlugin({ redirects })` for old language URLs. Set `dir` on `<html>` from a language list in data when the site uses a right-to-left script.

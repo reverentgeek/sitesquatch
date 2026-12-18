@@ -655,10 +655,11 @@ export async function checkPages(site: Site): Promise<void> {
 		const tags = Array.isArray(page.data.tags) ? page.data.tags.filter((t: unknown): t is string => typeof t === "string") : [];
 		const files: PageFiles = { input: dirs.input, pageDir: path.dirname(page.tpl.input) };
 		const file = site.display(page.tpl.input);
+		const frontKeys = config.locales ? page.tpl.frontKeys.filter((key) => key !== "translationKey") : page.tpl.frontKeys;
 		for (const schema of schemas) {
 			if (!covers(schema, page.tpl.rel, tags, page.inCollections || collected.has(page.tpl))) continue;
 			matched.add(schema);
-			for (const problem of await check(schema, page.data, page.tpl.frontKeys, files, dirs.root)) {
+			for (const problem of await check(schema, page.data, frontKeys, files, dirs.root)) {
 				const key = `${file}\0${problem.message}\0${schema.name}`;
 				const group = groups.get(key);
 				if (group) group.items.push(paginated(page.data));

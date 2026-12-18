@@ -12,7 +12,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import * as api from "./api.ts";
 import type { Config, Dirs, Filter } from "./config.ts";
-import { dirsOf } from "./config.ts";
+import { dirsOf, isLocaleTag } from "./config.ts";
 import { excerpt, headings } from "./content.ts";
 import { bundledPath } from "./bundled.ts";
 import { buildNav, loadMkdocs, mkdocsFilters, relativeUrl, sitePath } from "./mkdocs.ts";
@@ -104,6 +104,8 @@ export interface Page {
 	/** Its own layout chain, when a computed `layout` that depends on the page chose it; otherwise it's its template's (`tpl.layouts`). */
 	layouts?: Layout[];
 }
+
+const NO_TRANSLATIONS = Object.freeze([]);
 
 /** The engines a file with extension `ext` runs through, unless its data says otherwise. */
 export function enginesFor(config: Config, ext: string): string[] {
@@ -235,12 +237,14 @@ export class Site {
 
 	/** What `ssqch build --profile` reports, and the `slow-call` warnings (src/profile.ts). */
 	profile: Profile;
+	private locales?: Map<string, string>;
 
 	constructor(config: Config, keepLayers = false) {
 		this.config = config;
 		this.dirs = dirsOf(config);
 		this.keepLayers = keepLayers;
 		this.profile = new Profile(config.profile);
+		this.locales = config.locales && new Map(config.locales.map((lang) => [lang.toLowerCase(), lang]));
 	}
 
 	/** A data file's value, timed with `--profile`. One that fetches can take a while on purpose, so it's no `slow-call`. */
@@ -538,7 +542,53 @@ export class Site {
 			add(await collectErrors(deferred.map((t) => () => this.expand(t, shallow))));
 		}
 		this.checkConflicts();
+		if (config.locales) this.groupTranslations(config.locales);
 		this.checkDoubleSlashes();
+	}
+
+	private groupTranslations(locales: string[]): void {
+		const groups = new Map<string, Map<string, { page: Page; url: string }>>();
+		const report = (page: Page, field: string, problem: string, level: "error" | "warning") => {
+			const file = this.display(page.tpl.input);
+			const message = `${file}${paginated(page.data)}: ${problem}`;
+			const at = isPlainObject(page.tpl.data.computed) && Object.hasOwn(page.tpl.data.computed, field) ? `computed.${field}` : undefined;
+			const location = { file, field, at };
+			if (level === "warning") warn(warning("translation", message, location));
+			else throw new BuildError(message, [errorOf("translation", message, location)]);
+		};
+		for (const page of this.pages) {
+			if (page.data.draft === true || page.url === null || !page.output?.endsWith(".html") || !Object.hasOwn(page.data, "translationKey")) continue;
+			const { translationKey: key } = page.data;
+			if (typeof key !== "string" || key.trim() === "") report(page, "translationKey", `\`translationKey\` must be a nonempty string, got ${show(key)}. Give every translation of this page the same key`, "error");
+			const lang: string | undefined = page.data.page.lang;
+			if (lang === undefined) {
+				const given = Object.hasOwn(page.data, "lang");
+				const fix = given ? "remove it and use a folder named for the language" : "put the page in a folder named for its language";
+				report(page, given ? "lang" : "translationKey", `\`translationKey\` ${show(key)} needs a configured language${given ? ` (got \`lang\` ${show(page.data.lang)})` : ""}. Set \`lang\` to one of ${locales.join(", ")} or ${fix}`, "error");
+				continue;
+			}
+			let group = groups.get(key);
+			if (!group) groups.set(key, group = new Map());
+			const earlier = group.get(lang);
+			if (earlier) {
+				const other = `${this.display(earlier.page.tpl.input)}${paginated(earlier.page.data)}`;
+				report(page, "translationKey", `duplicate \`translationKey\` ${show(key)} for language ${show(lang)}: ${other} (${earlier.url}) already uses it. Give each page in this language a different key`, "error");
+			}
+			group.set(lang, { page, url: page.url });
+		}
+		for (const [key, group] of groups) {
+			// The page, its collection item and the sitemap share the same group.
+			const translations = Object.freeze(locales.flatMap((lang) => {
+				const member = group.get(lang);
+				return member ? [Object.freeze({ lang, url: member.url })] : [];
+			}));
+			for (const { page } of group.values()) page.data.page.translations = translations;
+			const missing = locales.filter((lang) => !group.has(lang));
+			if (missing.length) {
+				const [{ page }] = group.values();
+				report(page, "translationKey", `\`translationKey\` ${show(key)} is missing translations for ${missing.join(", ")}`, "warning");
+			}
+		}
 	}
 
 	/**
@@ -1220,6 +1270,11 @@ export class Site {
 			if (incremental(this.config) && this.usesFileTime(tpl)) this.watchDates(page, `${tpl.input}\0${url === false ? null : url}`, ["date", "lastModified", "updated"]);
 			return page;
 		};
+		const pageLang = (data: Data): string | undefined => {
+			const slash = tpl.rel.indexOf("/");
+			const lang = Object.hasOwn(data, "lang") ? data.lang : slash >= 0 ? tpl.rel.slice(0, slash) : undefined;
+			return isLocaleTag(lang) ? this.locales?.get(lang.toLowerCase()) : undefined;
+		};
 
 		const pagination = isPlainObject(tpl.data.pagination) ? tpl.data.pagination : undefined;
 		let chunks: Array<unknown[] | undefined> = [undefined];
@@ -1250,6 +1305,7 @@ export class Site {
 			}
 			if (collections) data.collections = collections;
 			data.page = basePage(undefined, undefined, date);
+			if (this.locales) data.page.lang = pageLang(data);
 
 			// computed
 			const computed = tpl.data.computed;
@@ -1284,6 +1340,8 @@ export class Site {
 			}
 
 			// permalink
+			const lang = this.locales && pageLang(data);
+			if (this.locales) data.page.lang = lang;
 			let url: string | null;
 			const permalink = data.permalink;
 			if (permalink === false) url = null;
@@ -1320,6 +1378,7 @@ export class Site {
 			// `page.outputPath` is named as `page.inputPath` is, from the project root (`./dist/about/index.html`):
 			// the machine's whole path made a page that prints it another page on every machine.
 			data.page = basePage(url ?? false, output === null ? false : this.display(output), pageDate);
+			if (this.locales) Object.assign(data.page, { lang, translations: NO_TRANSLATIONS });
 			// Like js-yaml, front matter dates become real dates.
 			if (data.date !== undefined && data.date !== null) data.date = pageDate;
 			delete data.collections;
@@ -1471,7 +1530,10 @@ export class Site {
 		let found: ReturnType<typeof headings> | undefined;
 		// The page's own properties as they're defined, so a date watched while serving
 		// (`watchDates`) is read when something reads it, not by the copy.
-		return Object.defineProperties(Object.defineProperties({}, Object.getOwnPropertyDescriptors(page.data.page)), {
+		const properties = Object.getOwnPropertyDescriptors(page.data.page);
+		// A preliminary collection can keep this object before translation groups are complete.
+		if (this.locales) properties.translations = { enumerable: true, get: () => page.data.page.translations };
+		return Object.defineProperties(Object.defineProperties({}, properties), {
 			// Not remembered until the page has rendered: a read before that (from `computed`, which
 			// runs before any page renders) gets an empty list, and a later one the real headings.
 			headings: {

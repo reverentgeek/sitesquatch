@@ -2,8 +2,7 @@
 // absolute URL and, by default, its `page.lastModified` (or its date) as `<lastmod>`. Left out: pages with `sitemap: false`
 // in their data, 404 pages (`/404.html`, `/404/`), pages after the first of a list split into
 // pages (unless `paginated`), and URLs matching an `exclude` glob (`/drafts/**`). Ported from
-// `plugins/sitemap`. `alternates` (a page's translations, as hreflang links) is 0.8's: ssqch has
-// no languages of its own yet, so the site says what each page's are.
+// `plugins/sitemap`. A site's `alternates` callback can give its own hreflang links.
 import path from "node:path";
 import { BUILTINS } from "../config.ts";
 import type { Config, PageSummary } from "../config.ts";
@@ -60,10 +59,22 @@ BUILTINS.set("ssqch/sitemap", (config: Config, given) => {
 		const trimmed = url.replace(/\/+$/, "");
 		const withBase = trimmed.endsWith(config.base) ? trimmed : trimmed + config.base;
 		const entries: Array<[string, string, Array<[string, string]>]> = [];
+		const eligible = (p: PageSummary) => path.extname(p.outputPath) === ".html"
+			&& p.data.sitemap !== false
+			&& (paginated || !isLaterPage(p.data))
+			&& p.url !== "/404.html" && p.url !== "/404/"
+			&& !excluded(p.url);
+		const included = config.locales && !alternates ? pages.filter(eligible) : undefined;
+		const includedUrls = included && new Set(included.map((p) => p.url));
 		// A translation's `href` from the site's root gets the address and `base`, as `loc` does.
 		const absolute = (href: string) => (href.startsWith("/") ? withBase + href : href);
 		const linksOf = (p: PageSummary): Array<[string, string]> => {
-			if (!alternates) return [];
+			if (!alternates) {
+				if (!includedUrls) return [];
+				const links: Array<[string, string]> = [];
+				for (const { lang, url } of p.data.page.translations) if (includedUrls.has(url)) links.push([lang, absolute(url)]);
+				return links.length >= 2 ? links : [];
+			}
 			let out: unknown;
 			try { out = (alternates as (page: PageSummary) => unknown)(p); } catch (e) { bail(`alternates(), for ${p.url}: ${e instanceof Error ? e.message : String(e)}`); }
 			if (out === undefined || out === null) return [];
@@ -75,12 +86,8 @@ BUILTINS.set("ssqch/sitemap", (config: Config, given) => {
 				return [hreflang, absolute(href)] as [string, string];
 			});
 		};
-		for (const p of pages) {
-			if (path.extname(p.outputPath) !== ".html") continue;
-			if (p.data.sitemap === false) continue;
-			if (!paginated && isLaterPage(p.data)) continue;
-			if (p.url === "/404.html" || p.url === "/404/") continue;
-			if (excluded(p.url)) continue;
+		for (const p of included ?? pages) {
+			if (!included && !eligible(p)) continue;
 			// `page.lastModified` (with the `lastModified` setting), else the page's date.
 			entries.push([p.url, isoDay(toDate(p.data.page?.lastModified) ?? p.date), linksOf(p)]);
 		}

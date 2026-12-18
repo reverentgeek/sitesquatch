@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EngineCache, tomlKeyLine } from "./config.ts";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { EngineCache, loadConfig, tomlKeyLine } from "./config.ts";
+import { BuildError } from "./diagnostics.ts";
 
 // `sitesquatch.toml`'s errors point at the key that's wrong, as 0.7's TOML library did.
 test("a_sitesquatch_toml_error_has_its_key_s_line", () => {
@@ -13,6 +17,36 @@ test("a_sitesquatch_toml_error_has_its_key_s_line", () => {
 	assert.equal(tomlKeyLine(text, ["markdown"]), 8);
 	assert.equal(tomlKeyLine("budgets = { pages = [1] }\n", ["budgets", "pages"]), 1);
 	assert.equal(tomlKeyLine(text, ["theme"]), undefined);
+});
+
+test("toml locales keep their spelling and order and reject invalid tags at the setting", async () => {
+	const cwd = process.cwd();
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "ssqch-locales-"));
+	const file = path.join(root, "sitesquatch.toml");
+	const load = async (value: string) => {
+		fs.writeFileSync(file, `input = "src"\nlocales = ${value}\n`);
+		return loadConfig({ root, env: "production" });
+	};
+	try {
+		assert.deepEqual((await load('["es", "pt-BR", "zh-Hans-CN"]')).locales, ["es", "pt-BR", "zh-Hans-CN"]);
+		for (const [value, problem] of [
+			['[]', /nonempty array/],
+			['["en", "EN"]', /duplicates "en"/],
+			['["en_US"]', /must be a language tag/],
+			['["en/US"]', /must be a language tag/],
+			['["Ko"]', /must be a language tag/],
+			['["en\\n"]', /must be a language tag/],
+			['["x-default"]', /must be a language tag/],
+			['[2]', /must be a string/],
+		] as const) {
+			await assert.rejects(load(value), (e: unknown) => e instanceof BuildError
+				&& problem.test(e.message)
+				&& e.items?.[0]?.line === 2);
+		}
+	} finally {
+		process.chdir(cwd);
+		fs.rmSync(root, { recursive: true, force: true });
+	}
 });
 
 // `ssqch serve` builds again and again in one process: an engine's cache keeps what the last

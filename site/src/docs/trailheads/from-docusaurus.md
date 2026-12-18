@@ -20,7 +20,7 @@ Two examples are inspired by a real-world site: [`versioned-docs`](https://githu
 | `themeConfig.prism` | `markdown: { highlight: true }`; colors from `/highlight.css` and its `--hl-*` properties |
 | `prism.additionalLanguages` | Nothing to list for most: about 200 languages are built in, under Prism's names too (`jsx`, `tsx`, `jsonc`, `bash`). One that isn't is plain text, and the build warns once a build for each, with the page: give it `markdown: { highlight: { languages } }`, as a function that returns tokens, an alias (`{ "js-nocheck": "js" }`) or a `.sublime-syntax` file (`ssqch docs languages`) |
 | `onBrokenLinks: "throw"` | `linksPlugin()`: broken links and anchors fail production builds |
-| `i18n` | Not yet |
+| `i18n` | [`locales` and `translationKey`](../multilingual.md) group published pages for a language switcher and sitemap alternates. Keep locale routes through folders or permalinks and put translated UI strings in site data. |
 | Several docs instances (`@docusaurus/plugin-content-docs` with an `id` each) | A folder for each in the input, each with its own directory data and sidebar data |
 | `docs: { path: "../docs" }`, content outside the site's folder | A link in the input to it (`ln -s ../../docs src/docs`): the build reads through links, `ssqch serve` watches what they lead to, and `lastModified: "git"` dates the pages by their commits |
 | `remark-math` with `rehype-katex` | `markdown: { math: { render: "katex" } }` with the site's own `katex` (`npm install -D katex`): every formula is rendered while the site builds, as rehype-katex does, and the layout links KaTeX's stylesheet ([Math with KaTeX or MathJax](../markdown.md#math-with-katex-or-mathjax)). With `math: true` alone, the TeX stays for a script in the page |

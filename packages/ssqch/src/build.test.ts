@@ -5,8 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { asTextForTest as asText, commandLine, edgeCodeMentionsForTest as edgeCodeMentions, sameContentsForTest as sameContents } from "./build.ts";
-import { BuildError } from "./diagnostics.ts";
+import { asTextForTest as asText, build, commandLine, edgeCodeMentionsForTest as edgeCodeMentions, sameContentsForTest as sameContents } from "./build.ts";
+import { loadConfig } from "./config.ts";
+import { BuildError, fromError, Locator } from "./diagnostics.ts";
 import { BUILTIN_FILTERS, builtinFilters } from "./filters.ts";
 import { markdownEngine } from "./engines/markdown.ts";
 import { defaultMarkdownOptions } from "./markdown-options.ts";
@@ -40,6 +41,44 @@ test("an_engine_that_answers_with_something_other_than_text_is_one_clear_error",
 	}
 	await assert.rejects(asText(Promise.resolve(null), "liquid", "_includes/base.liquid"), (e: unknown) => e instanceof BuildError && e.message.includes("the `liquid` engine gave null instead of text"));
 	assert.equal(await asText(Promise.resolve("<p>Pine Cone Crunch</p>"), "edge", "index.edge"), "<p>Pine Cone Crunch</p>");
+});
+
+test("localized pages can use strict schemas and a bad computed key points to its paginated item", async () => {
+	const cwd = process.cwd();
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "ssqch-translation-schema-"));
+	const dir = path.join(root, "src", "en");
+	try {
+		fs.mkdirSync(dir, { recursive: true });
+		fs.writeFileSync(path.join(root, "ssqch.config.mjs"), `export default {
+			dirs: { input: "src" },
+			locales: ["en"],
+			schemas: { pages: { files: ["**/*.md"], fields: { title: "string" }, unknown: "error" } },
+			data: { items: [{ key: "pine", title: "Pine" }, { key: "", title: "Cedar" }] },
+		};`);
+		fs.writeFileSync(path.join(dir, "about.md"), "---\ntitle: About\ntranslationKey: about\n---\n# About\n");
+		const config = await loadConfig({ root, env: "production" });
+		await build(config);
+		fs.writeFileSync(path.join(dir, "catalog.md"), `---
+title: Catalog
+pagination: { data: items, size: 1, alias: item }
+computed:
+  translationKey: "{{ item.key }}"
+---
+# Catalog
+`);
+		await assert.rejects(build(config), (e: unknown) => {
+			const [issue] = fromError(e, "build", new Locator(root));
+			assert.equal(issue.code, "translation");
+			assert.equal(issue.field, "translationKey");
+			assert.equal(issue.line, 5);
+			assert.match(issue.message, /item 2 of items, "Cedar"/);
+			assert.match(issue.message, /must be a nonempty string/);
+			return true;
+		});
+	} finally {
+		process.chdir(cwd);
+		fs.rmSync(root, { recursive: true, force: true });
+	}
 });
 
 test("a_sites_commands_get_the_environment_ssqch_was_given", () => {

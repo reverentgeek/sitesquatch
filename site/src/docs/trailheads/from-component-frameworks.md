@@ -44,7 +44,7 @@ Moving one section at a time works: build the docs or blog with ssqch into a fol
 | `<Image>` / `gatsby-plugin-image` | `imagePlugin()`: every `<img>`, including Markdown images, becomes a responsive `<picture>` |
 | Astro's image `quality` (`<Image quality="high">`) | `imagePlugin()`'s `webpQuality`, `avifQuality` and `jpegQuality`: sharp's numbers, as Astro's are, one for each format across the site, with nothing per image. Astro's `low`, `mid`, `high` and `max` are 25, 50, 80 and 100. An image with no `quality` got sharp's defaults, so `imagePlugin({ formats: ["webp"], webpQuality: 80 })` is close to Astro's WebP (ssqch's own is 75). For other formats sharp's are `avifQuality: 50` with `avifEffort: 4`, and `jpegQuality: 80`, though ssqch writes JPEG with mozjpeg, so the same number isn't the same file ([Images](../images.md)) |
 | `@astrojs/rss`, `gatsby-plugin-feed` | `feedPlugin({ url })` from `ssqch/rss`: an Atom or RSS feed of a collection, no template ([A feed for a blog](../plugins.md#a-feed-for-a-blog)) |
-| i18n routing | Not built in: a folder per language, as [Multilingual sites](../multilingual.md) does, with the `multilingual` example to copy |
+| i18n routing | Keep a folder per language or set permalinks. [Multilingual sites](../multilingual.md) shows how to group translated pages at those routes and use them in a switcher and sitemap. |
 
 ## MDX and components
 

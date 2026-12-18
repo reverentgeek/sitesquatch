@@ -10,6 +10,7 @@
   pages:
     - configuring.md
     - data-files.md
+    - offline-fetch.md
     - plugins.md
     - images.md
     - writing-plugins.md
