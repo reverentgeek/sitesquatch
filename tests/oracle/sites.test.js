@@ -24,9 +24,12 @@ const DELIBERATE = {
 
 for (const site of sites()) {
 	const dir = path.join(site.local ? LOCAL_SNAPSHOTS : SNAPSHOTS, site.name);
-	const skip = site.local && (!site.available || !fs.existsSync(dir)) ? "not on this machine (run node freeze.js where it is)" : !fs.existsSync(dir) ? false : false;
+	const hasSnapshot = fs.existsSync(path.join(dir, "manifest.json"));
+	let skip = false;
+	if (site.local && !site.available) skip = "local checkout is missing";
+	else if (site.local && !hasSnapshot) skip = `local snapshot is missing (run node freeze.js ${site.name})`;
 	test(`${site.name} builds to its frozen output`, { skip, timeout: 600_000 }, () => {
-		assert.ok(fs.existsSync(dir), `no snapshot in ${path.relative(process.cwd(), dir)}: run node freeze.js ${site.name}`);
+		assert.ok(hasSnapshot, `no snapshot in ${path.relative(process.cwd(), dir)}: run node freeze.js ${site.name}`);
 		const allowed = DELIBERATE[site.name] ?? {};
 		const frozen = loadSnapshot(dir);
 		const diff = differences(frozen, snapshotOf(buildSite(site), site, frozen.version))

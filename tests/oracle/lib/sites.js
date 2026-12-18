@@ -43,19 +43,42 @@ export function sites() {
 			list.push({ name: `starter-${starter}-${engine}`, starter: { starter, engine }, env: { SOURCE_DATE_EPOCH: "1767225600", ...(starter === "docs" ? { SEARCH: "0" } : {}) }, prepare: (dir) => { init(dir, starter, engine); return dir; } });
 		}
 	}
-	const local = (name, from, { root = ".", extra = [], args = [], env = {} } = {}) => {
+	const local = (name, from, { root = ".", extra = [], args = [], env = {}, requiredInputs = [], requiredFiles, workspaces = [], rebaseLinks = [] } = {}) => {
 		const src = path.resolve(REPO, from);
-		list.push({ name, local: true, available: fs.existsSync(path.join(src, root)), args, env, prepare: (dir) => copyWorkingTree(src, dir, extra) && path.join(dir, root) });
+		const prepare = (dir) => {
+			for (const file of requiredInputs) {
+				const input = path.join(src, file);
+				if (!fs.existsSync(input)) throw new Error(`${name}: ${input} is missing. See tests/oracle/README.md for checkout setup.`);
+			}
+			copyWorkingTree(src, dir, { extra, workspaces, rebaseLinks });
+			return path.join(dir, root);
+		};
+		list.push({ name, local: true, available: fs.existsSync(path.join(src, root)), args, env, requiredFiles, prepare });
 	};
 	// The blog's assets come from PostCSS and esbuild (pnpm run build:css build:js) and its
 	// images from the cache; the copy takes both from the checkout as they are.
 	local("blog", "../blog", { extra: ["dist/assets", ".cache"], args: ["--env", "production"] });
 	local("trial-a11yproject", "../trials/a11yproject.com", { extra: [".cache"] });
 	local("trial-v8.dev", "../trials/v8.dev", { extra: [".cache"] });
-	// As its case study builds it (ssqch-case-study/scripts/ssqch-step.sh). Not frozen yet: its
-	// beforeBuild helper needs lit.dev's own SSR build (rollupout/server/ssr.js), which the
-	// checkout doesn't have; run lit.dev's build, then node freeze.js trial-lit.dev.
-	local("trial-lit.dev", "../trials/lit.dev", { root: "packages/lit-dev-content", extra: [".cache", "packages/lit-dev-content/.cache", "packages/lit-dev-content/rollupout"], env: { LITDEV_ENV: "local", NODE_OPTIONS: "--experimental-vm-modules --max_old_space_size=4096" } });
+	// The case study's generator step reads assets produced by Lit's prod:build:assets.
+	// The search writer locates the content workspace relative to its own module.
+	const litRoot = "packages/lit-dev-content";
+	const litSamples = `${litRoot}/samples/js`;
+	const litTools = "packages/lit-dev-tools-cjs";
+	const litBrowsers = path.resolve(REPO, "../trials/lit.dev/node_modules/.cache/ssqch-lit/ms-playwright");
+	local("trial-lit.dev", "../trials/lit.dev", {
+		root: litRoot,
+		extra: [`${litRoot}/rollupout`, litSamples, `${litRoot}/site/docs/unversioned`, `${litTools}/lib`],
+		workspaces: [litTools],
+		rebaseLinks: [litSamples],
+		requiredInputs: [`${litRoot}/rollupout/server/ssr.js`, litSamples, `${litRoot}/site/docs/unversioned`, `${litTools}/lib/search/plugin.js`, "packages/lit-dev-tools-esm/lib/configs.js", "node_modules/ssqch/package.json", "node_modules/playwright/package.json"],
+		env: {
+			LITDEV_ENV: "local",
+			NODE_OPTIONS: "--experimental-vm-modules --max_old_space_size=4096",
+			...(!process.env.PLAYWRIGHT_BROWSERS_PATH && fs.existsSync(litBrowsers) ? { PLAYWRIGHT_BROWSERS_PATH: litBrowsers } : {}),
+		},
+		requiredFiles: ["index.html", "searchIndex.json"],
+	});
 	return list;
 }
 
@@ -65,7 +88,7 @@ function init(dir, starter, engine) {
 }
 
 /** The files git would commit (tracked, and untracked but not ignored), `extra` ignored paths, and node_modules as links. */
-function copyWorkingTree(src, dir, extra) {
+function copyWorkingTree(src, dir, { extra, workspaces, rebaseLinks }) {
 	const files = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "-z"], { cwd: src, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }).split("\0").filter(Boolean);
 	for (const file of files) {
 		const from = path.join(src, file), to = path.join(dir, file);
@@ -76,8 +99,23 @@ function copyWorkingTree(src, dir, extra) {
 		else fs.copyFileSync(from, to);
 	}
 	for (const e of extra) {
-		const from = path.join(src, e);
-		if (fs.existsSync(from)) fs.cpSync(from, path.join(dir, e), { recursive: true });
+		const from = path.join(src, e), to = path.join(dir, e);
+		if (!fs.existsSync(from)) continue;
+		const rebase = rebaseLinks.includes(e);
+		fs.cpSync(from, to, { recursive: true, verbatimSymlinks: rebase });
+		if (!rebase) continue;
+		// Lit's generated samples link to absolute paths in the checkout. Point the copied
+		// links at the same files in the copy, using targets that survive another copy.
+		for (const entry of fs.readdirSync(to, { recursive: true, withFileTypes: true })) {
+			if (!entry.isSymbolicLink()) continue;
+			const link = path.join(entry.parentPath, entry.name);
+			const target = fs.readlinkSync(link);
+			if (!path.isAbsolute(target)) continue;
+			const rel = path.relative(src, target);
+			if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) continue;
+			fs.unlinkSync(link);
+			fs.symlinkSync(path.relative(path.dirname(link), path.join(dir, rel)), link);
+		}
 	}
 	// Every node_modules folder that isn't inside another, as a link (they're big, and not built).
 	const link = (rel) => {
@@ -86,12 +124,24 @@ function copyWorkingTree(src, dir, extra) {
 			const sub = path.join(rel, entry.name);
 			if (entry.name === "node_modules") {
 				fs.mkdirSync(path.join(dir, rel), { recursive: true });
-				fs.symlinkSync(path.join(src, sub), path.join(dir, sub), "junction");
+				const from = path.join(src, sub), to = path.join(dir, sub);
+				if (rel === "" && workspaces.length) linkWorkspaceModules(from, to, dir, workspaces);
+				else fs.symlinkSync(from, to, "junction");
 			} else if (files.some((f) => f.startsWith(sub + "/"))) link(sub);
 		}
 	};
 	link("");
-	return true;
+}
+
+/** Keep npm packages linked while resolving selected workspaces through the copied tree. */
+function linkWorkspaceModules(from, to, dir, workspaces) {
+	const copied = new Map(workspaces.map((workspace) => [path.basename(workspace), path.join(dir, workspace)]));
+	fs.mkdirSync(to, { recursive: true });
+	for (const name of fs.readdirSync(from)) {
+		const src = copied.get(name) ?? path.join(from, name);
+		const stat = fs.statSync(src, { throwIfNoEntry: false });
+		if (stat) fs.symlinkSync(src, path.join(to, name), stat.isDirectory() ? "junction" : "file");
+	}
 }
 
 /**
@@ -109,10 +159,26 @@ export function buildSite(site) {
 	const r = ssqch(["build", "--root", json.root, "--format", "json", ...(site.args ?? [])], { env: site.env, timeout: 600_000 });
 	let report = null;
 	try { report = JSON.parse(r.stdout); } catch { /* the failure is in the log */ }
+	const out = report?.output && path.resolve(json.root, report.output);
+	if (site.requiredFiles) {
+		if (!r.ok || !report?.ok) throw new Error(`${site.name}: the JSON build failed:\n${r.log}`);
+		checkOutput(json.root);
+	}
 	const text = fresh("-text");
 	const t = ssqch(["build", "--root", text.root, ...(site.args ?? [])], { env: site.env, timeout: 600_000 });
+	if (site.requiredFiles) {
+		if (!t.ok) throw new Error(`${site.name}: the text build failed:\n${t.log}`);
+		checkOutput(text.root);
+	}
 	const summary = normalizeLog(t.log, text);
-	return { ok: r.ok, log: r.log, report, out: report?.output && path.resolve(json.root, report.output), root: json.root, dir: json.dir, summary, textOk: t.ok };
+	return { ok: r.ok, log: r.log, report, out, root: json.root, dir: json.dir, summary, textOk: t.ok };
+
+	function checkOutput(root) {
+		for (const file of site.requiredFiles) {
+			const stat = report?.output && fs.statSync(path.resolve(root, report.output, file), { throwIfNoEntry: false });
+			if (!stat?.isFile() || !stat.size) throw new Error(`${site.name}: the build did not write ${file} in ${root}`);
+		}
+	}
 }
 
 // ---- normalizing ------------------------------------------------------------------------------
@@ -157,7 +223,10 @@ export function normalizeLog(stderr, build) {
 	return normalizeText(imageSizes(stderr.split(/\r?\n/)
 		// `Encoded` lines come as each picture's encodes finish, in whatever order that is.
 		.filter((line) => !line.startsWith("[ssqch] Writing") && !line.startsWith("[ssqch] Encoded") && !/^\s*Time\s/.test(line))
-		.map((line) => line.replaceAll(build.root, "<root>").replaceAll(build.dir, "<root>").replace(/\b\d+(\.\d+)? ?(µs|ms|s)\b/g, "<time>")))
+		.map((line) => line.replaceAll(build.root, "<root>").replaceAll(build.dir, "<root>").replace(/\b\d+(\.\d+)? ?(µs|ms|s)\b/g, "<time>"))
+		// Lit's gzip ratio uses the size of the last file whose compression finished.
+		.map((line) => line.replace(/^(\[Compress\] Processed .* in )\d+(\.\d+)? seconds$/, "$1<time>")
+			.replace(/^(\[Compress\] Created \d+ \.gz files) \/ Ratio .*$/, "$1")))
 		.join("\n").trim() + "\n");
 }
 

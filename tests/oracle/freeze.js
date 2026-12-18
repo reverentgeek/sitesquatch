@@ -21,7 +21,7 @@ console.log(`Freezing with ${BIN} (${expectedVersion()})`);
 let failed = 0;
 for (const site of sites()) {
 	if (only.length && !only.includes(site.name)) continue;
-	if (site.local && !site.available) { console.log(`  ${site.name}: not on this machine, skipped`); continue; }
+	if (site.local && !site.available) { console.log(`  ${site.name}: local checkout is missing, skipped`); continue; }
 	const first = buildSite(site);
 	const a = snapshotOf(first, site);
 	const b = snapshotOf(buildSite(site), site);

@@ -31,6 +31,35 @@ Each site is copied to a temporary folder (an example's folder; a starter from `
 
 Compared, after normalizing: every output file (text byte for byte, binaries by SHA-256, links by target), the JSON report without `durationMs`, `timings` and absolute paths and with `written` sorted, the summary without `Writing` lines, the `Time` line and durations, and for starters the files `init` wrote. The implementation's version becomes `{{version}}` wherever it follows `SiteSquatch `, `ssqch ` or `ssqch@`, so a snapshot fits the next version, and the report's byte count for pages is counted as if the version were as long as the one that froze the snapshot (a starter's footer prints it), so 0.7.0's snapshots fit `0.8.0-dev`. The build summary's sizes, in tenths of a kilobyte, aren't adjusted. `freeze.js` builds every site twice and refuses one whose builds differ.
 
+### Optional lit.dev trial
+
+Put the existing exact ssqch port from the lit.dev case study in `../trials/lit.dev` relative to the ssqch repository root. It includes the case study's working-tree changes under `packages/lit-dev-content` and its modified lockfile. If the trial needs dependencies or generated inputs, run the corresponding commands from the trial root.
+
+```sh
+npm ci --ignore-scripts
+npm run build --workspace lit-dev-tools-cjs
+npm run prod:build:assets --workspace lit-dev-content
+```
+
+The oracle links the installed dependencies and copies the site's `rollupout/` (including `server/ssr.js`), `samples/js/` and `site/docs/unversioned/` into each build's temporary folder. It also copies `packages/lit-dev-tools-cjs/lib/` and points the workspace link at that copy because the search writer locates its output relative to its own module. Absolute sample symlinks into the checkout are rewritten to point at the corresponding files in the temporary copy.
+
+The code highlighter needs Chromium for the trial's Playwright. On Apple Silicon macOS, the case study's shim uses a Chrome for Testing already in `~/Library/Caches/ms-playwright`. If that cache has no Chrome for Testing, populate it with `npx playwright@latest install chromium`. Run this from the trial root after installing dependencies to put the shim where the oracle finds it.
+
+```sh
+CASE_STUDY_CACHE="$PWD/node_modules/.cache/ssqch-lit" bash -c '. ssqch-case-study/scripts/env.sh'
+```
+
+On a system that runs the trial's pinned Chromium, install it with `npm exec -- playwright install chromium` from the trial root. The oracle also honors an explicit `PLAYWRIGHT_BROWSERS_PATH`.
+
+Before freezing the first baseline, check the output against the exact port in the case study. Its known-good build has 332 HTML pages and 2,667 output entries in total, including 33 symlinks. These counts are a reference for reviewing the baseline. The oracle compares the resulting snapshot and checks compressed files by hash. The compression log normalization removes only the elapsed time and the gzip ratio and savings calculated from the last file to finish.
+
+From `tests/oracle/`, freeze the verified baseline in the gitignored `snapshots-local/trial-lit.dev/` and run the focused check.
+
+```sh
+node freeze.js trial-lit.dev
+node --test --test-name-pattern='^trial-lit\.dev builds' sites.test.js
+```
+
 ## Changing a site's output
 
 The committed snapshots are what ssqch 0.7.0 built, the reference 0.8 was held to, except where 0.8 changed a site's output on purpose. There are two ways to record a change like that, and both go in `CHANGELOG.md` too:
