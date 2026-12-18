@@ -134,6 +134,8 @@ test("init_starts_a_docs_site", async () => {
 	}
 	// The same pages, whichever language the templates are in.
 	const check = async (dir, engine) => {
+		const agents = read(dir, "AGENTS.md");
+		assert.ok(Buffer.byteLength(agents) <= 1536 && agents.includes("`sidebar: false`"), agents);
 		const r = await ssqchAsync(["build", "--root", dir], { env: NO_SEARCH });
 		assert.ok(r.ok, `${engine}: ${r.log}`);
 		assert.ok(r.log.includes(", 0 broken") && !r.log.includes("warn"), `${engine}: ${r.log}`);
@@ -167,7 +169,9 @@ test("init_starts_a_docs_site", async () => {
 	r = ssqch(["new", "--root", d, "docs/guides", "--title", "Search"]);
 	assert.deepEqual([r.ok, r.log], [true, "Created src/docs/guides/search.md from src/_blueprints/docs.md. Fresh tracks: fill in its fields, then build.\n"]);
 	r = ssqch(["build", "--root", d], { env: NO_SEARCH });
-	assert.ok(r.ok && !r.log.includes("warn") && rd("docs/guides/search/index.html").includes("<title>Search | Squatch Docs</title>"), r.log);
+	// DELIBERATE: a published docs page missing from the sidebar now warns and still builds.
+	// Re-froze all six docs starters for the generated check and the instructions it adds.
+	assert.ok(r.ok && r.stderr.includes("src/docs/guides/search.md (/docs/guides/search/) is missing from the sidebar") && rd("docs/guides/search/index.html").includes("<title>Search | Squatch Docs</title>"), r.log);
 	assert.ok(isFile(dir, "dist/assets/docs.js") && isFile(dir, "dist/highlight.css"));
 	// DELIBERATE (0.18.0): a title with nothing in it stops the build, as a missing one does. "string"
 	// took `title: ""`, and the page built with an empty heading (the Mac control run, 2026-12-02).
@@ -194,6 +198,41 @@ test("init_starts_a_docs_site", async () => {
 	r = ssqch(["init", other, "--starter", "shop"]);
 	assert.ok(!r.ok && r.log.includes("--starter shop: not a starter (use site or docs)"), r.log);
 	assert.ok(!fs.existsSync(other));
+});
+
+test("init_docs_checks_published_sidebar_urls", () => {
+	const dir = fresh("init-docs-nav");
+	const started = ssqch(["init", dir, "--starter", "docs"]);
+	assert.ok(started.ok, started.log);
+
+	const build = () => {
+		const r = ssqch(["build", "--root", dir, "--base", "/repo/", "--env", "development", "--format", "json"], { env: NO_SEARCH });
+		assert.ok(r.ok, r.log);
+		return JSON.parse(r.stdout).warnings.map(({ message }) => message);
+	};
+	assert.deepEqual(build(), []);
+
+	const nav = read(dir, "src/_data/nav.yml");
+	const missing = "src/docs/guides/cedar.md";
+	const entry = "    - { title: Cedar, url: /trails/cedar/ }\n";
+	write(dir, {
+		[missing]: "---\ntitle: Cedar\npermalink: /trails/cedar/\n---\nCedar Trail\n",
+		"src/docs/guides/unlisted.md": "---\ntitle: Unlisted\nsidebar: false\n---\nUnlisted Trail\n",
+		"src/docs/guides/draft.md": "---\ntitle: Draft\ndraft: true\n---\nDraft Trail\n",
+		"src/docs/guides/unpublished.md": "---\ntitle: Unpublished\npermalink: false\n---\nUnpublished Trail\n",
+		// This uses collections before rendering, so the callback runs twice in the same build.
+		"src/other.md": "---\ncomputed:\n  title: '{{ collections.all | length }}'\n---\nOther\n",
+		"src/_data/nav.yml": nav + "    - { title: Deploying again, url: /docs/guides/deploying/ }\n",
+	});
+	const warnings = build();
+	assert.equal(warnings.length, 2, warnings.join("\n"));
+	assert.match(warnings[0], /src\/_data\/nav\.yml: sidebar lists \/docs\/guides\/deploying\/ more than once\. Keep one entry/);
+	assert.match(warnings[1], /src\/_data\/nav\.yml: src\/docs\/guides\/cedar\.md \(\/trails\/cedar\/\) is missing from the sidebar\. Add its URL or set sidebar: false/);
+	assert.ok(isFile(dir, "dist/trails/cedar/index.html") && isFile(dir, "dist/docs/guides/unlisted/index.html") && isFile(dir, "dist/docs/guides/draft/index.html"));
+
+	write(dir, { "src/_data/nav.yml": nav + entry });
+	assert.deepEqual(build(), []);
+	assert.ok(read(dir, "dist/trails/cedar/index.html").includes('href="/repo/trails/cedar/" aria-current="page"'));
 });
 
 test("init_rejects_an_unknown_engine", () => {
@@ -327,6 +366,7 @@ test("init_starters_canonical_links_keep_the_base", async () => {
 		assert.ok(r.ok, r.log);
 		r = await ssqchAsync(["build", "--root", dir, "--base", "/repo/"], { env: NO_SEARCH });
 		assert.ok(r.ok, `${starter} in ${engine}: ${r.log}`);
+		if (starter === "docs") assert.ok(!r.stderr.includes("src/_data/nav.yml"), `${engine}: ${r.log}`);
 		const home = read(dir, "dist/index.html");
 		assert.ok(home.includes("<link rel=\"canonical\" href=\"https://example.com/repo/\">"), `${starter} in ${engine}: ${home}`);
 	});

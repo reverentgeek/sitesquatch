@@ -145,6 +145,8 @@ ssqch diff .cache/ssqch/baseline/ref-1 dist --exact --ignore '(styles|runtime~ma
 
 What ssqch builds itself (its own templates, Markdown and highlighting) is a different theme's markup, so measure it with `ssqch diff --text`, which compares each page's words.
 
+When a changed slug retires a published URL and the new host reads `_redirects`, use the same two builds to [check redirects and bookmarks](../checking-a-url-move.md).
+
 ## Starting point
 
 `ssqch init --starter docs` creates a docs site with a sidebar, a table of contents, tabs, notes and search, to move your pages into. To check the move, build both sites and run `ssqch diff build dist`.

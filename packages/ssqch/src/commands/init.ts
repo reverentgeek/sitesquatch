@@ -59,7 +59,7 @@ const DOCS_STARTER: Array<[string, string]> = [
  * to the starter's config.
  */
 // `title` is a rule (a title with words in it), which `ssqch types` writes as `any`.
-export const DOCS_SCHEMAS: Array<[name: string, typescript: string]> = [["docs", "{\n\t\t\ttitle: any;\n\t\t\tdescription?: string;\n\t\t\tdate?: Date | string;\n\t\t}"]];
+export const DOCS_SCHEMAS: Array<[name: string, typescript: string]> = [["docs", "{\n\t\t\ttitle: any;\n\t\t\tdescription?: string;\n\t\t\tdate?: Date | string;\n\t\t\tsidebar?: boolean;\n\t\t}"]];
 
 /** What `ssqch init --starter` can create. */
 export const STARTERS = ["site", "docs"];
@@ -148,12 +148,13 @@ export function agentsMd(site?: { starter: string; engine: string }): string {
 	let files: string;
 	if (site) {
 		const language = { njk: "Nunjucks", edge: "Edge", liquid: "Liquid", hbs: "Handlebars", ejs: "EJS" }[site.engine] ?? "Jinja";
-		const pages = site.starter === "docs" ? "`src/docs/` has the pages (Markdown, with `src/_data/nav.yml` for the sidebar)" : "`src/posts/` has the posts and `src/` the other pages (Markdown)";
-		files = `\`ssqch.config.js\` is the config. ${pages}, \`src/_includes/\` the layouts and templates (${language}), \`src/_data/\` the global data and \`src/_blueprints/\` the blueprints for new pages. \`dist/\` is the build: don't edit it.`;
+		files = site.starter === "docs"
+			? `\`ssqch.config.js\` is the config. \`src/docs/\` has the Markdown pages, \`src/_includes/\` the ${language} templates, \`src/_data/\` the data and \`src/_blueprints/\` the blueprints. Don't edit \`dist/\`.`
+			: `\`ssqch.config.js\` is the config. \`src/posts/\` has the posts and \`src/\` the other pages (Markdown), \`src/_includes/\` the layouts and templates (${language}), \`src/_data/\` the global data and \`src/_blueprints/\` the blueprints for new pages. \`dist/\` is the build: don't edit it.`;
 	} else {
 		files = "`ssqch.config.js` (or `sitesquatch.toml`) is the config, and its `dirs` say where the pages, layouts (`_includes/`), global data (`_data/`) and the build are. Don't edit the build.";
 	}
-	const newPage = !site ? "`ssqch new <folder> --title \"...\"`, from a blueprint in `_blueprints/`" : site.starter === "docs" ? "`ssqch new docs/guides --title \"...\"` (then list it in `src/_data/nav.yml`)" : "`ssqch new posts --title \"...\"`";
+	const newPage = !site ? "`ssqch new <folder> --title \"...\"`, from a blueprint in `_blueprints/`" : site.starter === "docs" ? "`ssqch new docs/guides --title \"...\"` (then list it once in `src/_data/nav.yml` or set `sidebar: false` in front matter)" : "`ssqch new posts --title \"...\"`";
 	const out = site ? "dist" : "<output>";
 	return `# A SiteSquatch site
 

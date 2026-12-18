@@ -20,6 +20,17 @@ The layout and home page are [Jinja](template-languages.md#jinja-and-nunjucks) t
 
 Writing documentation? `ssqch init my-docs --starter docs` creates a docs site instead: a light and dark switch, a sidebar, breadcrumbs and previous/next links from one `nav.yml`, a table of contents on each page, notes and tabs, highlighted code, a schema that checks each page's front matter, the link checker, and Pagefind search on every production build. The pages are plain HTML that reads fine without JavaScript (a small script turns tab sections into tabs), and every file is yours to edit: there's no theme package underneath.
 
+## Checking the docs sidebar
+
+> [!NOTE]
+> **Not released yet.** This ships with the next version of ssqch.
+
+New sites from `ssqch init --starter docs` warn during `ssqch build` and `ssqch serve` when a published page from `src/docs/` is missing from `src/_data/nav.yml` or the sidebar lists the same URL more than once. The build continues, and a JSON build report lists the warnings in `warnings`. The missing-entry check uses collections, which omit pages with `excludeFromCollections: true` and include only the first pagination URL by default.
+
+For a missing page, add its URL to a group's `pages` list, for example `- { title: Search, url: /docs/guides/search/ }`. Use the URL shown in the warning, which includes any custom permalink and leaves off the site's `base`. For a duplicate, keep one entry. To publish a page and deliberately leave it off the sidebar, omit its entry and put `sidebar: false` in its front matter. Drafts and pages with `permalink: false` don't need an entry.
+
+## Build a site by hand
+
 To see how the pieces fit, here's a small site built by hand: a home page that lists posts. This is all of it:
 
 ```text

@@ -19,6 +19,38 @@ function build(files: Record<string, string>): string {
 	return dir;
 }
 
+test("redirect_checks_follow_removed_urls_to_files_outside_the_diff", async () => {
+	const before = build({ "old/cedar/index.html": '<h2 id="trail">Cedar</h2>', "old/pine/index.html": "Pine" });
+	const after = build({ "new/cedar/index.html": '<h2 id="trail">Cedar</h2>', "_redirects": "/old/* /moved/:splat 301\n/moved/* /new/:splat 301\n" });
+	const selection = { only: [globToRegExp("old/**")], exclude: [globToRegExp("old/pine/**")] };
+	const unchecked = await compare(before, after, options(selection));
+	assert.deepEqual(unchecked.redirects, { "/old/cedar/": "/moved/:splat" });
+	assert.equal(Object.hasOwn(diffJson(unchecked, 0), "redirectChecks"), false);
+	assert.match(diffText(unchecked, 0, false), /\(redirected to \/moved\/:splat\)/);
+	const checked = await compare(before, after, options({ ...selection, checkRedirects: true, exact: true, ungrouped: true, ignore: [/trail/g] }));
+	assert.deepEqual(checked.removed, ["/old/cedar/"]);
+	assert.deepEqual(checked.redirects, unchecked.redirects);
+	assert.deepEqual(diffJson(checked, 0).redirectChecks, [{ from: "/old/cedar/", to: "/new/cedar/", chain: ["/old/cedar/", "/moved/cedar/", "/new/cedar/"], status: "ok" }]);
+	assert.match(diffText(checked, 0, false), /Redirect checks \(1\)\n  \/old\/cedar\/ -> \/moved\/cedar\/ -> \/new\/cedar\/ \(ok\)/);
+	assert.doesNotMatch(diffText(checked, 0, false), /redirected to/);
+});
+
+test("redirect_checks_are_reported_even_with_no_differences_or_collapsed_removals", async () => {
+	const before = build(Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`img/AbcDefGhi${i}-256.jpg`, "Pine"])));
+	const after = build({ "_redirects": "/img/* /missing/:splat 301" });
+	const enabled = options({ checkRedirects: true, exact: true });
+	const same = await compare(before, before, enabled);
+	assert.equal(isSame(same), true);
+	assert.deepEqual(diffJson(same, 0).redirectChecks, []);
+	assert.match(diffText(same, 0, false), /Redirect checks \(0\)/);
+	const report = await compare(before, after, enabled);
+	assert.equal(isSame(report), false);
+	assert.equal(report.redirectChecks?.length, 6);
+	assert.match(diffText(report, 0, false), /6 images named by an id/);
+	assert.match(diffText(report, 0, false), /Redirect checks \(6\)/);
+	assert.match(diffText(report, 0, false), /\/img\/AbcDefGhi5-256\.jpg -> \/missing\/AbcDefGhi5-256\.jpg \(missing(?:\)|:)/);
+});
+
 test("html_is_compared_as_tags_and_text", () => {
 	const t = tokens("<p class=\"a\">Hello\n   <b>big</b> world</p>\n<pre>  keep\n    this</pre><!-- c --><script>let a = '<p>';</script>");
 	assert.deepEqual(t.map((x) => [x.tag, x.text]), [

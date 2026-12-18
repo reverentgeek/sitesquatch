@@ -265,14 +265,19 @@ function writeTypes(dir: string): void {
 	const dts = fs.readFileSync(path.join(PACKAGE, "bundled/ssqch.d.ts"), "utf8").split("\n");
 	const first = dts.findIndex((line) => line.startsWith("declare module "));
 	fs.mkdirSync(dir, { recursive: true });
-	fs.writeFileSync(path.join(dir, "globals.d.ts"), `${dts.slice(0, first).join("\n").trimEnd()}\n`);
+	// Inherit the index signature so these globals can merge with a site's generated types.
+	const globals = dts.slice(0, first).join("\n").trimEnd()
+		.replace("\tinterface ProcessEnv {", "\tinterface ProcessEnv extends Record<string, string | undefined> {")
+		.replace("\n\t\t[name: string]: string | undefined;", "");
+	fs.writeFileSync(path.join(dir, "globals.d.ts"), `${globals}\n`);
 	for (let i = first; i < dts.length; i++) {
 		const open = /^declare module "([^"]+)" \{$/.exec(dts[i]);
 		if (!open) continue;
 		const end = dts.findIndex((line, j) => j > i && line === "}");
 		if (end < 0) throw new Error(`ssqch.d.ts: declare module "${open[1]}" has no closing brace`);
 		const name = open[1] === "ssqch" ? "index" : moduleFile(open[1]);
-		const body = dts.slice(i + 1, end).map((line) => line.replace(/^\t/, "")).join("\n");
+		// A private value needs an explicit declaration once it leaves the ambient module.
+		const body = dts.slice(i + 1, end).map((line) => line.replace(/^\t/, "").replace(/^(const|let|var) /, "declare $1 ")).join("\n");
 		fs.writeFileSync(path.join(dir, `${name}.d.ts`), `// ${open[1]}: from ssqch.d.ts, the types \`ssqch types\` writes.\n/// <reference path="./globals.d.ts" />\n${body}\n`);
 		i = end;
 	}

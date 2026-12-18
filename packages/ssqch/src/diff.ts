@@ -22,10 +22,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { BuildError, bail } from "./diagnostics.ts";
 import { buildFiles, urlOf } from "./footprint.ts";
-import { redirectRules, ruleFor } from "./modules/links.ts";
+import { parseRedirectRules, redirectRules, ruleFor } from "./modules/links.ts";
 import { diffOps } from "./myers.ts";
 import { compareText } from "./paths.ts";
 import { firstChars, quoted } from "./quote.ts";
+import type { RedirectCheck } from "./redirect-check.ts";
 import { bytes, count } from "./report.ts";
 import * as voice from "./voice.ts";
 
@@ -36,6 +37,8 @@ export interface DiffOptions {
 	ignore: RegExp[];
 	/** List each file with all its changes, without groups (`--ungrouped`). */
 	ungrouped?: boolean;
+	/** Follow `_redirects` for removed URLs and check the destinations in the second build. */
+	checkRedirects?: boolean;
 	/** Only compare files whose path (from the build's root, with `/`) matches one of these. */
 	only: RegExp[] | undefined;
 	/** `--only` as it was given, for the error when it matches nothing. */
@@ -116,6 +119,8 @@ export interface DiffReport {
 	removed: string[];
 	/** Each removed URL the second build's `_redirects` sends on, and where. */
 	redirects: Record<string, string>;
+	/** Redirect chains and their results, when requested. */
+	redirectChecks?: RedirectCheck[];
 	changed: FileDiff[];
 	/** Changes on more than one file, the most files first. Empty with `--ungrouped`. */
 	groups: DiffGroup[];
@@ -931,17 +936,30 @@ export async function compare(before: string, after: string, options: DiffOption
 	const a = keyed(keep(listA), options.exact);
 	const b = keyed(keep(listB), options.exact);
 	const report: DiffReport = { before, after, exact: options.exact, added: [], removed: [], redirects: {}, changed: [], groups: [], unchangedPages: 0, unchangedFiles: 0 };
-	for (const key of a.keys()) if (!b.has(key)) report.removed.push(urlOf(key));
-	// A removed page the second build redirects isn't gone for a visitor: say where it goes.
+	const removedFiles: Array<{ url: string; file: string }> | undefined = options.checkRedirects ? [] : undefined;
+	for (const key of a.keys()) {
+		if (b.has(key)) continue;
+		const url = urlOf(key);
+		report.removed.push(url);
+		removedFiles?.push({ url, file: a.get(key)! });
+	}
+	let redirectsText: string | undefined;
+	if (removedFiles) {
+		const { checkRedirects, readOutputRedirects } = await import("./redirect-check.ts");
+		redirectsText = readOutputRedirects(after, listB) ?? "";
+		report.redirectChecks = checkRedirects(before, after, removedFiles, listB, redirectsText);
+	}
+	// Record the first matching redirect as written for the original report.
 	if (report.removed.length) {
 		// Under a base (`/repo/`), the lines have it and the build's own paths don't: the first folder
 		// every line starts with, when the build has no such folder, is the base, and comes off before
 		// a removed page is compared with them (the 2026-11-24 review: `/repo/old/ /repo/new/ 301`
 		// didn't count for a removed `/old/`).
-		const raw = redirectRules(after, "");
+		const rules = (base: string) => redirectsText === undefined ? redirectRules(after, base) : parseRedirectRules(redirectsText, base);
+		const raw = rules("");
 		const firsts = new Set(raw.map((r) => /^\/([^/*]+)\//.exec(r.from)?.[1]));
 		const only = firsts.size === 1 ? [...firsts][0] : undefined;
-		const based = only !== undefined && !fs.existsSync(path.join(after, only)) ? redirectRules(after, `/${only}`) : undefined;
+		const based = only !== undefined && !fs.existsSync(path.join(after, only)) ? rules(`/${only}`) : undefined;
 		for (const url of report.removed) {
 			// The page is gone from the second build, so the first line that covers it is the one
 			// a host follows, and a 4xx line (a catch-all to the 404 page) isn't a redirect. The
@@ -1282,14 +1300,25 @@ function groupsText(groups: DiffGroup[], limit: number, paint: Paint, heading: s
 	return out;
 }
 
-/** The report for a terminal. `lines` is how many changed lines to show for each file (0 for all of them). */
+function redirectChecksText(checks: RedirectCheck[] | undefined): string {
+	if (checks === undefined) return "";
+	let out = `\nRedirect checks (${checks.length})\n`;
+	for (const check of checks) {
+		const reason = check.reason ? `: ${check.reason}` : "";
+		const ids = check.missingIds?.length ? `. Missing IDs: ${check.missingIds.join(", ")}` : "";
+		out += `  ${check.chain.join(" -> ")} (${check.status}${reason}${ids})\n`;
+	}
+	return out;
+}
+
+/** The report for a terminal. `limit` is how many changed lines to show for each file (0 for all of them). */
 export function diffText(report: DiffReport, limit: number, color: boolean): string {
 	const paint = (code: string, s: string) => (color ? `\x1b[${code}m${s}\x1b[0m` : s);
 	let out = `Comparing ${report.before} with ${report.after}\n`;
 	out += report.exact ? "Comparing bytes (--exact).\n" : IGNORING;
 	const pageUrl = isPageUrl;
 	const unchanged = `${plural(report.unchangedPages, "page", "pages")} and ${plural(report.unchangedFiles, "other file", "other files")}`;
-	if (isSame(report)) return `${out}\nNo differences: ${unchanged} are the same. The stump has not moved.\n`;
+	if (isSame(report)) return `${out}${redirectChecksText(report.redirectChecks)}\nNo differences: ${unchanged} are the same. The stump has not moved.\n`;
 	if (report.added.length) {
 		out += `\nAdded (${report.added.length})\n`;
 		for (const line of listed(report.added, "+")) out += paint("32", line);
@@ -1298,9 +1327,10 @@ export function diffText(report: DiffReport, limit: number, color: boolean): str
 		out += `\nRemoved (${report.removed.length})\n`;
 		for (const line of listed(report.removed, "-")) {
 			const url = line.slice(4, -1);
-			out += paint("31", Object.hasOwn(report.redirects, url) ? `${line.slice(0, -1)} (redirected to ${report.redirects[url]})\n` : line);
+			out += paint("31", report.redirectChecks === undefined && Object.hasOwn(report.redirects, url) ? `${line.slice(0, -1)} (redirected to ${report.redirects[url]})\n` : line);
 		}
 	}
+	out += redirectChecksText(report.redirectChecks);
 	if (report.changed.length) out += `\nChanged (${report.changed.length})\n`;
 	const grouped = report.groups.length > 0;
 	if (grouped) {
@@ -1364,6 +1394,7 @@ export function diffJson(report: DiffReport, limit: number): Record<string, unkn
 		added: report.added,
 		removed: report.removed,
 		redirects: report.redirects,
+		...(report.redirectChecks === undefined ? {} : { redirectChecks: report.redirectChecks }),
 		changed,
 		// Each change on more than one file, the most files first; a file's `groups` are places in this list.
 		groups: report.groups.map((g) => ({ files: g.urls.length, urls: g.urls, same: g.same, match: g.match, kind: g.kind, hunk: g.hunk, ...(g.known ? { known: g.known } : {}) })),

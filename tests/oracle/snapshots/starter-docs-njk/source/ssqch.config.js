@@ -23,6 +23,16 @@ const navIndex = (page) => {
   return i === -1 ? navPages.length : i;
 };
 
+// Collection-dependent pages can cause an early collection pass. Say each warning once per build.
+/** @type {Set<string>} */
+const sidebarWarnings = new Set();
+/** @param {string} message */
+function warnSidebar(message) {
+  if (sidebarWarnings.has(message)) return;
+  sidebarWarnings.add(message);
+  console.warn(`warn: src/_data/nav.yml: ${message}`);
+}
+
 // Search is Pagefind (https://pagefind.app), which indexes the built pages:
 // on every production build (ssqch build, and so npm run build and a host's
 // build), pinned, so every build gets the same one. It's a program of its own
@@ -65,13 +75,29 @@ export default defineConfig(({ env }) => ({
   // Highlight code while building; pages link /highlight.css.
   markdown: { highlight: true },
 
+  beforeBuild: () => sidebarWarnings.clear(),
+  collections: {
+    checkSidebar: (pages) => {
+      const listed = new Set();
+      for (const { url } of navPages) {
+        if (listed.has(url)) warnSidebar(`sidebar lists ${url} more than once. Keep one entry.`);
+        listed.add(url);
+      }
+      for (const { url, inputPath, data } of pages.byGlob("src/docs/**/*")) {
+        if (url && data.draft !== true && data.sidebar !== false && !listed.has(url)) {
+          warnSidebar(`${inputPath.replace(/^\.\//, "")} (${url}) is missing from the sidebar. Add its URL or set sidebar: false in the page's front matter.`);
+        }
+      }
+    },
+  },
+
   // Every page in src/docs/ needs a title with words in it: "string" alone takes
   // title: "", which builds a page with an empty heading. A page can have a date
   // (2026-11-22), checked as one. A misspelled front matter key is a warning.
   schemas: {
     docs: {
       files: "docs/**/*.md",
-      fields: { title: (title) => (typeof title === "string" && title.trim() !== "") || "needs some text", description: "string?", date: "date?" },
+      fields: { title: (title) => (typeof title === "string" && title.trim() !== "") || "needs some text", description: "string?", date: "date?", sidebar: "boolean?" },
       unknown: "warn",
     },
   },

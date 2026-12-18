@@ -59,6 +59,8 @@ In `sitesquatch.toml`, a schema is a table: `[schemas.posts]` with `fields = { t
 > [!NOTE]
 > **Not released yet.** This ships with the next version of ssqch.
 
+[Validating a catalog](validating-a-catalog.md) walks through a keyed list, errors with source lines, generated types and one page per record.
+
 Use a data schema when pages share a catalog, spreadsheet, or API response. The schema checks the effective global data after the config and data files have been merged, before pagination and computed page data run. It checks each record once, even if the site has zero pages. Loader and config code run before this check. Use [`dataError()`](data-files.md#reporting-source-locations) inside a loader when it needs to report a problem before it can return data.
 
 Start with this catalog in `src/_data/catalog.yml`.

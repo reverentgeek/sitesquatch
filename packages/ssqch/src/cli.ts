@@ -101,6 +101,7 @@ const COMMANDS: Array<Command & { stage?: number; own?: boolean }> = [
 			{ long: "exact", help: "Compare bytes: don't match fingerprinted files or ignore whitespace" },
 			{ long: "ungrouped", help: "List each file with all its changes, without grouping the ones shared by several files" },
 			{ long: "text", help: "Compare the article text of each page, word by word, and say how much of it matches" },
+			{ long: "check-redirects", help: "Check redirects for removed URLs against the second build (two builds, without --text)" },
 			{ long: "ignore", value: "REGEX", help: "Leave out text matching this regular expression before comparing (repeatable)", many: true },
 			{ long: "only", value: "GLOB", help: "Only compare files matching this glob, like '**/*.html' (repeatable)", many: true },
 			{ long: "exclude", value: "GLOB", help: "Leave out files matching this glob, like 'img/**' (repeatable)", many: true },
@@ -389,7 +390,7 @@ export async function main(argv: string[]): Promise<number> {
 	const many = (name: string) => (Array.isArray(cli.options[name]) ? cli.options[name] as string[] : typeof cli.options[name] === "string" ? [cli.options[name] as string] : []);
 	const top = Number(value("top") ?? "5");
 	// Two build folders need no config, and neither does a folder given to `footprint`.
-	if (command === "diff") return runDiff(cli.positionals, { exact: flag("exact"), ignore: many("ignore"), only: many("only"), exclude: many("exclude"), ungrouped: flag("ungrouped"), text: flag("text"), lines: Number(value("lines") ?? "10"), format });
+	if (command === "diff") return runDiff(cli.positionals, { exact: flag("exact"), ignore: many("ignore"), only: many("only"), exclude: many("exclude"), ungrouped: flag("ungrouped"), text: flag("text"), checkRedirects: flag("check-redirects"), lines: Number(value("lines") ?? "10"), format });
 	if (command === "patrol" && cli.positionals[0] !== undefined) return runPatrol(cli.positionals[0], cli.positionals[0], format, value("url"), value("allow"));
 	if (command === "footprint" && cli.positionals[0] !== undefined) {
 		try {
@@ -526,10 +527,11 @@ async function runTrace(config: Config, target: string, name: string | undefined
 }
 
 /** `ssqch diff`: prints the comparison, and answers 0 when the builds are the same, 1 when they differ and 2 on an error. */
-async function runDiff(dirs: string[], options: { exact: boolean; ignore: string[]; only: string[]; exclude: string[]; ungrouped: boolean; text: boolean; lines: number; format: string }): Promise<number> {
+async function runDiff(dirs: string[], options: { exact: boolean; ignore: string[]; only: string[]; exclude: string[]; ungrouped: boolean; text: boolean; checkRedirects: boolean; lines: number; format: string }): Promise<number> {
 	const [before, after] = dirs;
 	try {
 		checkFormat(options.format);
+		if (options.checkRedirects && (dirs.length !== 2 || options.text)) bail("--check-redirects requires two builds and cannot be used with --text");
 		// Only `diff` reads Rust's regex syntax, so the translator loads with it.
 		const [{ rustRegExp }, { globProblem, globToRegExp }, { compare, compareRuns, diffJson, diffText, isSame, runsJson, runsText }] = await Promise.all([import("./rust-regex.ts"), import("./glob.ts"), import("./diff.ts")]);
 		const ignore = options.ignore.map((pattern) => {
@@ -562,7 +564,7 @@ async function runDiff(dirs: string[], options: { exact: boolean; ignore: string
 			else process.stdout.write(runsText(runs, options.lines, process.stdout.isTTY === true));
 			return runs.varies.length ? 1 : 0;
 		}
-		const report = await compare(before, after, { exact: options.exact, ungrouped: options.ungrouped, ignore, only, onlyGiven: options.only, exclude, lines: options.lines });
+		const report = await compare(before, after, { exact: options.exact, ungrouped: options.ungrouped, checkRedirects: options.checkRedirects, ignore, only, onlyGiven: options.only, exclude, lines: options.lines });
 		if (options.format === "json") process.stdout.write(JSON.stringify(diffJson(report, options.lines), null, 2) + "\n");
 		else process.stdout.write(diffText(report, options.lines, process.stdout.isTTY === true));
 		return isSame(report) ? 0 : 1;

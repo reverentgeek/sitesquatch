@@ -15,6 +15,7 @@
 // - a site with images (sharp), highlighted Markdown, minify, Sass and the example Rust plugin
 //   builds to the source's bytes, so ssqch's own .wasm files and a plugin's run the same;
 // - Node finds every module in its `exports` map, and the types beside it.
+// - TypeScript checks generated schema types alongside the installed declarations.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -152,6 +153,39 @@ check("Node finds every module in the exports map, and its types", () => {
 	fs.writeFileSync(path.join(installed, "exports-check.mjs"), script);
 	const r = run(process.execPath, ["exports-check.mjs"], { cwd: installed });
 	if (!r.ok) throw new Error(r.out);
+});
+
+check("TypeScript checks generated data schemas with the installed package", () => {
+	fs.writeFileSync(path.join(installed, "ssqch.config.js"), `export default {
+	schemas: { products: { data: "catalog.products", fields: { sku: "string", price: "number" } } },
+};
+`);
+	fs.writeFileSync(path.join(installed, "catalog.ts"), `import type { DataSchemas } from "ssqch";
+type Product = DataSchemas["products"];
+export const cedar: Product = { sku: "cedar", price: 3 };
+// @ts-expect-error The schema requires a numeric price.
+export const pine: Product = { sku: "pine", price: "free" };
+`);
+	const tsc = path.join(PACKAGE, "node_modules/typescript/bin/tsc");
+	for (const schemasOnly of [false, true]) {
+		const args = schemasOnly ? ["--schemas-only"] : [];
+		const generated = ssqch(["types", "--quiet", ...args], installed);
+		if (!generated.ok) throw new Error(generated.out);
+		fs.writeFileSync(path.join(installed, "tsconfig.json"), JSON.stringify({
+			compilerOptions: {
+				module: "nodenext",
+				lib: schemasOnly ? ["es2022", "dom"] : ["es2022"],
+				typeRoots: [path.join(PACKAGE, "node_modules/@types")],
+				types: schemasOnly ? [] : ["node"],
+				strict: true,
+				skipLibCheck: false,
+				noEmit: true,
+			},
+			files: [schemasOnly ? "ssqch-schemas.d.ts" : "ssqch.d.ts", "catalog.ts"],
+		}));
+		const checked = run(process.execPath, [tsc, "--pretty", "false"], { cwd: installed });
+		if (!checked.ok) throw new Error(`${schemasOnly ? "Browser" : "Node"} type check failed:\n${checked.out}`);
+	}
 });
 
 if (values.oracle) {

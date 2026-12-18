@@ -160,6 +160,8 @@ export default defineConfig({
 - **A table of contents:** `toc(page.headings, { class: "section-nav", itemClass: "toc-entry toc-h{level}" })` writes jekyll-toc's markup, so its CSS keeps working (`{{ page.headings | toc: class: "section-nav" }}` in Liquid). It reads the page's headings after it renders, so it goes in the layout.
 - **Files with front matter:** Jekyll renders any file that starts with `---`. In ssqch a `.js` (or `.txt`) file needs an engine: `engines: { js: (s) => s }`, `"js"` in `templateFormats`, and `"render": "liquid,js"` with a `.js` permalink in that folder's directory data ("Text files with front matter" in [Templates and data](../templates.md)).
 
+To validate a list from `_data`, point the schema at its global name, such as `catalog.products`. See [Validating a catalog](../validating-a-catalog.md) for Liquid pagination and errors that point back to the original data.
+
 ## Plugins
 
 | Jekyll | ssqch |

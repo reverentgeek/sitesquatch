@@ -1,5 +1,5 @@
-# The sidebar. A page that isn't listed here still builds; it just isn't in
-# the sidebar, the breadcrumbs or the previous/next links.
+# The sidebar. List each published docs page once, using its URL without the site's base.
+# For a page that should stay off the sidebar, set sidebar: false in its front matter.
 - title: Getting started
   pages:
     - { title: Introduction, url: /docs/ }

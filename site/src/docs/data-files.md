@@ -64,6 +64,8 @@ JavaScript and TypeScript data loaders can point errors at the original file. Bo
 - `dataSource(record, { file, line, fields })` returns the same object and attaches a source location for [data schema](content-schemas.md#data-schemas) errors. Give it a path from the project root or an absolute path, and a line number starting at 1. The optional `fields` maps field paths within the record to their own line numbers, for example `dataSource(record, { file: "inventory.csv", line: 3, fields: { price: 3, "stock.region": 4 } })`. When the map has no entry for a field, its errors use the record's line.
 - `dataError(message, { file, line, field })` makes a `data` error for your loader to throw, for example `throw dataError("Price is empty", { file: "inventory.csv", line: 3, field: "price" })`. Give it a path from the project root or an absolute path, and a line number starting at 1. The optional `field` goes in the JSON diagnostic.
 
+For a loader you can run with Node alone, [Validating a catalog](validating-a-catalog.md#load-an-export-and-keep-its-line-numbers) shows how to report both parse and schema errors on the original lines of an export.
+
 ### CSV
 
 For a spreadsheet export, install `csv-parse` with `npm install csv-parse` and create `inventory.csv` with these columns.

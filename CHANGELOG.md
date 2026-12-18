@@ -20,14 +20,23 @@ where that version matches.
 
 ### Added
 
+- `ssqch diff --check-redirects` follows local `_redirects` rules for removed URLs and reports the
+  destinations, loops, missing targets and lost anchors. External destinations and unsupported
+  rules are unverified. The JSON report adds `redirectChecks` when the flag is used.
 - Data schemas validate global objects and lists of records before pagination and computed page
   data. An optional key labels records and checks uniqueness. YAML and JSON errors can point to
   the source field. JavaScript and TypeScript loaders can attach source locations with
   `dataSource()` and throw located errors with `dataError()`. Both forms of `ssqch types` generate
   `DataSchemas` record types. Newly initialized docs starters include the updated declarations.
+- New docs starters warn when a published docs page is missing from the sidebar or a URL appears
+  more than once. Use `sidebar: false` in front matter to intentionally omit a page.
+- Added worked guides for validating a catalog and checking a URL move, with a sidebar check
+  walkthrough in the field guide.
 
 ### Fixed
 
+- Strict TypeScript can check the installed npm declarations with either form of generated schema
+  declarations.
 - Generated config declarations can be type-checked with `@types/node` installed.
 - With `leaveNoTrace: true`, the next successful build into the same folder removes stale draft
   pages written by a failed or interrupted development build that had cleanup enabled.

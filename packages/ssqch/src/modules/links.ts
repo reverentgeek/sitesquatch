@@ -304,7 +304,7 @@ function urlOf(output: string, file: string): string {
 }
 
 /** Whether a `#fragment` names one of `ids`, as a browser finds it: the fragment as written first, then percent-decoded (`#caf%C3%A9` reaches `id="café"`, `#tl%3Bdr` reaches `id="tl%3Bdr"`). */
-function hasId(ids: Set<string>, fragment: string): boolean {
+export function hasId(ids: Set<string>, fragment: string): boolean {
 	return ids.has(fragment) || ids.has(percentDecode(fragment));
 }
 
@@ -380,12 +380,21 @@ function find(output: string, urlPath: string, written: Set<string>): string | u
 export function redirectRules(output: string, base: string): RedirectRule[] {
 	let text: string;
 	try { text = fs.readFileSync(path.join(output, "_redirects"), "utf8"); } catch { return []; }
-	const rules: RedirectRule[] = [];
+	return parseRedirectRules(text, base);
+}
+
+/** The columns of each non-comment line of a `_redirects` file, in order. */
+export function* redirectLines(text: string): Generator<string[]> {
 	for (const line of text.split(/\r?\n/)) {
 		const l = trim(line);
-		if (l === "" || l.startsWith("#")) continue;
-		const [from, to, status = ""] = l.split(/\s+/);
-		if (from === undefined || !from.startsWith("/")) continue;
+		if (l !== "" && l.startsWith("/")) yield l.split(SPACES);
+	}
+}
+
+/** The link checker's view of the rules, also used by the ordinary diff summary. */
+export function parseRedirectRules(text: string, base: string): RedirectRule[] {
+	const rules: RedirectRule[] = [];
+	for (const [from, to, status = ""] of redirectLines(text)) {
 		const code = Number.parseInt(status, 10);
 		rules.push({ from: inSite(from, base) ?? from, to: to ?? "", notFound: code >= 400 && code < 500, forced: status.endsWith("!") });
 	}
@@ -404,7 +413,7 @@ export interface RedirectRule { from: string; to: string; notFound: boolean; for
  * The line a host follows for `p`: the first that covers it, as hosts take the first match, and
  * for a path with a file (`exists`), only a forced one. `undefined` when none applies.
  */
-export function ruleFor(rules: RedirectRule[], p: string, exists: boolean): RedirectRule | undefined {
+export function ruleFor<Rule extends RedirectRule>(rules: Rule[], p: string, exists: boolean): Rule | undefined {
 	return rules.find((r) => (!exists || r.forced) && covers(r.from, p));
 }
 
@@ -419,7 +428,10 @@ export function redirected(sources: string[], p: string): boolean {
  * Where a line takes the path `p`: its target with `:splat` (what the last `*` matched) and each
  * `:name` filled in, as a host does. The note said `/news/ -> /dispatches/:splat` (the Stump Café study).
  */
-export function landsAt(from: string, to: string, p: string): string {
+export function landsAt(from: string, to: string, p: string): string;
+export function landsAt(from: string, to: string, p: string, maxLength: number): string | undefined;
+export function landsAt(from: string, to: string, p: string, maxLength?: number): string | undefined {
+	if (maxLength !== undefined && to.length > maxLength) return undefined;
 	if (!to.includes(":")) return to;
 	const found = new Map<string, string>();
 	if (from.includes("/:")) {
@@ -430,7 +442,13 @@ export function landsAt(from: string, to: string, p: string): string {
 			else if (w.startsWith(":")) found.set(w.slice(1), got[i] ?? "");
 		});
 	} else if (from.endsWith("*")) found.set("splat", p.slice(from.length - 1));
-	return to.replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, (whole, name: string) => found.get(name) ?? whole);
+	const placeholder = /:([A-Za-z_][A-Za-z0-9_]*)/g;
+	if (maxLength !== undefined) {
+		let length = to.length;
+		for (const [whole, name] of to.matchAll(placeholder)) length += (found.get(name) ?? whole).length - whole.length;
+		if (length > maxLength) return undefined;
+	}
+	return to.replace(placeholder, (whole, name: string) => found.get(name) ?? whole);
 }
 
 /**

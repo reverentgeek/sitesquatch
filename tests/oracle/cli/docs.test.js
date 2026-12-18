@@ -71,6 +71,23 @@ test("docs_answer_for_every_name", async () => {
 		assert.equal(answer.found, true, JSON.stringify(answer));
 		for (const phrase of phrases) assert.ok(answer.section?.text?.includes(phrase), JSON.stringify(answer));
 	}
+	const redirects = json(["--", "--check-redirects"]);
+	assert.equal(redirects.found, true, JSON.stringify(redirects));
+	for (const phrase of ["ssqch diff dist-before dist --check-redirects", "`--text`", "`missing-anchor`", "`unverified`", "`redirectChecks`"]) {
+		assert.ok(redirects.section?.text?.includes(phrase), JSON.stringify(redirects));
+	}
+
+	const guides = [
+		["Validating a catalog", ["src/_data/catalog.yml", "DataSchemas", "pagination:", "dataSource(", "dataError("]],
+		["Checking a URL move", ["--check-redirects", "missing-anchor", "check-redirects.mjs", "redirectChecks"]],
+		["Checking the docs sidebar", ["src/_data/nav.yml", "/docs/guides/search/", "sidebar: false"]],
+	];
+	for (const [title, phrases] of guides) {
+		const answer = json([title, "--all"]);
+		assert.equal(answer.found, true, JSON.stringify(answer));
+		assert.equal(answer.section?.title, title, JSON.stringify(answer));
+		for (const phrase of phrases) assert.ok(answer.text?.includes(phrase), `${title}: missing ${phrase}`);
+	}
 
 	// DELIBERATE: a passthrough conflict stops the build. Show how to fix it
 	// and where a folder lands, even when another page mentions copying CSS.

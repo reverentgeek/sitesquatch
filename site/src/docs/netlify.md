@@ -39,6 +39,8 @@ The build command can run more than the build. The ReverentGeek blog, the site s
 
 ## Redirects
 
+When replacing published URLs, [compare the two builds to check where old links land](checking-a-url-move.md).
+
 `redirectsPlugin({ hostFile: true })` writes a `301` line to `_redirects` for each old address (a page's `aliases`, and the plugin's `redirects`), which Netlify reads:
 
 ```js

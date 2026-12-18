@@ -26,6 +26,7 @@
 - title: Check
   pages:
     - content-schemas.md
+    - validating-a-catalog.md
     - where-values-come-from.md
     - build-summary.md
     - comparing-builds.md
@@ -34,6 +35,7 @@
 - title: Ship
   pages:
     - deploying.md
+    - checking-a-url-move.md
     - netlify.md
     - cloudflare.md
     - github-pages.md

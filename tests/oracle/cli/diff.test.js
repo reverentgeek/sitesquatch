@@ -195,8 +195,121 @@ test("diff_says_where_a_removed_page_is_redirected", () => {
 	assert.ok(r.log.includes("Removed (2)\n  - /gone/\n  - /old/ (redirected to /new/)\n"), r.log);
 	r = ssqch(["diff", path.join(dir, "a"), path.join(dir, "b"), "--format", "json"]);
 	assert.deepEqual(JSON.parse(r.log).redirects, { "/old/": "/new/" }, r.log);
+	assert.ok(!("redirectChecks" in JSON.parse(r.log)), r.log);
 	// Under a base, the lines have it and the build's paths don't (the 2026-11-24 review).
 	write(dir, { "b/_redirects": "/repo/old/  /repo/new/  301\n" });
 	r = ssqch(["diff", path.join(dir, "a"), path.join(dir, "b")]);
 	assert.ok(r.log.includes("  - /old/ (redirected to /repo/new/)\n"), r.log);
+});
+
+// DELIBERATE: a raw rule match doesn't establish what a visitor reaches. Opt in to
+// following the deployed rules against the second build without replacing `redirects`.
+test("diff_checks_redirect_chains_and_reports_what_a_visitor_reaches", () => {
+	const dir = tempDir("diff-redirect-checks");
+	write(dir, {
+		"a/old/cedar/upper/index.html": '<p id="trailhead">Upper Cedar</p>',
+		"a/old/external/index.html": "<p>External trail</p>",
+		"a/old/loop/index.html": "<p>Loop trail</p>",
+		"a/old/missing/index.html": "<p>Missing trail</p>",
+		"a/old/retired/index.html": "<p>Retired trail</p>",
+		"a/old/rewrite/index.html": "<p>Rewritten trail</p>",
+		"a/untouched/index.html": "<p>No rule</p>",
+		"b/_redirects": [
+			"/old/external/ https://example.invalid/trail/ 302",
+			"/old/loop/ /waypoint/ 301",
+			"/waypoint/ /old/loop/ 302",
+			"/old/missing/ /missing/ 301",
+			"/old/retired/ /404.html 410",
+			"/old/rewrite/ /trails/cedar/index.html 200",
+			"/old/:trail/* /bridge/:trail/:splat 301",
+			"/bridge/* /trails/:splat 302",
+		].join("\n"),
+		"b/trails/cedar/upper/index.html": '<meta http-equiv="refresh" content="0; url=/trails/cedar/">',
+		"b/trails/cedar/index.html": '<p id="trailhead">Cedar Trail</p>',
+		"b/404.html": "<p>Trail closed</p>",
+	});
+	const args = ["diff", "a", "b", "--check-redirects"];
+	const r = ssqch([...args, "--format", "json"], { cwd: dir });
+	assert.equal(r.code, 1, r.log);
+	const report = JSON.parse(r.stdout);
+	assert.equal(report.redirects["/old/cedar/upper/"], "/bridge/:trail/:splat");
+	assert.deepEqual(report.redirectChecks.map(({ from, status }) => [from, status]), [
+		["/old/cedar/upper/", "ok"], ["/old/external/", "unverified"], ["/old/loop/", "loop"],
+		["/old/missing/", "missing"], ["/old/retired/", "not-found"], ["/old/rewrite/", "unverified"],
+	]);
+	assert.deepEqual(report.redirectChecks[0], {
+		from: "/old/cedar/upper/", to: "/trails/cedar/",
+		chain: ["/old/cedar/upper/", "/bridge/cedar/upper/", "/trails/cedar/upper/", "/trails/cedar/"], status: "ok",
+	});
+	assert.deepEqual(report.redirectChecks[2].chain, ["/old/loop/", "/waypoint/", "/old/loop/"]);
+	const plain = ssqch(args, { cwd: dir });
+	assert.equal(plain.code, 1, plain.log);
+	assert.doesNotMatch(plain.stdout, /\(redirected to /);
+	assert.ok(plain.stdout.includes("Redirect checks (6)\n  /old/cedar/upper/ -> /bridge/cedar/upper/ -> /trails/cedar/upper/ -> /trails/cedar/ (ok)"), plain.log);
+	assert.match(plain.stdout, /\/old\/missing\/ -> \/missing\/ \(missing[:)]/);
+});
+
+test("diff_redirect_checks_find_anchors_even_outside_the_selected_files", () => {
+	const dir = tempDir("diff-redirect-anchors");
+	write(dir, {
+		"a/old/cedar/index.html": '<h1 id="trail">Cedar</h1><p id="lost">Old waypoint</p>',
+		"a/old/pine/index.html": '<h1 id="old-title">Pine</h1>',
+		"a/old/spruce/index.html": "<p>Spruce</p>",
+		"a/old/excluded/index.html": "<p>Skip this one</p>",
+		"b/_redirects": [
+			"/repo/old/cedar/ /repo/cedar/ 301",
+			"/repo/old/pine/ /repo/cedar/#tr%61il 301",
+			"/repo/old/spruce/ /repo/cedar/#absent 301",
+			"/repo/old/excluded/ /repo/cedar/ 301",
+		].join("\n"),
+		"b/cedar/index.html": '<h1 id="trail">Cedar Trail</h1>',
+	});
+	const r = ssqch(["diff", "a", "b", "--check-redirects", "--format", "json", "--exact", "--only", "/old/", "--exclude", "/old/excluded/"], { cwd: dir });
+	assert.equal(r.code, 1, r.log);
+	const checks = JSON.parse(r.stdout).redirectChecks;
+	assert.deepEqual(checks.map(({ from, status, missingIds }) => ({ from, status, missingIds })), [
+		{ from: "/old/cedar/", status: "missing-anchor", missingIds: ["lost"] },
+		{ from: "/old/pine/", status: "ok", missingIds: undefined },
+		{ from: "/old/spruce/", status: "missing-anchor", missingIds: ["absent"] },
+	]);
+	assert.deepEqual(checks[0].chain, ["/repo/old/cedar/", "/repo/cedar/"]);
+});
+
+test("diff_check_redirects_requires_two_builds_and_the_normal_comparison", () => {
+	const dir = tempDir("diff-redirect-usage");
+	write(dir, { "a/index.html": "<p>Cedar</p>", "b/index.html": "<p>Cedar</p>" });
+	const same = ssqch(["diff", "a", "b", "--check-redirects", "--format", "json"], { cwd: dir });
+	assert.equal(same.code, 0, same.log);
+	assert.deepEqual(JSON.parse(same.stdout).redirectChecks, []);
+	for (const extra of [["--text"], ["b"]]) {
+		const r = ssqch(["diff", "a", "b", ...extra, "--check-redirects", "--format", "json"], { cwd: dir });
+		assert.equal(r.code, 2, r.log);
+		const report = JSON.parse(r.stdout);
+		assert.equal(report.ok, false, r.log);
+		assert.match(report.error, /--check-redirects.*two builds.*--text/);
+	}
+});
+
+test("diff_redirect_checks_respect_existing_files_and_forced_and_conditional_rules", () => {
+	const dir = tempDir("diff-redirect-priority");
+	write(dir, {
+		"a/old/conditional/index.html": "<p>Conditional</p>",
+		"a/old/forced/index.html": "<p>Forced</p>",
+		"a/old/shadowed/index.html": "<p>Shadowed</p>",
+		"b/_redirects": [
+			"/old/shadowed/ /shadowed 301",
+			"/shadowed /absent/ 301",
+			"/old/forced/ /forced/ 301",
+			"/forced/ /cedar/ 301!",
+			"/old/conditional/ /cedar/ 301 Language=en",
+		].join("\n"),
+		"b/shadowed/index.html": "<p>Existing page</p>",
+		"b/forced/index.html": "<p>Existing page</p>",
+		"b/cedar/index.html": "<p>Cedar</p>",
+	});
+	const r = ssqch(["diff", "a", "b", "--check-redirects", "--format", "json"], { cwd: dir });
+	assert.equal(r.code, 1, r.log);
+	assert.deepEqual(JSON.parse(r.stdout).redirectChecks.map(({ to, status }) => [to, status]), [
+		["/cedar/", "unverified"], ["/cedar/", "ok"], ["/shadowed", "ok"],
+	]);
 });

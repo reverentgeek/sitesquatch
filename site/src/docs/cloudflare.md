@@ -76,6 +76,8 @@ Cloudflare can build the site itself from its repository (Workers Builds, under 
 
 ## Redirects and headers
 
+When replacing published URLs, [compare the two builds to check where old links land](checking-a-url-move.md).
+
 Workers' static assets read `_redirects` and `_headers` in the output folder, in Netlify's format, so [the Netlify page's](netlify.md#redirects) `redirectsPlugin({ hostFile: true })`, a `_redirects` template of your own, and a `_headers` template with cache headers work unchanged. The limits: 2,000 static redirects and 100 dynamic ones (with a `*` or a `:name`), and 100 header rules, each with at most one `*`. Every line `redirectsPlugin()` writes has its status, which matters here: a `_redirects` line without one is a 302 on Cloudflare and a 301 on Netlify, so write the status on lines of your own too. A forced line (`302!`) is Netlify's; check Cloudflare's docs before counting on it there.
 
 ## Markdown for agents

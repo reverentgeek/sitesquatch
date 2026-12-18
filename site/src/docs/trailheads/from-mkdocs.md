@@ -124,4 +124,6 @@ Front matter (`title`, `description`, and anything else) is the same YAML. MkDoc
 
 `ssqch baseline "mkdocs build" --from site` builds the MkDocs site in fresh copies (give it your virtual environment's `mkdocs`: `".venv/bin/mkdocs build"`). Then build with ssqch, and `ssqch diff .cache/ssqch/baseline/ref-1 site` (or `dist`, if that's your `dirs.output`) lists what differs.
 
+If your migration retires URLs and the new host reads `_redirects`, [check redirects and bookmarks](../checking-a-url-move.md) with the same two builds.
+
 **Only dates changed:** a file whose changes are all dates or years says `only dates changed (2025 -> 2026)`, and when every changed file is like that the summary says `All N changed files differ only in dates or years`. Look at where the date comes from: a build date the theme prints, or a page dated by its file's time (`dateFallback: "git"` gives it its last commit's date instead). [Comparing builds](../comparing-builds.md) has `--ignore` for what you've accepted.

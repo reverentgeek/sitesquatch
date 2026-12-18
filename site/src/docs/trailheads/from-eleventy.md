@@ -75,6 +75,8 @@ Where Eleventy's word means the same thing in ssqch, it works as it is: `ssqch d
 | `eleventyNavigation` | `nav` front matter with the same `key`, `parent`, `order`, `title` and `url`, turned into a tree with `pagesTree(collections.all)`, and `collections.all \| eleventyNavigation: "Feature"` is `pagesTree(collections.all, { root: "Feature" })` (a `parent` no page has is a heading, and `title` falls back to `key`, as in eleventy-navigation); or a data file such as `_data/nav.yml`. `navTree`, `navPager` and `navBreadcrumbs` mark the current page, and give previous/next and the trail. To keep eleventy-navigation's filter instead, leave the front matter as it is and define the filter with the package's function: `import navigation from "@11ty/eleventy-navigation/eleventy-navigation.js"`, then `filters: { eleventyNavigation: (pages, key) => navigation.findNavigationEntries(pages, key) }` (`ssqch scout` leaves the front matter alone when templates call that filter). |
 | `eleventy.env`, `process.env.ELEVENTY_ENV` | The `ssqch` template global (`ssqch.env`, `ssqch.serving`), and `SSQCH_ENV` |
 
+If your site paginates over a list from `_data`, use a data schema to check records before they become pages. See [Validating a catalog](../validating-a-catalog.md).
+
 ## Plugins
 
 | Eleventy plugin | SiteSquatch |
@@ -320,6 +322,8 @@ ssqch baseline "npx @11ty/eleventy" --commit <the commit before the import>
 ssqch build
 ssqch diff .cache/ssqch/baseline/ref-1 dist    # or ref-common, when the builds vary
 ```
+
+If your migration retires URLs and the new host reads `_redirects`, [check redirects and bookmarks](../checking-a-url-move.md) with the same two builds.
 
 It lists the URLs that were added and removed and what changed on each page, ignoring whitespace between tags, fingerprinted file names, eleventy-img's and `imagePlugin()`'s image ids, and markup browsers read the same (attribute order, `defer="defer"`, `<br/>`, `&#39;`); `--ignore <regex>` drops differences you expect (a generator meta tag, say). The link checker (`linksPlugin()`) catches pages and anchors that moved, and a `schemas` entry catches front matter that didn't survive the trip.
 

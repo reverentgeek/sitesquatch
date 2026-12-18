@@ -810,6 +810,7 @@ declare module "ssqch" {
 			title: any;
 			description?: string;
 			date?: Date | string;
+			sidebar?: boolean;
 		};
 	}
 }
