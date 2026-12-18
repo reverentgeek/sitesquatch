@@ -327,7 +327,7 @@ React components run in the browser with `reactPlugin()`'s `hydrate` (`"load"`, 
 | `client:only`, a component with no server-rendered HTML | An element with a fallback inside it (a link, a static version, or nothing) |
 | `dynamic(() => ..., { ssr: false })` (Next.js) | The same |
 
-An element's script can import your existing framework code: a Preact, Lit or Vue component mounted inside `connectedCallback` is still an island, bundled by your own esbuild or Vite step into the elements folder (`beforeBuild: { run: "esbuild ..." }`). What goes away is hydrating the whole page.
+Follow [Browser code](../browser-code.md) for the full TypeScript and bundler setup. An element's script can import your existing framework code: a Preact, Lit or Vue component mounted inside `connectedCallback` is still an island, bundled by your own esbuild or Vite step into the elements folder (`beforeBuild: { run: "esbuild ..." }`). What goes away is hydrating the whole page.
 
 What doesn't have an equivalent: client-side routing between pages (links are ordinary page loads; the browser's View Transitions cover the animation), state shared across pages in memory (use `localStorage`, as the tabs in `ssqch init --starter docs` do), and server components.
 

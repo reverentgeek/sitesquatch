@@ -173,13 +173,15 @@ grass writes a few things differently from Dart Sass; a site that needs Dart Sas
 
 | Option | Default | What it does |
 |---|---|---|
-| `dir` | `elements` in the input folder | The folder with the elements' files, which has to exist. |
+| `dir` | `elements` in the input folder | The folder with the elements' files, which has to exist. An explicit `dir` is relative to the project root. |
 | `url` | `/elements/` | Where that folder goes in the output. |
 | `load` | `eager` | When scripts load for tags without `ssqch:load`: `eager`, `idle` or `visible`; any other value is an error that says so. |
 
 `ssqch:load` on a tag says when its script loads: `eager` (with the page, the default), `idle` (when the browser has a quiet moment) or `visible` (when the element scrolls into view), which is the "islands" idea without a framework to run it.
 
 The whole folder is copied to `/elements/`, so elements can import shared modules (a file without a hyphen in its name isn't an element). To fingerprint an element's script with `assetsPlugin({ files: ["/elements/like-button.js"] })`, list `elementsPlugin()` before it, so the page's `<script>` is written before the file is renamed.
+
+For an element compiled from TypeScript, follow [Browser code](browser-code.md#set-up-the-project). For the markup each loading mode emits, see [Content Security Policy](browser-code.md#content-security-policy).
 
 The [`islands` example](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/islands/) has three small elements.
 

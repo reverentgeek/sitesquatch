@@ -37,6 +37,10 @@ A site without a `package.json` can run a pinned release straight from npm in th
 
 The build command can run more than the build. The ReverentGeek blog, the site ssqch is tested on, builds its CSS and JavaScript with npm scripts first and runs its smoke tests after it (`command = "pnpm run build && node --test test/smoke.test.js"`), so a page that renders wrong stops the deploy and the site that's live stays as it was. `ssqch build` already exits with an error on a broken link, a schema that doesn't match or a budget with `fail: true`, so even without tests a broken build never goes out.
 
+## Local development
+
+Use [Netlify Dev in front of ssqch](browser-code.md#host-functions-and-rewrites) to exercise host rules and functions alongside live reload. The example pairs a separate development publish folder with a forced rewrite.
+
 ## Redirects
 
 When replacing published URLs, [compare the two builds to check where old links land](checking-a-url-move.md).
@@ -68,6 +72,8 @@ permalink: /_redirects
 `linksPlugin()` reads every line, yours too, as Netlify does: a link to `/store/` is a working link and not a broken one, a line that isn't forced covers only an address with no file there, and a `4xx` line isn't a redirect, so a link to `/old-map.pdf` is still a broken link (as is any link a catch-all `/*  /404.html  404` answers). Netlify takes the first line that matches, which is why yours come first. A site under a path needs its own catch-all to its 404 page, after every other line: `redirectsPlugin({ hostFile: true, notFound: "/404.html" })` writes it last ([Serving a site under a path](deploying.md#serving-a-site-under-a-path) has the rest).
 
 ## Headers
+
+See [Content Security Policy](browser-code.md#content-security-policy) for the scripts and styles ssqch emits while building and serving.
 
 A `_headers` file in the output sets response headers, and Cloudflare reads the same file, so headers there move with the site if it changes hosts. Write it as a template, so its paths can follow `base`. Images that `imagePlugin()` encoded, and files `assetsPlugin()` fingerprinted, are named by their contents, so a browser can keep them for good: a new version is a new name.
 

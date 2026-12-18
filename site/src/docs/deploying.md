@@ -11,6 +11,8 @@ A build is a folder of files, so any static host serves it. Three have a page of
 
 When pages move on a host that reads `_redirects`, [check the old URLs and bookmarks against the new build](checking-a-url-move.md) before deploying.
 
+For host functions, browser routes, or offline support, see [Browser code](browser-code.md#host-functions-and-rewrites) for local testing and a production service worker.
+
 ## Keep the image cache between builds
 
 Encoding images is by far the slowest part of a build, so it's worth never doing it twice. Each image file is named by a hash of the source image's contents and the encoder settings, not its path or modification time, and it's encoded into `.cache/ssqch/img/`, outside the output. Each build links the files it uses into the output's `img/` folder (a hard link, so no extra space, or a copy where links don't work), so you can delete the output folder whenever you like and the next build encodes nothing. Restore `.cache/ssqch` from the last build in CI, and a build with no new images encodes nothing there either, even on a fresh clone. (An output folder from before the cache, or one a deploy cache restored, is taken in as it is: its files move into the cache instead of being encoded again.) `cacheDir` on `imagePlugin()` puts the cache somewhere else, and `cacheDir: false` encodes straight into the output, which then has to be kept to keep the images.

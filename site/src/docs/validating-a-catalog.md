@@ -55,7 +55,7 @@ import type { DataSchemas } from "ssqch";
 type Product = DataSchemas["products"];
 ```
 
-`products` here is the name of the schema in the config. `Product` has a numeric `price` and string fields for `sku` and `name`. Rerun `ssqch types` after changing the schema. For browser code, run `ssqch types --schemas-only` and include the generated `ssqch-schemas.d.ts` in your browser project's TypeScript configuration.
+`products` here is the name of the schema in the config. `Product` has a numeric `price` and string fields for `sku` and `name`. Rerun `ssqch types` after changing the schema. For browser code, run `ssqch types --schemas-only` and use the [browser TypeScript configuration](browser-code.md#typescript) to resolve schema types from the generated `ssqch-schemas.d.ts`.
 
 ## Build one page per product
 

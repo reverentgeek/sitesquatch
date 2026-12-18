@@ -32,6 +32,8 @@ where that version matches.
   more than once. Use `sidebar: false` in front matter to intentionally omit a page.
 - Added worked guides for validating a catalog and checking a URL move, with a sidebar check
   walkthrough in the field guide.
+- Added a Browser code guide for TypeScript custom elements, public settings, Netlify Dev,
+  offline support and Content Security Policy.
 
 ### Fixed
 

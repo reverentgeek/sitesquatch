@@ -81,6 +81,10 @@ test("docs_answer_for_every_name", async () => {
 		["Validating a catalog", ["src/_data/catalog.yml", "DataSchemas", "pagination:", "dataSource(", "dataError("]],
 		["Checking a URL move", ["--check-redirects", "missing-anchor", "check-redirects.mjs", "redirectChecks"]],
 		["Checking the docs sidebar", ["src/_data/nav.yml", "/docs/guides/search/", "sidebar: false"]],
+		["Browser code", ["ssqch types --schemas-only", "PUBLIC_TRAIL_UNIT", "200!", "build-service-worker.js", "Content-Security-Policy-Report-Only"]],
+		["TypeScript", ["ssqch types --schemas-only", "ssqch-schemas.d.ts", "Node globals"]],
+		["Environment variables", ["PUBLIC_TRAIL_UNIT", "trailUnit | escape", "private environment variables"]],
+		["Service workers", ["build-service-worker.js", "dirs.output", "serve --built"]],
 	];
 	for (const [title, phrases] of guides) {
 		const answer = json([title, "--all"]);
@@ -263,15 +267,16 @@ test("docs_explain_what_migrations_asked_about", () => {
 	}
 });
 
-// Added in 0.16: with no name to point at, a miss names the sections that have every word of it
-// ("service workers" had only "ssqch docs lists everything", Pack Mule), and none when a word is
-// one the docs never use, or the only sections are a common word's ("environment variables" went
-// to Liquid's page for "variable").
+// Added in 0.16: with no name to point at, a miss names the sections that have every word of it,
+// and none when a word is one the docs never use or the only sections have a common word.
+// DELIBERATE: "service workers" and "environment variables" now answer with their Browser code sections.
 test("docs_name_the_topics_with_the_words_when_no_name_has_them", () => {
-	const r = ssqch(["docs", "service workers"]);
-	assert.ok(!r.ok && r.log.includes("no tracks of \"service workers\" in the docs; its words are in \"What a hook and a transform get\"."), r.log);
+	const r = ssqch(["docs", "release tags"]);
+	assert.ok(!r.ok && r.log.includes('no tracks of "release tags" in the docs; its words are in "Templates and data"'), r.log);
 	const miss = (query) => JSON.parse(ssqch(["docs", "--format", "json", query]).stdout);
-	assert.deepEqual([miss("service workers").topics, miss("pinecone counter").topics, miss("environment variables").topics], [["What a hook and a transform get"], [], []]);
+	assert.deepEqual(miss("release tags").topics, ["Templates and data", "known gaps", "Configuring a site"]);
+	assert.deepEqual(miss("pinecone counter").topics, []);
+	assert.deepEqual(miss("redirect environment").topics, []);
 	assert.deepEqual(miss("feeds and things zzq").topics, []);
 });
 
