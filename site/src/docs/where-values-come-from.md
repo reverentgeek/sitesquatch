@@ -73,9 +73,6 @@ ssqch trace /guides/pine/
 
 ## Why a source file was skipped
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 If a page is missing, run `ssqch trace` with the existing source file's path relative to the project root or the input folder. A lookup by a guessed output URL can't identify the skipped file. A skip explanation exits with status `1`, including when you also pass `--field`.
 
 For example, in a project with `dirs.input` set to `src`, save this as `src/guides/pine.md`:
@@ -104,9 +101,6 @@ Errors encountered while loading the site still take precedence. A page with `pe
 `ssqch trace <source> --format json` reports a skip as `schemaVersion: 1`, `ok: false`, an `error` message and a `skipped` object. `skipped.inputPath` is the project-relative source path and `skipped.reason` is `draft`, `ignore`, `passthrough` or `template-formats`. A draft can include `skipped.file` and `skipped.line` for the declaration when known. The ignore and passthrough reasons include the matching `skipped.pattern`. A disabled extension includes `skipped.format` without a leading dot. Other trace failures can omit `skipped`.
 
 ## `--in-output`
-
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
 
 - `--in-output` shows where a page appears in an existing build. If you're following along with Pine Trail, set `draft: false` in the example project. From the project root, run `ssqch build` and then `ssqch trace /guides/pine/ --in-output --format json`. Look for `pagePresent: true` in the report. For a real unpublished draft, use the development trace in [Why a source file was skipped](#why-a-source-file-was-skipped). A source path works too. Use the same configuration, environment, and base path as the build, with `--output` if you built to a different directory. Trace resolves the page as usual, including running `beforeBuild` hooks, then reads the output folder. The output inspection reads only local files. Build again before tracing if the files could be stale.
 - `--in-output` exits with status `1` if the output folder is missing, the source was skipped, no page resolves, or the page has `permalink: false`. If the folder exists but the expected page file is missing, the report still shows where the URL appears. Combining `--field` and `--in-output` exits with status `2`.

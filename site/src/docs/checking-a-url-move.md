@@ -2,9 +2,6 @@
 title: "Checking a URL move"
 description: "Follow redirects from an old build and check that bookmarks still land on the right section."
 ---
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 Compare the last published build with the one you plan to deploy when you move pages. A bookmark to `/trails/cedar/#water` can still break after every link on the site has been updated. `ssqch diff --check-redirects` follows the new build's `_redirects` rules and checks the landing page for the old IDs.
 
 Read the full walkthrough and CI script in the terminal with `ssqch docs "Checking a URL move" --all`.

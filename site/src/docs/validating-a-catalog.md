@@ -2,9 +2,6 @@
 title: "Validating a catalog"
 description: "Check a shared catalog at its source, generate types, and build one page per record."
 ---
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 Catch a bad price before it appears on every page that uses your catalog. You'll find a bad price in the source file, generate a TypeScript type for each record, and turn the list into product pages.
 
 Start in an empty project with a version of [ssqch that supports data schemas](content-schemas.md#data-schemas). Run the commands from the project root. If ssqch is installed locally, run them with `npx ssqch`. To read the full walkthrough in the terminal, run `ssqch docs "Validating a catalog" --all`.
