@@ -342,6 +342,8 @@ ssqch build
 ssqch diff .cache/ssqch/baseline/ref-1 dist    # or ref-common, when the builds vary
 ```
 
+If a template disappears after the move, [trace the file](../finding-a-missing-page.md#a-template-went-missing-after-a-move) to see whether a rule copied or ignored it.
+
 If your migration retires URLs and the new host reads `_redirects`, [check redirects and bookmarks](../checking-a-url-move.md) with the same two builds.
 
 It lists the URLs that were added and removed and what changed on each page, ignoring whitespace between tags, fingerprinted file names, eleventy-img's and `imagePlugin()`'s image ids, and markup browsers read the same (attribute order, `defer="defer"`, `<br/>`, `&#39;`); `--ignore <regex>` drops differences you expect (a generator meta tag, say). The link checker (`linksPlugin()`) catches pages and anchors that moved, and a `schemas` entry catches front matter that didn't survive the trip.

@@ -35,6 +35,8 @@ Three updates. You only had to revise your testimony once.
 
 You can keep the blog and [write your next post](new-pages.md). To share it, stop the preview with Ctrl+C and [publish your site](deploying.md). If an edit didn't show up, [check the preview](local-preview.md#a-page-that-looks-out-of-date).
 
+If a post shows up in the preview but disappears when you publish, [find out why it was skipped](finding-a-missing-page.md).
+
 ## What init writes
 
 The starter gives you a home page, seven posts, a page for each tag, a tag index, an Atom feed at `/feed.xml`, and a 404 page. Change the navigation in `src/_includes/layout.jinja` and every page that uses that layout gets the new links.
@@ -147,6 +149,8 @@ The config is an ES module. In a fresh project, `init` sets `"type": "module"` i
 Writing documentation? `npx ssqch init my-docs --starter docs` creates a docs site instead. One `nav.yml` drives the sidebar, breadcrumbs, and previous/next links, so changing the order there changes navigation throughout the site. Pages include a table of contents, notes, tabs, and highlighted code. A schema checks front matter, a link checker catches broken paths, and production builds add Pagefind search. The pages are plain HTML that reads without JavaScript (a small script turns tab sections into tabs), and every file is yours to edit: there's no theme package underneath.
 
 ## Checking the docs sidebar
+
+Try [adding a guide and checking which pages link to it](finding-a-missing-page.md#a-guide-with-no-links) in a fresh docs site.
 
 New sites from `ssqch init --starter docs` warn during `ssqch build` and `ssqch serve` when a published page from `src/docs/` is missing from `src/_data/nav.yml` or the sidebar lists the same URL more than once. The build continues, and a JSON build report lists the warnings in `warnings`. The missing-entry check uses collections, which omit pages with `excludeFromCollections: true` and include only the first pagination URL by default.
 

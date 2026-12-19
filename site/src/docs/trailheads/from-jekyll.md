@@ -290,4 +290,6 @@ ssqch's Markdown is CommonMark; Jekyll's is kramdown. `fromJekyll()` turns on wh
 
 `ssqch baseline "bundle exec jekyll build"` builds the Jekyll site three times from fresh copies, with the clock pinned and the site's gems linked in (`.bundle` and its `BUNDLE_PATH`), into `.cache/ssqch/baseline/ref-1` to `-3`, with Jekyll's `site.time` pinned by a `time:` config of its own, and says what changes by itself; then `ssqch diff .cache/ssqch/baseline/ref-1 _site` lists the files that differ and how. Most of what's left after the steps above is Markdown: kramdown's spacing and quotes. `linksPlugin()` from `ssqch/links` checks every internal link and anchor on each build.
 
+If a post appears in preview but disappears from the published build, [compare the development and production traces](../finding-a-missing-page.md).
+
 **Only dates changed:** a file whose changes are all dates or years says `only dates changed (2025 -> 2026)`, and when every changed file is like that the summary says `All N changed files differ only in dates or years`. Look at where the date comes from. An undated page gets `site.time` in Jekyll (pinned above) and its file's time in ssqch, which a fresh checkout sets: give the page a `date`, set `dateFallback: "git"`, or for a copyright year print the build's time, `{{ "now" | date: "%Y" }}` ([Dates that changed](../comparing-builds.md)).

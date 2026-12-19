@@ -73,6 +73,8 @@ ssqch trace /guides/pine/
 
 ## Why a source file was skipped
 
+For a step-by-step example, [compare a draft in preview and production](finding-a-missing-page.md).
+
 If a page is missing, run `ssqch trace` with the existing source file's path relative to the project root or the input folder. A lookup by a guessed output URL can't identify the skipped file. A skip explanation exits with status `1`, including when you also pass `--field`.
 
 For example, in a project with `dirs.input` set to `src`, save this as `src/guides/pine.md`:
@@ -111,4 +113,4 @@ Errors encountered while loading the site still take precedence. A page with `pe
   - `llmsLists` lists the `llms.txt` files that list the page or its Markdown copy. `markdownCopy` is the conventional copy's path if it exists, or `null`. `markdownLinkedFrom` lists other `.md` files or `llms-full.txt` with a link to the page or copy. `llmsFullCopy` says whether `llms-full.txt` has its own entry for the page.
   - `--in-output` describes its limits in `unknown`, which lists `custom search indexes` and `scripts`.
 
-A post with `sitemap: false` and `llms: false` can still be in the feed and linked from the home page and its Markdown copy. A guide omitted from the docs starter's sidebar can still have a page, sitemap entry and Markdown copy, even with no incoming HTML links.
+A post with `sitemap: false` and `llms: false` can still be in the feed and linked from the home page and its Markdown copy. A guide omitted from the docs starter's sidebar can still have a page, sitemap entry and Markdown copy, even with no incoming HTML links. [Try both examples in the starters](finding-a-missing-page.md#where-can-readers-find-my-page).

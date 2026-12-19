@@ -134,4 +134,6 @@ Hugo's `baseURL` (a full URL, where `base` is a path), `--drafts` and `-D` (ssqc
 
 Whichever generator you're leaving, build the site with it and with ssqch and run [`ssqch diff`](comparing-builds.md) on the two output folders: it shows which pages differ and how, so you know when the move is done.
 
+Missing a page after the move? [Trace its source file](finding-a-missing-page.md#a-template-went-missing-after-a-move) to check for a matching rule. If the URL works, [check which pages link to it](finding-a-missing-page.md#where-can-readers-find-my-page).
+
 If your migration retires URLs and the new host reads `_redirects`, [check the old URLs and bookmarks](checking-a-url-move.md) with the same two builds.

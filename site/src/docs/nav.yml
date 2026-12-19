@@ -30,6 +30,7 @@
   pages:
     - content-schemas.md
     - validating-a-catalog.md
+    - finding-a-missing-page.md
     - where-values-come-from.md
     - build-summary.md
     - comparing-builds.md

@@ -9,6 +9,14 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## Unreleased
+
+### Added
+
+- The [missing page guide](site/src/docs/finding-a-missing-page.md) shows how to trace a draft,
+  spot an ignored template, and check links, feeds, and crawler listings in a local build.
+  Both starters link to the walkthroughs from `AGENTS.md`.
+
 ## 0.22.0 - 2026-12-19
 
 ### Breaking

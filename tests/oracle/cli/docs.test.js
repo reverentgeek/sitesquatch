@@ -105,6 +105,7 @@ test("docs_answer_for_every_name", async () => {
 	assert.ok(inOutputAll.text?.includes("A post with `sitemap: false` and `llms: false`") && inOutputAll.text.includes("the docs starter's sidebar"), JSON.stringify(inOutputAll));
 
 	const guides = [
+		["Find a missing page", ["the-stump-has-moved.md --env production", "--env development", "trace src/contact.jinja", "trace /posts/the-stump-has-moved/ --in-output", "trace /docs/guides/trail-cameras/ --in-output", "src/_data/nav.yml"]],
 		["Validating a catalog", ["src/_data/catalog.yml", "DataSchemas", "pagination:", "dataSource(", "dataError("]],
 		["Checking a URL move", ["--check-redirects", "missing-anchor", "check-redirects.mjs", "redirectChecks"]],
 		["Comparing patrol reports", ["compare-patrol.mjs", "dist-before", "--format", "(site)", "github.event.pull_request.base.sha", "working-directory: base", "working-directory: proposed", "run: node compare-patrol.mjs ../base/dist dist"]],

@@ -21,8 +21,8 @@ test("init_creates_a_site_that_builds", () => {
 	// pointing at what answers for this version. CLAUDE.md is the one-line import.
 	const agents = read(dir, "AGENTS.md");
 	assert.ok(Buffer.byteLength(agents) <= 1536 && agents.includes("`ssqch docs <name>`") && agents.includes("`src/posts/` has the posts") && agents.includes("(Jinja)") && agents.includes("`ssqch new posts --title"), `${Buffer.byteLength(agents)} bytes:\n${agents}`);
-	// DELIBERATE: tell agents how to check where a built page actually appears.
-	assert.ok(agents.includes("`ssqch trace <page> --in-output`"), agents);
+	// DELIBERATE: point both starters to the walkthrough for missing pages and links.
+	assert.ok(agents.includes("`ssqch trace <page> --in-output`") && agents.includes("`ssqch docs finding-a-missing-page --all`"), agents);
 	assert.equal(read(dir, "CLAUDE.md"), "@AGENTS.md\n");
 	const generic = ssqch(["docs", "agents"]);
 	assert.ok(generic.ok && Buffer.byteLength(generic.log) <= 1536 && generic.log.startsWith("# A SiteSquatch site\n") && generic.log.includes("its `dirs` say where"), generic.log);
@@ -138,7 +138,7 @@ test("init_starts_a_docs_site", async () => {
 	const check = async (dir, engine) => {
 		const agents = read(dir, "AGENTS.md");
 		assert.ok(Buffer.byteLength(agents) <= 1536 && agents.includes("`sidebar: false`"), agents);
-		assert.ok(agents.includes("`ssqch trace <page> --in-output`"), agents);
+		assert.ok(agents.includes("`ssqch trace <page> --in-output`") && agents.includes("`ssqch docs finding-a-missing-page --all`"), agents);
 		const r = await ssqchAsync(["build", "--root", dir], { env: NO_SEARCH });
 		assert.ok(r.ok, `${engine}: ${r.log}`);
 		assert.ok(r.log.includes(", 0 broken") && !r.log.includes("warn"), `${engine}: ${r.log}`);
