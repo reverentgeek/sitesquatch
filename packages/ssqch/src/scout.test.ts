@@ -991,3 +991,30 @@ test("jekyll_rescan_counts_markdown_attr_and_skips_the_moves_files", { skip: spa
 	const attr = plan.byHand.find(([, what]) => what.includes("markdown=\"1\""));
 	assert.deepEqual(attr?.[2]?.defines, ["plugin:fromJekyll"], said);
 });
+
+test("jekyll reports live plugin tags and leaves Liquid examples alone", (t) => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "scout-tags-"));
+	t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+	fs.writeFileSync(path.join(dir, "_config.yml"), "title: Woods\n");
+	fs.mkdirSync(path.join(dir, "_includes"));
+	const file = path.join(dir, "_includes/footer.html");
+	const examples = [
+		"{%- comment -%}",
+		"{% comment %}{% seo %}{% endcomment %}",
+		"{% github_edit_link %}",
+		"{%- endcomment -%}",
+		"{% raw %}{% trail %}{% seo %}{% endraw %}",
+	].join("\r\n");
+	fs.writeFileSync(file, examples);
+	const draft = jekyll(dir);
+	assert.ok(!draft.newFiles.some(([file]) => file === "_includes/seo.liquid"));
+	assert.ok(!draft.edits.length);
+	assert.ok(!draft.byHand.some(([, msg]) => msg.includes("plugin's tag")));
+	fs.writeFileSync(file, examples + "\r\n{%- trail-%} {% seo %}");
+	const mixed = jekyll(dir);
+	const tags = mixed.byHand.filter(([, msg]) => msg.includes("plugin's tag"));
+	assert.equal(tags.length, 1);
+	assert.equal(tags[0][0], "_includes/footer.html:6");
+	assert.match(tags[0][1], /{% trail %}.*in 1 place/);
+	assert.equal(mixed.edits[0][2], examples + "\r\n{%- trail-%} {% include seo.liquid %}");
+});

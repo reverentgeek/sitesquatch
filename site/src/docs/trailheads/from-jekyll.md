@@ -21,7 +21,12 @@ Run `ssqch scout` in the Jekyll site. It lists findings by file and line without
 
 **Check the plugins.** Scout recognizes jekyll-sitemap, jekyll-redirect-from, and jekyll-feed. It sets up Sass when it finds a `_sass` folder or a stylesheet with front matter. Depending on your plugins, it drafts `_includes/seo.liquid` for jekyll-seo-tag, `redirects.liquid` for `/redirects.json`, a redirect hook with absolute URLs, and `robots.liquid` if jekyll-sitemap supplied your `robots.txt`. For GitHub Pages, it also reads `site.url` from `CNAME` and uses Rouge's markup for code.
 
-The patch proposes a few mechanical edits. `{% seo %}` becomes an include of `_includes/seo.liquid`, a `.rss` or `.xml` layout becomes `.liquid`, and a file with front matter in another extension gets `render` and a permalink.
+The patch proposes a few mechanical edits. `{% seo %}` becomes an include of `_includes/seo.liquid`, a `.rss` or `.xml` layout becomes `.liquid`, and a file with front matter in another extension gets `render`. Files outside collections keep their filenames.
+
+> [!NOTE]
+> **Not released yet.** This ships with the next version of ssqch.
+
+Scout ignores tags inside Liquid `comment` and `raw` blocks. For a collection with an explicit permalink, scout shows the Jekyll pattern and its translation in the directory data. For example, `/licenses/:name/` makes `_licenses/cedar.txt` build to `_site/licenses/cedar/index.html`. Check that path after applying the patch and building. A document with its own `permalink` keeps it.
 
 Review what needs manual work. Scout lists where Jekyll's `excerpt` and `sort` mean something else, Jekyll's own `page` keys (`page.next`), plugins' tags, kramdown's attribute lists (`{: .class}`), each `_plugins/*.rb` and what it registers, and what each plugin is in ssqch.
 
@@ -64,7 +69,7 @@ Draft (7 to write): --write-draft writes them, and never overwrites a file
   ssqch.config.js (a first draft, from _config.yml)
   _includes/seo.liquid (jekyll-seo-tag's tags, for `{% seo %}`: ...)
   _posts/_posts.json (Jekyll's posts: the `posts` tag, and the permalink)
-  _guides/_guides.json (the `guides` collection: its tag and permalink)
+  _guides/_guides.json (the `guides` collection: its tag and permalink `/:collection/:path/` → `/guides{{ page.filePathStem | remove_first: '/_guides' }}/`)
   redirects.liquid (jekyll-redirect-from's /redirects.json)
   robots.liquid (jekyll-sitemap's /robots.txt (the site has none))
   _includes/hooks/redirect.liquid (jekyll-redirect-from's page for each old URL)
@@ -286,7 +291,38 @@ ssqch's Markdown is CommonMark; Jekyll's is kramdown. `fromJekyll()` turns on wh
 - **A link's or image's title in a hook:** `link.title` and `image.title` are `nil` when there's none (or it's `""`), so `{% if link.title %} title="{{ link.title | escape }}"{% endif %}` writes the attribute only for a link that has a title, though an empty string is otherwise true in Liquid. Don't test `link.title != ""`: `nil` isn't `""`, so every link would get `title=""`.
 - **Link URLs:** ssqch percent-encodes non-ASCII characters in them (`#كتابة` as `#%D9%83...`) and kramdown keeps them. Browsers go to the same place, and `ssqch diff` reads them as the same. Smart quotes next to non-Latin letters can come out differently; readers see the same page.
 
+## Collections with text records
+
+If every file in `_guides` is a `.txt` record, you can put the shared settings in `_guides/_guides.json` once. Merge these fields with any defaults you need. Keep `txt` in `templateFormats` and the `txt` engine in the draft config. You can then skip the individual `render` edits for these records.
+
+```json
+{
+  "tags": "guides",
+  "collection": "guides",
+  "render": "liquid,txt",
+  "layout": "guide",
+  "permalink": "/guides/{{ page.fileSlug }}/"
+}
+```
+
+`tags` puts the records in a list. `collection` keeps the name available to templates that read it. With a `guide` layout, `_guides/cedar.txt` now has an HTML page at `/guides/cedar/`. If two folders have a `cedar.txt`, keep the full path with the draft's `:path` translation instead.
+
+## Sites with several languages
+
+Build one language at a time in a separate working folder. Copy the default pages first, then replace only the files that have translations. A missing translation now falls back to the original page. Leave the translations folder out of the build so a page doesn't appear twice.
+
+For a site at the domain root, put the default build at the top of the finished folder and the French build under `fr/`. Check a French page with a shared stylesheet. Its link to another guide might need `/fr/guides/cedar/` while the stylesheet still lives at `/assets/site.css`. Keep the leading slash. A browser on a nested page resolves `assets/site.css` relative to that page.
+
+Check these details against the old build before retiring the original tools.
+
+- Set `permalink: /404.html` on `404.md` if that's where the host looks for the error page. Check whether the host expects a separate one per language.
+- Open an old address and check the redirect destination, including the language prefix. Compare the generated redirect HTML too if a client depends on the canonical link or refresh tag.
+- If a Sass entry file includes Liquid, expand the includes before compiling. Keep the original compiler in your build script if you need identical source maps.
+- Pin the same revision and build time for every language. Compare heading IDs, highlighted code, SEO tags and sitemap entries. Polyglot's link rules and plugin-specific markup can take site-specific work.
+
 ## Checking the move
+
+If you build one language at a time, [compare the combined output](../trailheads.md#compare-the-builds) once every language is in place.
 
 `ssqch baseline "bundle exec jekyll build"` builds the Jekyll site three times from fresh copies, with the clock pinned and the site's gems linked in (`.bundle` and its `BUNDLE_PATH`), into `.cache/ssqch/baseline/ref-1` to `-3`, with Jekyll's `site.time` pinned by a `time:` config of its own, and says what changes by itself; then `ssqch diff .cache/ssqch/baseline/ref-1 _site` lists the files that differ and how. Most of what's left after the steps above is Markdown: kramdown's spacing and quotes. `linksPlugin()` from `ssqch/links` checks every internal link and anchor on each build.
 

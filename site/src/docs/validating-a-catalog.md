@@ -46,6 +46,20 @@ Run `ssqch build`. Even with no templates yet, the build stops and points at `sr
 
 The hikers liked `price: free`. The schema expects a number. Change `price: free` to `price: 4`.
 
+> [!NOTE]
+> **Not released yet.** This ships with the next version of ssqch.
+
+If some products have an old URL slug, add this rule inside `fields`. The `?` lets a record omit `oldSlug`. A record that supplies it, even as `null`, must pass the function's check.
+
+```js
+"oldSlug?": (value) => (typeof value === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value))
+  || "must be a slug like cedar-loop",
+```
+
+Run `ssqch build` with `oldSlug: cedar-loop` on the Cedar Loop record. Then try `oldSlug: null` to see the diagnostic, and remove the field to build again.
+
+On 0.22.0, the function also runs when the key is absent. Start the expression with `value === undefined ||` on that version. This also accepts an explicit JavaScript `undefined`.
+
 ## Generate a record type
 
 Run `ssqch types` to write `ssqch.d.ts` at the project root. In a TypeScript project that includes this declaration file, import the type of a single record.
@@ -81,6 +95,8 @@ permalink: "/products/{{ product.sku }}/"
 ```
 
 `size: 1` makes a page per record, and `alias: product` gives the template that record. Run `ssqch build` and open `dist/products/pine/index.html` to see Pine Ridge priced at $4. The other record has its own page at `dist/products/cedar/index.html`. The sample SKUs use lowercase letters so they can go straight into URLs. If your own SKUs contain spaces or punctuation, give each record a separate, unique URL-safe slug for the permalink.
+
+Use [computed values](where-values-come-from.md#which-value-wins) for metadata that depends on each product. If a slug changes, keep the previous slug on the record so you can redirect the old address. Run [`ssqch diff before dist --check-redirects`](comparing-builds.md#--check-redirects) against a saved build. If you publish Markdown copies, check the old Markdown URL too. A redirect for `/products/cedar/` may leave `/products/cedar/index.md` behind.
 
 ## Load an export and keep its line numbers
 

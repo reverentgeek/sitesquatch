@@ -75,6 +75,13 @@ The reference defaults to `ssqch baseline`'s `ref-common` or `ref-1`. Use `--ref
 
 The comparison follows the usual [`ssqch diff` rules](comparing-builds.md). Use `ssqch diff --exact` to check every byte.
 
+**Does your script combine several builds?** Scout runs one `ssqch build`. If it builds English alone, every French page will look missing. `--reference` changes the old side of the comparison. To check the site visitors will get, run your full script with the same clock as the baseline and compare the finished folders. For a script that writes to `dist`, run the following from the project root.
+
+```sh
+npm run build
+ssqch diff --exact .cache/ssqch/baseline/ref-1 dist
+```
+
 ### What can scout read?
 
 | Tool | What scout checks |

@@ -1888,3 +1888,11 @@ test("serve_times_each_rebuild_from_its_own_change", async () => {
 		await server.stop();
 	}
 });
+
+// DELIBERATE: put the missed-save remedy where a user starts troubleshooting.
+test("serve_help_and_stale_page_docs_explain_polling", () => {
+	for (const args of [["serve", "--help"], ["docs", "A page that looks out of date"]]) {
+		const r = ssqch(args);
+		assert.ok(r.ok && r.log.includes("SSQCH_WATCH=poll"), r.log);
+	}
+});

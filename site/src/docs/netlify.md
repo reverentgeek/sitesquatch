@@ -16,17 +16,20 @@ A site that `ssqch init` started builds with `npx ssqch build` (or `npm run buil
 
 [build.environment]
   NODE_VERSION = "24"
-
-[[plugins]]
-  package = "netlify-plugin-cache"
-  [plugins.inputs]
-    paths = [".cache/ssqch"]
 ```
 
 - **The `ssqch` dev dependency** pins the version, so a new SiteSquatch release can't surprise a deploy. Pin it exactly (`npm install -D -E ssqch@0.22.0`, or `pnpm add -D -E ssqch@0.22.0`: without `-E`, both write `^0.22.0`) and bump it when you're ready.
 - **`NODE_VERSION`** is the Node that runs the build: anything from 24 on. ssqch builds the same bytes on every supported Node, so pick the one your other build tools like.
 - **Git dates:** the starters date pages from their commits (`lastModified: "git"`, `dateFallback: "git"`), which needs the repository's whole history. Netlify's clone has it (it leaves files' contents to fetch when they're read, and keeps every commit), so the dates are the same as on your machine. A build that has only part of the history warns about it (`lastModified: this is a shallow clone, so dates come from the commits it has`): then add `git fetch --unshallow && ` at the start of `command`.
-- **[`netlify-plugin-cache`](https://github.com/jakejarvis/netlify-plugin-cache)** carries `.cache/ssqch` (the encoded images and their hashes, highlighted code, and any `fetch` copies) over to the next build. Add it to your `devDependencies`.
+
+**Optional caching.** If each deploy spends time processing the same images, add [`netlify-plugin-cache`](https://github.com/jakejarvis/netlify-plugin-cache) to your `devDependencies` and append this block to `netlify.toml`. It saves encoded images, highlighted code and `fetch` copies for the next build.
+
+```toml
+[[plugins]]
+  package = "netlify-plugin-cache"
+  [plugins.inputs]
+    paths = [".cache/ssqch"]
+```
 
 A site without a `package.json` can run a pinned release straight from npm in the build command, with `SSQCH_VERSION = "0.22.0"` under `[build.environment]` to pin it (and `NODE_VERSION` there as well):
 

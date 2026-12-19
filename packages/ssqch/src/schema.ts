@@ -323,8 +323,10 @@ function checkFields(fields: Field[], data: Data, prefix: string, at: Checking, 
 	for (const field of fields) {
 		const fieldPath = prefix === "" ? field.name : `${prefix}.${field.name}`;
 		const fieldParts = parts && [...parts, field.name];
-		const value = Object.prototype.hasOwnProperty.call(data, field.name) ? data[field.name] : undefined;
+		const present = Object.hasOwn(data, field.name);
+		const value = present ? data[field.name] : undefined;
 		if (field.type.kind === "check") {
+			if (field.optional && !present) continue;
 			checkValue(field.type, value, fieldPath, at, out, fieldParts);
 			continue;
 		}

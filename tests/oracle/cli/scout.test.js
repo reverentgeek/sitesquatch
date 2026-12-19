@@ -9,6 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import fs from "node:fs";
 import { ssqch, tempDir, write, read, exists, isFile, expectedVersion } from "../lib/ssqch.js";
 
 /** What `ssqch import --write` did: scout's draft written, and its patch applied with `git apply`. */
@@ -296,7 +297,7 @@ test("scout_jekyll_drafts_a_config_that_builds", () => {
 		// DELIBERATE (0.11): templates aren't rewritten; `jekyllTemplates: true` gives Jekyll's `page`
 		// and `site`. The one edit to a layout is the include `{% seo %}` stands for.
 		"_layouts/default.html: {% seo %} -> {% include seo.liquid %}",
-		"_guides/_guides.json (the `guides` collection: its tag and permalink)",
+		"_guides/_guides.json (the `guides` collection: its tag and permalink `/:collection/:path/`",
 		"_posts/_posts.json (Jekyll's posts: the `posts` tag, and the permalink)",
 		"_includes/seo.liquid (jekyll-seo-tag's tags",
 		".: 1 `markdown=\"1\"` elements: `htmlMarkdown: \"kramdown\"` (in the draft) reads them as kramdown does",
@@ -329,6 +330,39 @@ test("scout_jekyll_drafts_a_config_that_builds", () => {
 	assert.ok(!r.ok && r.log.includes("there's no _config.yml in"), r.log);
 });
 
+// DELIBERATE: directory data controls collection routes even for text records.
+test("scout_jekyll_keeps_collection_routes_for_txt_records", () => {
+	const dir = tempDir("scout-jekyll-licenses");
+	const records = Array.from({ length: 47 }, (_, i) => `license-${i + 1}`);
+	write(dir, {
+		"_config.yml": "collections:\n  licenses:\n    output: true\n    permalink: /licenses/:name/\n  notes: {}\n  trees:\n    output: true\n",
+		"index.html": "---\n---\n{{ site.licenses.size }} licenses",
+		...Object.fromEntries(records.map((name) => [`_licenses/${name}.txt`, `---\ntitle: ${name}\n---\n{{ title }}\n`])),
+		"_licenses/override.txt": "---\npermalink: /terms/license.html\n---\nTerms\n",
+		"_trees/cedar.txt": "---\n---\nCedar\n",
+		"robots.txt": "---\n---\nUser-agent: *\n",
+		"_notes/draft.txt": "---\ntitle: Draft\n---\nDraft\n",
+	});
+	let r = move(dir, "jekyll");
+	assert.ok(r.ok, r.log);
+	assert.ok(r.log.includes("`/licenses/:name/` → `/licenses/{{ page.fileSlug }}/`"), r.log);
+	for (const name of records) {
+		const source = read(dir, `_licenses/${name}.txt`);
+		assert.match(source, /^---\nrender: liquid,txt\n/);
+		assert.doesNotMatch(source, /^permalink:/m);
+	}
+	r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok, r.log);
+	for (const name of records) {
+		assert.equal(read(dir, `_site/licenses/${name}/index.html`).trim(), name);
+		assert.ok(!exists(dir, `_site/_licenses/${name}.txt`));
+	}
+	assert.equal(read(dir, "_site/terms/license.html").trim(), "Terms");
+	assert.ok(!exists(dir, "_site/_notes/draft.txt"));
+	assert.equal(read(dir, "_site/trees/cedar/index.html").trim(), "Cedar");
+	assert.equal(read(dir, "_site/robots.txt").trim(), "User-agent: *");
+});
+
 // `--compare` builds with ssqch and compares with the reference build: the move's loop in one command.
 test("scout_compare_builds_and_lists_the_biggest_groups", () => {
 	const dir = tempDir("scout-compare");
@@ -352,6 +386,18 @@ test("scout_compare_builds_and_lists_the_biggest_groups", () => {
 	assert.deepEqual(compare.summary, { added: 0, removed: 0, changed: 1, unchangedPages: 1, unchangedFiles: 0 }, r.stdout);
 	r = ssqch(["scout", dir, "--compare"]);
 	assert.ok(r.log.includes("  1 changed, 0 only in ssqch's, 0 only in the reference; 1 pages and 0 other files the same\n") && r.log.includes("Next: fix the biggest group above"), r.log);
+	// DELIBERATE: scout names the single output it compared. A script can assemble more.
+	assert.ok(r.log.includes(`Output from one ssqch build: ${compare.output}`), r.log);
+	const reference = path.join(dir, compare.reference);
+	const final = path.join(dir, "combined");
+	fs.cpSync(path.resolve(dir, compare.output), reference, { recursive: true });
+	write(reference, { "fr/index.html": "Cèdre" });
+	r = ssqch(["scout", dir, "--compare"]);
+	assert.ok(r.log.includes("1 only in the reference") && r.log.includes("ssqch diff --exact"), r.log);
+	fs.cpSync(path.resolve(dir, compare.output), final, { recursive: true });
+	write(final, { "fr/index.html": "Cèdre" });
+	r = ssqch(["diff", "--exact", reference, final]);
+	assert.ok(r.ok, r.log);
 });
 
 // Added in 0.13.5: an Eleventy site that used the RSS plugin's v2 `feedPlugin`, moved to ssqch's

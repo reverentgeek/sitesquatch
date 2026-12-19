@@ -4,6 +4,12 @@ description: "Serve a page's Markdown copy to clients that prefer text/markdown 
 ---
 The same URL can serve HTML or Markdown. Use `llmsPlugin()` to write Markdown copies with the page text and without navigation, scripts, or styles. When a copy exists, the example handler serves it if the request explicitly accepts `text/markdown` at least as strongly as HTML and gives it a positive weight.
 
+## A Markdown copy of the 404 page
+
+`llmsPlugin()` skips the error page. If you want to offer `/404.md` too, put the message in `src/_includes/not-found.md` as plain Markdown. In the Jinja starter, include it in the body of `src/404.md` with `{% include "not-found.md" %}`. Keep `permalink: /404.html`.
+
+Add `{ "src/_includes/not-found.md": "404.md" }` to the `passthrough` array in your config. Build and check both files. The copy goes out exactly as written, so keep template code and front matter out of the shared message.
+
 ## While you work
 
 `ssqch serve` and `ssqch serve --built` answer a request for a page with its copy when the request asks for `text/markdown` by name, at a positive q-value at least as high as HTML's. For example, `Accept: text/markdown, text/html;q=0.9` gets the copy, a browser's `text/html,...,*/*;q=0.8` gets the page, and `*/*` alone (curl's) gets the page too. The copy is the page's file with `.md` for `.html` (`guide/intro/index.html` has `guide/intro/index.md`), sent as `text/markdown; charset=utf-8`. When a copy exists, both responses include `Vary: Accept`. If there's no copy, you get the HTML page. A copy at its own address (`/guide/intro/index.md`) is Markdown too.

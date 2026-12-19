@@ -175,6 +175,43 @@ test("functions_check_values", async () => {
 	assert.deepEqual(await problems({ fields: { n: () => 7 } }, {}), ["`n`: the check returned number; return true, false or a message"]);
 });
 
+test("optional custom page rules skip absent fields and check supplied values", async () => {
+	const values: unknown[] = [];
+	const spec = { fields: {
+		"oldSlug?": (value: unknown) => {
+			values.push(value);
+			return typeof value === "string" || "must be a string";
+		},
+		required: (value: unknown) => value === undefined || "must be omitted",
+	} };
+	assert.deepEqual(await problems(spec, {}), []);
+	assert.deepEqual(values, []);
+	for (const oldSlug of [null, undefined, 42]) {
+		assert.deepEqual(await problems(spec, { oldSlug }), ["`oldSlug` must be a string"]);
+	}
+	assert.deepEqual(await problems(spec, { oldSlug: "cedar" }), []);
+	assert.deepEqual(values, [null, undefined, 42, "cedar"]);
+	assert.deepEqual(await problems(spec, { required: null }), ["`required` must be omitted"]);
+});
+
+test("optional custom data rules check supplied values at their record paths", async () => {
+	const root = os.tmpdir();
+	const dirs = { root, input: root, output: root, includes: root, layouts: root, data: root };
+	const schema = parseSchema("products", { data: "products", fields: {
+		"oldSlug?": async (value: unknown) => typeof value === "string" || "must be a string",
+	} });
+	const checkRecords = (products: Data[]) => checkDataSchemas([schema], { products }, dirs, false, (path) => ({ path }));
+	await checkRecords([{}, { oldSlug: "cedar" }]);
+	await assert.rejects(checkRecords([{}, { oldSlug: null }, { oldSlug: 42 }]), (e: unknown) => {
+		assert.ok(e instanceof Diagnostics);
+		assert.deepEqual(e.items.map(({ code, field }) => [code, field]), [
+			["schema", "products[1].oldSlug"],
+			["schema", "products[2].oldSlug"],
+		]);
+		return true;
+	});
+});
+
 test("schemas_become_typescript", () => {
 	const schema = parseSchema("posts", { fields: { title: "string", date: "date", status: "'draft' | 'published'", topics: "string[]", "hero?": { src: "file", alt: "string?" }, "og:image": "string?", links: [{ href: "string" }] } });
 	const config = { schemas: [schema] } as unknown as Config;

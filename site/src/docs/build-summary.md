@@ -16,6 +16,8 @@ Built in 110 ms (production)
 
 `Output` names the folder to publish, `Pages` counts the pages written, and `Time` shows how long each build stage took. The report also shows copied files and image processing.
 
+A production build can write the same page twice with different file timestamps. To check whether the contents changed, save a copy of the first output folder as `before`, build again and run [`ssqch diff --exact before dist`](comparing-builds.md). It compares bytes and ignores file timestamps.
+
 - **The first line** is `First confirmed sighting. Built in ...` for a site's first build (there's no `.cache/ssqch/output-files.json` yet), which is every build on a CI machine that doesn't keep `.cache`.
 - **Pages** also says what's different from the last build to that folder: `(2 new, 1 gone)` when a page appeared or stopped being written (a post you added, a permalink you changed; a gone page's old file stays in the output folder unless `leaveNoTrace` is on, which removes it), and `(3 changed)` in `ssqch serve`, which leaves a page alone when it comes out the same.
 - **Drafts** is in production builds that left `draft: true` pages out: `Drafts  3 unconfirmed (built in development only)`, or `3 left out` when the report's themed line is another one.

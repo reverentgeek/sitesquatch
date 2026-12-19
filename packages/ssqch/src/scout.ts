@@ -587,11 +587,13 @@ export function scoutText(report: Report, options: Pick<ScoutOptions, "writeDraf
 	const c = report.compare;
 	if (c) {
 		out += `\nCompared with ${c.reference}\n`;
+		if (c.built && c.output) out += `  Output from one ssqch build: ${c.output}\n`;
 		if (c.problem) out += `  ${c.problem}\n${c.errors.map((e) => `  error: ${e}\n`).join("")}`;
 		else if (c.same) out += "  No differences: ssqch's build is the same as the reference.\n";
 		else if (c.summary) {
 			out += `  ${c.summary.changed} changed, ${c.summary.added} only in ssqch's, ${c.summary.removed} only in the reference; ${c.summary.unchangedPages} pages and ${c.summary.unchangedFiles} other files the same\n`;
 			for (const g of c.groups) out += `  ${g.files} ${g.files === 1 ? "file" : "files"}, ${g.kind} (first ${g.first}): ${[...g.removed.map((l) => `-${l.trim()}`), ...g.added.map((l) => `+${l.trim()}`)].join(" ").slice(0, 160)}\n`;
+			if (c.summary.removed) out += `  If a script combines several builds, run it and check the final folder with \`ssqch diff --exact ${c.reference} <final-folder>\`.\n`;
 			if (c.groups.length) out += `  The whole list: \`ssqch diff ${c.reference} ${c.output}\`\n`;
 		}
 	}
@@ -2412,6 +2414,34 @@ export function jekyllTemplateNotes(text: string, lists: readonly string[]): str
 	return [...new Set(notes)];
 }
 
+// Keep offsets intact so a report points to the original line and an edit can
+// distinguish a live tag from the same tag in an example.
+function activeLiquid(text: string): string {
+	let comments = 0, raw = false, start = 0, result = "";
+	for (const tag of text.matchAll(/\{%-?\s*(comment|endcomment|raw|endraw)\s*-?%\}/g)) {
+		const name = tag[1];
+		if (raw) {
+			if (name !== "endraw") continue;
+			raw = false;
+		} else if (name === "comment" || name === "raw") {
+			if (!comments) {
+				result += text.slice(start, tag.index);
+				start = tag.index;
+			}
+			if (name === "comment") comments++;
+			else raw = true;
+			continue;
+		} else if (name === "endcomment" && comments) comments--;
+		else continue;
+		if (!comments) {
+			const end = tag.index + tag[0].length;
+			result += text.slice(start, end).replace(/[^\r\n]/g, " ");
+			start = end;
+		}
+	}
+	return result + (comments || raw ? text.slice(start).replace(/[^\r\n]/g, " ") : text.slice(start));
+}
+
 export function jekyll(dir: string): Plan {
 	const configFile = ["_config.yml", "_config.yaml", "_config.toml"].find((f) => isFile(path.join(dir, f)));
 	if (configFile === undefined) fail(`there's no _config.yml in ${dir}: is this the Jekyll site's folder?`);
@@ -2433,7 +2463,9 @@ export function jekyll(dir: string): Plan {
 		return rel === glob || rel.startsWith(`${glob}/`) || (glob.includes("*") && new RegExp(`^${glob.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*/g, "\u0000").replace(/\*/g, "[^/]*").replace(/\u0000/g, ".*")}$`).test(rel));
 	});
 	// Jekyll reads `_`-folders it knows, and skips the rest (and dot files) unless `include` names them.
-	const special = new Set([layoutsDir, includesDir, dataDir, "_posts", "_drafts", "_sass", ...Object.keys(collections).map((c) => (collectionsDir ? `${collectionsDir}/_${c}` : `_${c}`))]);
+	const collectionFolder = (name: string) => collectionsDir ? `${collectionsDir}/_${name}` : `_${name}`;
+	const collectionFolders = Object.keys(collections).filter((name) => name !== "posts").map(collectionFolder);
+	const special = new Set([layoutsDir, includesDir, dataDir, "_posts", "_drafts", "_sass", ...collectionFolders]);
 	// `_posts` and `_drafts` count in any folder, as Jekyll reads them (`en/news/_posts`).
 	const entries = walk(dir, (name, rel) => rel === output || name === ".git" || name === "node_modules" || name === ".cache" || isExcluded(rel) || ((name.startsWith(".") || name.startsWith("_")) && !included.has(name) && !special.has(rel) && name !== "_posts" && name !== "_drafts" && !(collectionsDir && rel === collectionsDir)), true);
 
@@ -2465,10 +2497,11 @@ export function jekyll(dir: string): Plan {
 		if (!(templateDir || front) || ["scss", "sass"].includes(ext)) continue;
 		let next = text;
 		let changes: string[] = [];
-		const left = jekyllTemplateNotes(text, ["posts", ...collectionList]);
+		const active = activeLiquid(text);
+		const left = jekyllTemplateNotes(active, ["posts", ...collectionList]);
 		// `{% seo %}` is jekyll-seo-tag's: the include written below.
-		if (/\{%-?\s*seo\b[^%]*%\}/.test(next)) {
-			next = next.replace(/\{%(-?)\s*seo\b[^%]*?(-?)%\}/g, "{%$1 include seo.liquid $2%}");
+		if (/\{%-?\s*seo\b[^%]*%\}/.test(active)) {
+			next = next.replace(/\{%(-?)\s*seo\b[^%]*?(-?)%\}/g, (tag, l, r, offset) => active[offset] === "{" ? "{%" + l + " include seo.liquid " + r + "%}" : tag);
 			changes = [...changes, "{% seo %} -> {% include seo.liquid %}"];
 		}
 		// Jekyll dropped the blank lines after the closing `---`; ssqch keeps them, as other
@@ -2481,7 +2514,7 @@ export function jekyll(dir: string): Plan {
 		}
 		if (changes.length) plan.edits.push([entry.rel, changes, next]);
 		for (const what of left) plan.byHand.push([entry.rel, what]);
-		for (const m of text.matchAll(/\{%-?\s*([a-z_][\w-]*)/g)) {
+		for (const m of active.matchAll(/\{%-?\s*([a-z_](?:\w|-(?!%))*)/g)) {
 			const name = m[1];
 			if (LIQUID_TAGS.has(name) || name.startsWith("end")) continue;
 			if (name === "seo") seo++;
@@ -2513,7 +2546,7 @@ export function jekyll(dir: string): Plan {
 	// Jekyll renders any file with front matter (`assets/js/search_worker.js`, `feed.xml`): in ssqch
 	// that's an engine for its extension that hands the text back, the extension in
 	// `templateFormats`, and in the file's front matter, Liquid first and a permalink that keeps
-	// its name.
+	// its name. A collection's directory route takes precedence over that filename fallback.
 	const otherFormats = [...new Set(frontMatterOther.map((rel) => asciiLower(extensionOf(rel.split("/").pop()!))))].sort(compareText);
 	for (const rel of frontMatterOther) {
 		const ext = asciiLower(extensionOf(rel.split("/").pop()!));
@@ -2525,9 +2558,10 @@ export function jekyll(dir: string): Plan {
 		const has = (key: string) => new RegExp(`^${key}\\s*:`, "m").test(body.slice(0, Math.max(0, body.search(/^---[ \t]*$/m))));
 		// Done already (a second run, during the move): nothing to change.
 		if (has("render")) continue;
-		const keys = [`render: liquid,${ext}`, ...(has("permalink") ? [] : [`permalink: "{{ page.filePathStem }}.${ext}"`])];
+		const keepName = !has("permalink") && !collectionFolders.some((folder) => rel.startsWith(folder + "/"));
+		const keys = [`render: liquid,${ext}`, ...(keepName ? [`permalink: "{{ page.filePathStem }}.${ext}"`] : [])];
 		const next = `${fence[0]}${keys.join("\n")}\n${body}`;
-		const change = `front matter: render: liquid,${ext}${has("permalink") ? "" : ", and a permalink that keeps its name"} (Jekyll rendered it)`;
+		const change = `front matter: render: liquid,${ext}${keepName ? ", and a permalink that keeps its name" : ""} (Jekyll rendered it)`;
 		if (at >= 0) plan.edits[at] = [rel, [...plan.edits[at][1], change], next];
 		else plan.edits.push([rel, [change], next]);
 	}
@@ -2574,7 +2608,7 @@ export function jekyll(dir: string): Plan {
 	if (isDir(path.join(dir, "_drafts"))) plan.byHand.push(["_drafts", "drafts: move them to `_posts` with `draft: true`, which `ssqch serve` builds and production builds leave out"]);
 	for (const [name, settings] of Object.entries(collections)) {
 		if (name === "posts") continue;
-		const folder = collectionsDir ? `${collectionsDir}/_${name}` : `_${name}`;
+		const folder = collectionFolder(name);
 		if (!isDir(path.join(dir, ...folder.split("/")))) continue;
 		const s = isPlainObject(settings) ? settings : {};
 		const data: Data = { tags: name, ...defaultsFor(folder, name) };
@@ -2583,7 +2617,12 @@ export function jekyll(dir: string): Plan {
 			if (permalink) data.permalink = permalink;
 			else plan.byHand.push([folder, `permalink: ${String(s.permalink)}: a placeholder ssqch can't write; give the folder's directory data a \`permalink\` of your own`]);
 		} else data.permalink = false;
-		directoryData(folder, data, `the \`${name}\` collection: its tag${s.output === true ? " and permalink" : ", and no pages (`output` isn't true)"}`);
+		let route = ", and no pages (`output` isn't true)";
+		if (s.output === true) {
+			route = " and permalink";
+			if (typeof s.permalink === "string" && typeof data.permalink === "string") route += ` \`${s.permalink}\` → \`${data.permalink}\``;
+		}
+		directoryData(folder, data, `the \`${name}\` collection: its tag${route}`);
 		collectionNames.push(name);
 	}
 	// `defaults` for other folders: directory data there too.
@@ -2627,7 +2666,7 @@ export function jekyll(dir: string): Plan {
 	for (const [name, settings] of Object.entries(collections)) {
 		const st = isPlainObject(settings) ? settings : {};
 		if (st.output !== true) continue;
-		const folder = collectionsDir ? `${collectionsDir}/_${name}` : `_${name}`;
+		const folder = collectionFolder(name);
 		const pattern = typeof st.permalink === "string" ? st.permalink : "/:collection/:path/";
 		const prefix = /^\/:path\b/.test(pattern) ? "" : `${name}/`;
 		for (const e of entries) {

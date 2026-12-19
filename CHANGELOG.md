@@ -11,6 +11,21 @@ where that version matches.
 
 ## Unreleased
 
+### Breaking
+
+- A custom schema rule on an optional key like `"oldSlug?"` now skips records and pages that
+  omit the key. If your function needs to check for absence, remove the `?` so it still receives
+  `undefined`. Supplied values, including `null`, still go through the function.
+
+### Fixed
+
+- The docs starter keeps search, navigation and the theme switch within reach on narrow screens.
+- `ssqch scout` respects Jekyll collection routes for text records and ignores plugin tags in
+  Liquid comments and raw examples. It leaves example SEO tags alone when it writes a patch.
+- `ssqch scout --compare` names the output folder it checked and explains how to compare the
+  finished site when a script combines several builds.
+- `ssqch serve --help` and the preview guide show how to try polling when saves go unnoticed.
+
 ### Added
 
 - The [missing page guide](site/src/docs/finding-a-missing-page.md) shows how to trace a draft,
