@@ -1,7 +1,7 @@
 ---
 layout: base.jinja
-fullTitle: "SiteSquatch: a website builder that's fun to work with"
-description: SiteSquatch is a website builder for blogs, documentation, and interactive sites. Write a post once and let SiteSquatch update every page that lists it.
+fullTitle: "SiteSquatch | A website builder for people who stick around after launch"
+description: Build a blog, a docs site, or a directory with SiteSquatch. See which pages changed, which links broke, and what happened to your feed before you publish.
 ---
 {%- from "drawing.jinja" import drawing with context -%}
 {#- Every number on this page is the README's, and every terminal is ssqch's own output, from a
@@ -18,12 +18,12 @@ description: SiteSquatch is a website builder for blogs, documentation, and inte
 	</svg>
 	<div class="wrap">
 		<div>
-			<p class="kicker">A website builder that's fun to work with</p>
-			<h1>Write the post. <span>Skip the busywork.</span></h1>
-			<p class="lead">Change a post's title in one file. SiteSquatch updates your blog's home page, topic lists, and news feed the next time you build.</p>
+			<p class="kicker">A website builder for people who stick around after launch</p>
+			<h1>Edit one file. <span>See what changed.</span></h1>
+			<p class="lead">Build a blog, a docs site, or a directory with Markdown and templates. Whether you make the edit or ask a coding agent, you can see which pages changed and which disappeared before you publish.</p>
 			<div class="actions">
 				<a class="button" href="{{ links.fieldGuide }}">Build your first site</a>
-				<a class="button quiet" href="{{ links.pack }}">How does it work?</a>
+				<a class="button quiet" href="{{ links.bookmark }}">Try three edits</a>
 			</div>
 		</div>
 		{% set headline = "Bigfoot Spotted" %}
@@ -137,7 +137,7 @@ Built in 30.0 ms (development)
 		</div>
 		<div>
 			<h3>See what changed before you publish</h3>
-			<p>Did your new layout change every page you expected? Compare the old site with the new one. It's better evidence than most sightings get.</p>
+			<p>Did a move break a reader's bookmark? <a href="{{ links.bookmark }}#compare">Compare two builds of your own site</a>. Both can come from the tool you use today.</p>
 			<figure class="terminal">
 				<figcaption class="terminal-bar">ssqch diff before after</figcaption>
 <pre><span class="c">...</span>

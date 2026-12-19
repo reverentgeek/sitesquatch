@@ -1,0 +1,78 @@
+---
+layout: base.jinja
+title: The missing bookmark
+description: "All 222 links passed. A reader's bookmark still broke. Try three edits to a blog post, then compare two builds of your own site."
+---
+{%- from "drawing.jinja" import drawing with context -%}
+<article class="gallery field-report">
+	<div class="wrap">
+		<div class="stop-head">
+			<div>
+				<p class="kicker">Field report 01 · The missing bookmark</p>
+				<h1>What else did that change?</h1>
+				<p class="lead">A reader saved a link to <em>I Know What I Saw</em> in the SiteSquatch starter blog. The eyewitness would like to add one word. Try three ways to make the correction and see what happens to the bookmark.</p>
+			</div>
+			{{ drawing("stickers/sitesquatch-head-shoulders", 120, class="stop-art", eager=true) }}
+		</div>
+		<div class="edits with-terminal">
+			<fieldset>
+				<legend>I Know What I <em>Probably</em> Saw</legend>
+				<label><input type="radio" name="edit" value="title"> Change the title only</label>
+				<label><input type="radio" name="edit" value="rename" checked> Rename the file, too</label>
+				<label><input type="radio" name="edit" value="keep"> Rename it and keep the old URL</label>
+			</fieldset>
+			<div class="evidence" aria-live="polite" aria-atomic="true">
+				<p class="kicker">222 links checked · 0 broken</p>
+				<section class="title-only">
+					<h2>The bookmark still works.</h2>
+					<p>The post, home page, sightings list, and feed all show the new title. The feed keeps the same entry ID. Nine files changed and none disappeared.</p>
+					<pre>title: I Know What I Probably Saw</pre>
+				</section>
+				<section class="renamed">
+					<h2>The bookmark broke.</h2>
+					<p>The starter uses the filename for the address. Every link on the site followed the move. The reader’s bookmark didn’t. The feed dropped the old entry and added a new one.</p>
+					<pre><span>− /posts/i-know-what-i-saw/</span>
++ /posts/i-know-what-i-probably-saw/</pre>
+				</section>
+				<section class="kept">
+					<h2>New filename. Same address.</h2>
+					<p>Set the permalink on the post. The bookmark works and the feed keeps its entry ID. All 46 files match the title-only build byte for byte.</p>
+					<pre>permalink: /posts/i-know-what-i-saw/</pre>
+				</section>
+			</div>
+		</div>
+		<p class="fine">Recorded with the SiteSquatch 0.23.0 starter blog. Each build checked links on the site. <code>ssqch diff</code> compared the files before and after each edit.</p>
+
+		<h2 id="compare">Try it on your own site</h2>
+		<p>Use the tool you already build with. Save the published version in a fresh folder called <code>before</code> and the proposed version in another called <code>after</code>. With <a href="{{ links.install }}">Node.js {{ latest.node }} or newer</a>, run this command from their parent folder.</p>
+		<div class="permit"><code>npx ssqch diff before after</code></div>
+		<p>Look for removed pages, lost heading IDs, and changes to feed entries. A difference gives exit code 1, a match gives 0, and an error gives 2. The <a href="/docs/comparing-builds/">comparison</a> reads local files. Check redirects on your host separately.</p>
+
+		<h2>Repeat the experiment</h2>
+		<details>
+			<summary>Make the edits yourself</summary>
+			<p>Start in an empty folder with Node.js 24 or newer. Use the same version of the starter as the field report.</p>
+			<div class="terminal"><pre>npx ssqch@0.23.0 init field-notes
+cd field-notes
+npx ssqch@0.23.0 build --output ../before</pre></div>
+			<p>In <code>src/posts/i-know-what-i-saw.md</code>, change the title to <strong>I Know What I Probably Saw</strong>. Keep the filename for this first edit.</p>
+			<div class="terminal"><pre>npx ssqch@0.23.0 build --output ../title
+npx ssqch@0.23.0 diff ../before ../title</pre></div>
+			<p>Rename the file to <code>i-know-what-i-probably-saw.md</code>. Look for the removed address and feed entry in the next comparison.</p>
+			<div class="terminal"><pre>npx ssqch@0.23.0 build --output ../renamed
+npx ssqch@0.23.0 diff ../before ../renamed</pre></div>
+			<p>Keep the new filename. Add <code>permalink: /posts/i-know-what-i-saw/</code> just below the first <code>---</code> in the file. Compare with the first edit this time. The two builds should match.</p>
+			<div class="terminal"><pre>npx ssqch@0.23.0 build --output ../fixed
+npx ssqch@0.23.0 diff ../title ../fixed --exact</pre></div>
+		</details>
+		<details>
+			<summary>Give the same job to your coding agent</summary>
+			<copy-prompt ssqch:load="eager">
+				<p>In a new empty folder, run npx ssqch@0.23.0 init field-notes and read the project’s AGENTS.md. Use ssqch 0.23.0 throughout. Save a production build before editing. Change “I Know What I Saw” to “I Know What I Probably Saw” in src/posts/i-know-what-i-saw.md. Then rename the file to i-know-what-i-probably-saw.md. Finally, keep the new filename and set a permalink that preserves the original address. Build into a separate fresh folder after each step. Use ssqch diff to compare each build with the original. Show me the post URL and feed entry ID at each step. Compare the title-only and final builds with --exact. Keep everything local.</p>
+				<button class="button" type="button" hidden>Copy prompt</button>
+				<span role="status"></span>
+			</copy-prompt>
+		</details>
+		<p>Ready to make it yours? <a href="{{ links.fieldGuide }}">Build your first site</a> or <a href="/docs/checking-a-url-move/">check a redirect all the way to a bookmarked heading</a>.</p>
+	</div>
+</article>

@@ -7,13 +7,23 @@
 
 <img align="right" src="docs/assets/stickers/sitesquatch-head-shoulders.svg" alt="SiteSquatch, a Sasquatch with a deadpan stare" width="180">
 
-SiteSquatch (`ssqch`) is a website builder for Node.js.
+SiteSquatch (`ssqch`) is a website builder for people who stick around after launch. Build a blog, a docs site, or a directory with Markdown, templates, and Node.js.
 
 Write a post in Markdown. The starter blog gives it a page, lists it on the home page, and adds it to the feed. Correct the title in one file and the next build fixes it everywhere. This comes in handy when the photograph turns out to be a stump.
 
-Want visitors to filter a list or explore a map? Use JavaScript in the browser. Try [finding a campground that welcomes dogs](https://sitesquatch.dev/examples/searchable-directory/).
+What if you or your coding agent rename the file, too? Every link on the site can work while a reader's bookmark breaks. [Try three edits to the same post](https://sitesquatch.dev/field-reports/the-missing-bookmark/) and see what happens to the old address and the feed.
 
 Run `ssqch build` and publish the `dist/` folder. Your host serves finished HTML, so it doesn't need to run Node.js to answer each request. [How does SiteSquatch work?](https://sitesquatch.dev/docs/)
+
+## See what changed on your current site
+
+With Node.js 24 or newer, save two builds in separate, empty folders called `before` and `after`. Any tool that writes HTML will do. From their parent folder, run this command.
+
+```sh
+npx ssqch diff before after
+```
+
+Look for removed pages, missing heading IDs, and changes to feed entries. [Comparing builds](https://sitesquatch.dev/docs/comparing-builds/) explains what ssqch checks. It exits with 0 for a match, 1 for differences, and 2 for an error.
 
 ## Your first site
 
@@ -26,6 +36,8 @@ npx ssqch serve
 ```
 
 Open the address the server prints. In `src/posts/i-know-what-i-saw.md`, change the title and save. Look for the new title on the home page. The [field guide](https://sitesquatch.dev/docs/field-guide/) shows where else it appears and why.
+
+Want visitors to filter a list or explore a map? Use JavaScript in the browser. Try [finding a campground that welcomes dogs](https://sitesquatch.dev/examples/searchable-directory/).
 
 ## Working on an existing site
 
