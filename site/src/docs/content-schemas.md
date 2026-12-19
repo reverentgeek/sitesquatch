@@ -63,9 +63,6 @@ In `sitesquatch.toml`, a schema is a table: `[schemas.posts]` with `fields = { t
 
 ## Optional custom rules
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 In page and data schemas, use `"oldSlug?": checkSlug` to skip `checkSlug` when the field is absent. See the [catalog example](validating-a-catalog.md#check-the-source-list). The function checks any supplied value, including `null` or a JavaScript property set to `undefined`. A function on a key without `?` receives `undefined` when the field is absent and decides whether it's valid.
 
 ## Data schemas

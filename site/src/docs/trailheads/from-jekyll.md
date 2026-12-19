@@ -23,9 +23,6 @@ Run `ssqch scout` in the Jekyll site. It lists findings by file and line without
 
 The patch proposes a few mechanical edits. `{% seo %}` becomes an include of `_includes/seo.liquid`, a `.rss` or `.xml` layout becomes `.liquid`, and a file with front matter in another extension gets `render`. Files outside collections keep their filenames.
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 Scout ignores tags inside Liquid `comment` and `raw` blocks. For a collection with an explicit permalink, scout shows the Jekyll pattern and its translation in the directory data. For example, `/licenses/:name/` makes `_licenses/cedar.txt` build to `_site/licenses/cedar/index.html`. Check that path after applying the patch and building. A document with its own `permalink` keeps it.
 
 Review what needs manual work. Scout lists where Jekyll's `excerpt` and `sort` mean something else, Jekyll's own `page` keys (`page.next`), plugins' tags, kramdown's attribute lists (`{: .class}`), each `_plugins/*.rb` and what it registers, and what each plugin is in ssqch.

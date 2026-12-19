@@ -46,9 +46,6 @@ Run `ssqch build`. Even with no templates yet, the build stops and points at `sr
 
 The hikers liked `price: free`. The schema expects a number. Change `price: free` to `price: 4`.
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 If some products have an old URL slug, add this rule inside `fields`. The `?` lets a record omit `oldSlug`. A record that supplies it, even as `null`, must pass the function's check.
 
 ```js
