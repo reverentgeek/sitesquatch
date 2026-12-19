@@ -1,6 +1,6 @@
 # sitesquatch.dev
 
-ssqch's own website, built with the ssqch in this repository (`packages/ssqch`), so a change to ssqch that breaks its own site shows up here first. The plan is in the roadmap (`research/TODO.md`, "The website", gitignored). So far: the landing page, the docs, the changelog, the live examples, what agents read, the 404 page and the Cloudflare deploy. The launch (the domain) comes next.
+ssqch's own website, built with the ssqch in this repository (`packages/ssqch`), so a change to ssqch that breaks its own site shows up here first. The plan is in the roadmap (`research/TODO.md`, "The website", gitignored). So far: the landing page, the docs, the blog, the changelog, the live examples, what agents read, the 404 page and the Cloudflare deploy.
 
 From this folder, with `npm ci` already run in `packages/ssqch`:
 
@@ -30,8 +30,26 @@ The docs pages in `src/docs/` are the documentation's one source: the site rende
 - **Links** between pages are relative `.md` links (`content-schemas.md#types`), which GitHub follows; `markdown: { sourceLinks: true }` turns them into page URLs, and the build's link checker checks every one, anchors included. A sticker's `src` is a relative path into `docs/assets/`, which the config's `stickers` transform points at the site's copy.
 - **Each page says where else it is:** the `ssqch docs` command that prints it (tested to print that page), "View as Markdown", and "Edit on GitHub" at its file.
 - **The reference** (`/docs/reference/`) is every name `ssqch docs` lists with its one line and the page that explains it, from `ssqch docs`'s own module (`src/_data/reference.js`), so the two can't disagree.
-- **Search** is Pagefind, pinned in `build.ts`, which indexes the built docs after ssqch's build (`SEARCH=0` skips it). The header's `<site-search>` (`src/elements/site-search.js`, by `elementsPlugin()`) loads Pagefind's script and index the first time someone opens it, with the button or <kbd>/</kbd>. Without JavaScript it's a link to the reference. If the Pagefind script fails to load, the dialog offers the same link. Run `node build.ts` in `site/` with search enabled to build the local index. A name typed as it is (`base`, `imagePlugin()`, `ssqch diff`) comes first, above Pagefind's results, with its one line and its page, from `/docs/names.json` (`src/docs-names.jinja`, the reference's names).
+- **Search** is Pagefind, pinned in `build.ts`, which indexes the home page, docs, blog and changelog after ssqch's build (`SEARCH=0` skips it). The header's `<site-search>` (`src/elements/site-search.js`, by `elementsPlugin()`) loads Pagefind's script and index the first time someone opens it, with the button or <kbd>/</kbd>. Without JavaScript it's a link to the reference. If the Pagefind script fails to load, the dialog offers the same link. Run `node build.ts` in `site/` with search enabled to build the local index. A name typed as it is (`base`, `imagePlugin()`, `ssqch diff`) comes first, above Pagefind's results, with its one line and its page, from `/docs/names.json` (`src/docs-names.jinja`, the reference's names).
 - **Tests** (`tests/docs.test.ts`): `nav.yml` lists every page once, each page's `ssqch docs` command prints it, `ssqch docs --from` prints each trailhead, every name `ssqch capabilities` lists is on the reference, and the README's links to the docs go to pages that exist.
+
+## The blog
+
+Add a Markdown file to `src/blog/`. Give it a title, a short description for the list and feed, the publication date and the author's name.
+
+```yaml
+---
+title: I Know What I Saw
+description: A ranger takes a second look at the photograph.
+date: 2026-12-19
+author: David Neal
+permalink: /blog/i-know-what-i-saw/
+---
+```
+
+Keep the permalink when you rename the file. For a post that ran elsewhere, put its original Atom entry ID in `feedId` and redirect the old page to the new one. You can also set `authorUrl`, a separate `metaDescription` for search engines and a `cover` with `coverAlt`. Put cover images and videos in `src/assets/blog/` and link to them under `/assets/blog/`.
+
+The list at `/blog/` and the Atom feed at `/blog/feed.xml` show the newest post first. Run `node build.ts` and check both, the post itself and its Markdown copy at `index.md`.
 
 ## The changelog
 

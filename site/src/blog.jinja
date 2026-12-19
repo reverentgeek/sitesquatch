@@ -1,0 +1,21 @@
+---
+layout: base.jinja
+title: Blog
+description: Stories about building websites with SiteSquatch and checking what changed before you publish.
+permalink: /blog/
+---
+<section class="entries">
+	<div class="wrap entry-wrap">
+		<h1>SiteSquatch blog</h1>
+		<p class="lead">Follow along with the <a href="/blog/feed.xml">Atom feed</a>.</p>
+		<ol class="entry-list">
+			{%- for post in collections.newestPosts %}
+			<li>
+				<p class="entry-date"><time datetime="{{ post.date | dateformat('%Y-%m-%d') }}">{{ post.date | dateformat("%-d %B %Y") }}</time> · {{ post.data.author }}</p>
+				<h2><a href="{{ post.url }}">{% if post.data.cover %}<img class="post-cover" src="{{ post.data.cover }}" alt="{{ post.data.coverAlt }}">{% endif %}{{ post.data.title }}</a></h2>
+				<p>{{ post.data.description }}</p>
+			</li>
+			{%- endfor %}
+		</ol>
+	</div>
+</section>

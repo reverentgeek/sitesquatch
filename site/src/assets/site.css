@@ -365,12 +365,12 @@ sighting-demo:not([data-corrected]) .photo .stump, sighting-demo[data-corrected]
 .anchor { margin-left: 0.35rem; font-family: var(--body); font-size: 0.8em; color: var(--muted); text-decoration: none; opacity: 0; }
 :is(h2, h3, h4):hover .anchor, .anchor:focus { opacity: 1; }
 .doc li { margin-bottom: 0.35rem; }
-.doc pre { margin: 1.25rem 0; padding: 1rem 1.1rem; overflow-x: auto; border-radius: 0.6rem; background: var(--surface); font-size: 0.88rem; line-height: 1.55; }
-.doc pre code { padding: 0; background: none; color: var(--text); font-size: inherit; }
+.doc pre, .entry-body pre { margin: 1.25rem 0; padding: 1rem 1.1rem; overflow-x: auto; border-radius: 0.6rem; background: var(--surface); font-size: 0.88rem; line-height: 1.55; }
+.doc pre code, .entry-body pre code { padding: 0; background: none; color: var(--text); font-size: inherit; }
 .doc table { display: block; max-width: 100%; margin: 1.25rem 0; overflow-x: auto; border-collapse: collapse; font-size: 0.95rem; }
 .doc th, .doc td { padding: 0.55rem 0.8rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
 .doc th { border-bottom: 0; background: var(--chrome); }
-.doc blockquote { margin-inline: 0; padding-left: 1rem; border-left: 4px solid var(--border); color: var(--muted); }
+.doc blockquote, .entry-body blockquote { margin-inline: 0; padding-left: 1rem; border-left: 4px solid var(--border); color: var(--muted); }
 /* The README's stickers, floated beside a section as GitHub shows them. */
 .doc img[align="right"] { float: right; width: 6rem; margin: 0 0 1rem 1.5rem; }
 .doc h2, .doc h3, .pager { clear: both; }
@@ -419,7 +419,13 @@ kbd { padding: 0 0.35rem; border: 1px solid var(--border); border-radius: 0.3rem
 .doc .see-it h2 { margin: 0 0 0.4rem; padding: 0; border: 0; font-family: var(--label); font-weight: 700; font-size: 0.85rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
 .see-it ul { margin: 0; padding-left: 1.2rem; }
 
-/* ---------- The changelog ---------- */
+/* ---------- The blog and changelog ---------- */
+
+.post-cover { display: block; aspect-ratio: auto 2 / 1; width: 100%; margin: 0.65rem 0 1rem; border-radius: 0.5rem; }
+.entry-body { overflow-wrap: anywhere; }
+.entry-body figure { margin: 2rem 0; text-align: center; }
+.entry-body video { display: block; max-width: 100%; height: auto; margin: 0 auto 0.5rem; border-radius: 0.5rem; }
+.entry-body figcaption { font-size: 0.95rem; color: var(--muted); }
 
 .entry-wrap { max-width: 48rem; padding-top: 2.5rem; padding-bottom: 4rem; }
 .entry h1, .entries h1 { margin: 0 0 0.5rem; font-size: clamp(2.2rem, 5vw, 3.2rem); line-height: 1.08; }
@@ -450,7 +456,7 @@ kbd { padding: 0 0.35rem; border: 1px solid var(--border); border-radius: 0.3rem
 	.toc { display: none; }
 	.pack { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 64rem) {
+@media (max-width: 69rem) {
 	.site-header .wrap { gap: 0.75rem; }
 	.site-nav { gap: 0.75rem; }
 	.search-link { min-width: 0; padding: 0.3rem 0.6rem; }

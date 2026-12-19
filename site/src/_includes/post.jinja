@@ -1,0 +1,15 @@
+---
+layout: base.jinja
+---
+<article class="entry" data-pagefind-body>
+	<div class="wrap entry-wrap">
+		<p class="kicker"><a href="{{ links.blog }}">SiteSquatch blog</a></p>
+		<h1 data-copy>{{ title }}</h1>
+		<p class="entry-date">{% if authorUrl %}<a href="{{ authorUrl }}">{{ author }}</a>{% else %}{{ author }}{% endif %} · <time datetime="{{ page.date | dateformat('%Y-%m-%d') }}">{{ page.date | dateformat("%-d %B %Y") }}</time></p>
+		{% if cover %}<img class="post-cover" src="{{ cover }}" alt="{{ coverAlt }}">{% endif %}
+		<div class="entry-body" data-copy>
+{{ content }}
+		</div>
+		<p class="entry-notes"><a href="{{ links.blog }}">All posts</a> · <a href="/blog/feed.xml">Atom feed</a> · <a href="{{ markdownCopy(page.url) }}">View as Markdown</a></p>
+	</div>
+</article>

@@ -27,10 +27,10 @@ customElements.define("site-search", class extends HTMLElement {
 	connectedCallback() {
 		const dialog = document.createElement("dialog");
 		dialog.className = "search-dialog";
-		dialog.setAttribute("aria-label", "Search the docs");
+		dialog.setAttribute("aria-label", "Search the site");
 		dialog.innerHTML = `<form method="dialog"><button class="close">Close</button></form><div class="search-exact" aria-live="polite"></div><div id="search-box"></div>`;
 		const button = Object.assign(document.createElement("button"), { type: "button", className: "search-link" });
-		button.innerHTML = "<span>Search the docs</span> <kbd>/</kbd>";
+		button.innerHTML = "<span>Search the site</span> <kbd>/</kbd>";
 		this.replaceChildren(button, dialog);
 		const exact = dialog.querySelector(".search-exact");
 		const open = () => {
