@@ -3,9 +3,6 @@ title: "Multilingual sites: translations, i18n and hreflang"
 navTitle: "Multilingual sites"
 description: "Group translated pages for language links and sitemap hreflang."
 ---
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 Group the published versions of a page so a layout can link to the same content in each language. This example puts the trail guide at `/en/trails/` and its Spanish translation at `/es/senderos/`.
 
 The [`multilingual` example](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/multilingual/) shows how a site can also look up translated strings and serve fallback pages.

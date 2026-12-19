@@ -117,7 +117,7 @@ export function sameStamps(a: Map<string, Written>, b: Map<string, Written>): bo
  * looks 40 ms apart that agree, and not empty (PostCSS empties a file before it writes the new
  * one) unless it stays that way for a second. Nothing for one that's gone.
  */
-async function settled(files: string[]): Promise<Array<Stamp | undefined>> {
+export async function settled(files: string[]): Promise<Array<Stamp | undefined>> {
 	const look = (file: string) => { const stat = fs.statSync(file, { throwIfNoEntry: false }); return stat ? stamp(file, stat) : undefined; };
 	const start = performance.now();
 	const last = files.map(look);

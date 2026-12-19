@@ -85,9 +85,6 @@ A counter that changes when a visitor clicks needs code in the browser. Use a cu
 
 ### `draft`
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 `draft: true` builds the page in development (`ssqch serve` or `ssqch build --env development`) and leaves it out of production builds and their collections. Use `draft: false` to publish a page, including one whose folder sets `draft: true`.
 
 Set `draft` directly in front matter or a data file as a boolean. Both environments reject values such as `draft: "false"` and `draft: null`. They also reject `computed.draft` because page selection happens before computed data runs. Move that setting out of `computed` and give `draft` a boolean value. [New pages](new-pages.md) shows the workflow from draft to published page.

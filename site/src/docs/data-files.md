@@ -62,9 +62,6 @@ export default readData("data/albums.json").map((album) => ({ ...album, slug: sl
 
 ## Reporting source locations
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 JavaScript and TypeScript data loaders can point errors at the original file. Both helpers are named exports from `ssqch` and are also available on its default export.
 
 - `dataSource(record, { file, line, fields })` returns the same object and attaches a source location for [data schema](content-schemas.md#data-schemas) errors. Give it a path from the project root or an absolute path, and a line number starting at 1. The optional `fields` maps field paths within the record to their own line numbers, for example `dataSource(record, { file: "inventory.csv", line: 3, fields: { price: 3, "stock.region": 4 } })`. When the map has no entry for a field, its errors use the record's line.

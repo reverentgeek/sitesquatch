@@ -2,9 +2,6 @@
 title: "Scripts and coding agents"
 description: "Read JSON reports, check exit codes, and look up the installed version's documentation."
 ---
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 The voice is for people. The same commands work for a script, a CI job or a coding agent, with JSON in place of the text a person reads, and no jokes in it. Every JSON document has a `schemaVersion`, which changes only when a field is removed or changes meaning.
 
 With `--format json`, operational failures from `trace`, `new`, `patrol`, `diff`, `footprint`, `docs` and `scout` write `{ "schemaVersion": 1, "ok": false, "error": "…" }` to standard output and keep each command's exit codes. A `diff` that finds changes and a `patrol` that finds warnings still print their usual reports. A `docs` lookup with no match still reports `found: false` and offers search hints. Usage errors such as a missing required argument still print CLI text.
@@ -83,9 +80,6 @@ The other commands with JSON are [`ssqch trace --format json`](where-values-come
 
 To check for new patrol warnings in CI, get the [Comparing patrol reports recipe](comparing-patrol-reports.md) with `ssqch docs comparing-patrol-reports --all`. Its script (`node compare-patrol.mjs dist-before dist`) runs `ssqch patrol --format json` with the same CLI on both local builds, using the base branch as `dist-before`. It exits with 0 when there are no new warnings, 1 when there are new warnings, and 2 when the comparison fails.
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 When a page is missing and you have its source path, run `ssqch trace <source> --format json` and check for `skipped.reason` on a failed report (exit `1`). Use `ssqch docs "Why a source file was skipped"` for the reasons, fields and fixes.
 
 To check where one page appears in the local build, run `ssqch trace <page> --in-output --format json`. Use `ssqch docs --all -- --in-output` for the report fields and examples.
@@ -100,9 +94,6 @@ Every move from another generator so far ran the same loop: build the old site, 
 4. **The biggest group first.** `ssqch diff .cache/ssqch/baseline/ref-1 dist --format json --lines 0` lists the changes on more than one file as `groups`, the most files first. One cause (a filter that formats dates another way, a layout that lost a `<meta>`) is often hundreds of pages, and fixing it shows what's under it. Each change on a page says which heading it's under (`@ under #its-id`, or `at` in the JSON), to find it in the source, and the notes call out what moves a reader: a changed `<title>`, canonical link or redirect, ids that links point at, and a feed's entries. Build and compare again after each fix. What browsers read the same (attribute order, quotes, entities, percent-encoding in URLs, `<br/>`), fingerprints and image ids don't count, so what's left is a real difference.
 5. **Done is a decision.** Stop at `No differences`, or when what's left is on purpose: write each one down with why (an `--ignore` pattern with a comment, or a line in the move's notes). `ssqch diff --exact` shows the bytes that still differ, such as a minifier's.
 6. **Then ssqch's own features,** one at a time (its Markdown, highlighting, minifying, `toc()`), with a diff after each, so every change in the output has one cause.
-
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
 
 When a move retires URLs, run `ssqch diff .cache/ssqch/baseline/ref-1 dist --check-redirects --format json`. Read `redirectChecks` to see where matching `_redirects` rules lead and which destinations or anchors need fixing. An empty list can also mean a removed URL has no matching rule, so read `removed` as well. Diff still exits with 1 for changed builds. Look up the statuses with `ssqch docs -- --check-redirects` or in [Redirect checks](comparing-builds.md#--check-redirects). Run `ssqch docs "Checking a URL move" --all` for a [complete example and CI script](checking-a-url-move.md).
 

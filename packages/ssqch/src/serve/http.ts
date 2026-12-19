@@ -11,7 +11,7 @@ import zlib from "node:zlib";
 import { relative, slashes, walkFiles } from "../paths.ts";
 import { closestPath } from "../suggest.ts";
 import { TAB_ICON } from "./tab-icon.ts";
-import type { Live } from "./live.ts";
+import { settled, type Live } from "./live.ts";
 
 /** The script added to each HTML page the server sends. It asks `/__ssqch/build` what changed since it last looked. */
 const LIVE_SCRIPT = fs.readFileSync(new URL("./live.js", import.meta.url), "utf8");
@@ -314,7 +314,9 @@ async function comesBack(file: string, rel: string, live: Live): Promise<boolean
 	const until = performance.now() + ASSET_WAIT;
 	while (performance.now() < until) {
 		await sleep(50);
-		if (isFile(file)) return true;
+		// A watcher can open an empty file before writing it. Wait for the same stable
+		// contents we'd require before telling the browser to reload.
+		if (isFile(file) && (await settled([file]))[0]) return true;
 		if (!live.hadAsset(rel)) return false;
 	}
 	return false;

@@ -9,7 +9,7 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
-## Unreleased
+## 0.22.0 - 2026-12-19
 
 ### Breaking
 
@@ -62,6 +62,8 @@ where that version matches.
 
 ### Fixed
 
+- When a watcher recreates a missing stylesheet or script, pending browser requests now wait
+  for the file to settle so an empty file doesn't leave the page unstyled.
 - `ssqch new` shows the project-relative blueprint folder even when the project root is the input
   folder. It also explains how to keep a new page and its photos together with `pageBundles`.
 - `ssqch serve --quiet` still reports deleted assets and how it recovers, without the campsite

@@ -148,9 +148,6 @@ Writing documentation? `npx ssqch init my-docs --starter docs` creates a docs si
 
 ## Checking the docs sidebar
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 New sites from `ssqch init --starter docs` warn during `ssqch build` and `ssqch serve` when a published page from `src/docs/` is missing from `src/_data/nav.yml` or the sidebar lists the same URL more than once. The build continues, and a JSON build report lists the warnings in `warnings`. The missing-entry check uses collections, which omit pages with `excludeFromCollections: true` and include only the first pagination URL by default.
 
 For a missing page, add its URL to a group's `pages` list, for example `- { title: Search, url: /docs/guides/search/ }`. Use the URL shown in the warning, which includes any custom permalink and leaves off the site's `base`. For a duplicate, keep one entry. To publish a page and deliberately leave it off the sidebar, omit its entry and put `sidebar: false` in its front matter. Drafts and pages with `permalink: false` don't need an entry.

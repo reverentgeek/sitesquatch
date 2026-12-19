@@ -209,9 +209,6 @@ heading_ids = "blackfriday"
 
 ## Drafts after a failed build
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 With `leaveNoTrace: true`, ssqch tracks draft pages as development builds write them. If a build fails or is interrupted, the next successful build with `leaveNoTrace: true` into the same folder removes drafts it no longer builds. When cleanup is off or an older build may have left untracked files, choose a fresh output folder for production, for example `ssqch build --env production --output dist-release` when `dist-release` doesn't exist yet. Deploy that folder after the build succeeds.
 
 With `leaveNoTrace: false`, a successful production build leaves old output files in place. If it finds any tracked files from earlier successful builds that the new build leaves behind, the text summary shows their count and an example on its `Stale` line. The JSON report lists their output-relative paths in `stale` and omits the field when no tracked stale files remain.
