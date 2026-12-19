@@ -9,7 +9,22 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
-## Unreleased
+## 0.23.0 - 2026-12-19
+
+### Breaking
+
+- A custom schema rule on an optional key like `"oldSlug?"` now skips records and pages that
+  omit the key. If your function needs to check for absence, remove the `?` so it still receives
+  `undefined`. Supplied values, including `null`, still go through the function.
+
+### Fixed
+
+- The docs starter keeps search, navigation and the theme switch within reach on narrow screens.
+- `ssqch scout` respects Jekyll collection routes for text records and ignores plugin tags in
+  Liquid comments and raw examples. It leaves example SEO tags alone when it writes a patch.
+- `ssqch scout --compare` names the output folder it checked and explains how to compare the
+  finished site when a script combines several builds.
+- `ssqch serve --help` and the preview guide show how to try polling when saves go unnoticed.
 
 ### Added
 

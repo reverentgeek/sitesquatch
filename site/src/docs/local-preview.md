@@ -3,7 +3,7 @@ title: "Previewing your site"
 navTitle: "Preview and troubleshooting"
 description: "See edits in the browser, try your site on a phone, and find out why a page didn't update."
 ---
-Run `npx ssqch serve` in your project and open the address it prints. Leave the terminal running while you edit. Press Ctrl+C to stop the server.
+Run `npx ssqch serve` in your project and open the address it prints. Leave the terminal running while you edit. Press Ctrl+C to stop the server. [Saved a change and nothing happened?](#a-page-that-looks-out-of-date)
 
 The examples below use the shorter `ssqch` command. If SiteSquatch is installed in your project, use `npx ssqch` instead. To see what visitors will get when you publish, [preview the production build](#preview-the-production-build).
 
@@ -68,6 +68,15 @@ Polling checks the size and modification time of every watched file. The interva
 
 ## A page that looks out of date
 
+If you saved a watched file and the terminal stayed quiet, your workspace may have missed the file event. Stop the server and restart it with `SSQCH_WATCH=poll npx ssqch serve`. Polling checks the files directly.
+
+In PowerShell, run these commands in a new terminal. Close it when you're done so the setting only applies to this session.
+
+```powershell
+$env:SSQCH_WATCH = "poll"
+npx ssqch serve
+```
+
 When a page in the browser doesn't show an edit you saved, find out which step missed it:
 
 1. **Did a rebuild start?** With `--quiet` off, look for `Fresh tracks in <file>`. If it never appears, check for a file outside every watched folder (add its folder to `watch`), a file in `serve.ignore`, or a place that sends no file events ("When changes aren't seen", above).
@@ -99,7 +108,7 @@ The ready file's `url` stays `localhost`'s, for the tools on this machine that r
 
 ## Stopping a server in the background
 
-In a terminal, Ctrl+C stops `ssqch serve`. One that a script or a coding agent started in the background has no terminal to press it in: start it with `--ready-file`, and stop it with the `pid` the file holds.
+If another session can't send a signal to the server, return to the terminal that started `ssqch serve` and press Ctrl+C. For a background process, start the server with `--ready-file` and stop it from the same session using the `pid` in that file.
 
 ```sh
 ssqch serve --port 0 --ready-file .cache/ready.json &

@@ -1,5 +1,5 @@
 {
-  "version": "0.21.0",
+  "version": "0.22.0",
   "ok": true,
   "report": {
     "schemaVersion": 1,
@@ -16,7 +16,7 @@
     "copied": {
       "files": 3,
       "unchanged": 0,
-      "bytes": 21236
+      "bytes": 21788
     },
     "removed": 0,
     "drafts": 0,
@@ -54,7 +54,7 @@
     "errors": [],
     "timings": "(left out)"
   },
-  "log": "First confirmed sighting. Built in <time> (production)\n  Pages   6 written from 6 templates, 27.8 KB\n  Copied  3 files, 21.2 KB\n  Links   135 checked, 0 broken\n  Output  dist: 19 files, 69.2 KB\nnote: `lastModified: \"git\"`, but the project isn't in a git repository, so 6 pages use their files' times for page.lastModified, and none has page.updated. `git init` and a first commit date them, or setting `lastModified: \"file\"` and `dateFallback: \"file\"` dates pages by their files without this note\n",
+  "log": "First confirmed sighting. Built in <time> (production)\n  Pages   6 written from 6 templates, 27.8 KB\n  Copied  3 files, 21.8 KB\n  Links   135 checked, 0 broken\n  Output  dist: 19 files, 69.8 KB\nnote: `lastModified: \"git\"`, but the project isn't in a git repository, so 6 pages use their files' times for page.lastModified, and none has page.updated. `git init` and a first commit date them, or setting `lastModified: \"file\"` and `dateFallback: \"file\"` dates pages by their files without this note\n",
   "files": {
     "404.html": "text",
     "assets/docs.css": "text",

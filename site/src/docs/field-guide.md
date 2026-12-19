@@ -41,6 +41,8 @@ If a post shows up in the preview but disappears when you publish, [find out why
 
 The starter gives you a home page, seven posts, a page for each tag, a tag index, an Atom feed at `/feed.xml`, and a 404 page. Change the navigation in `src/_includes/layout.jinja` and every page that uses that layout gets the new links.
 
+Before publishing, replace `https://example.com` in `src/_data/site.json` with your site's address and rebuild so feed links take readers to your site. While you're still choosing a domain, `ssqch patrol --allow placeholder-url` lets you [check the rest of the site](patrol.md) locally.
+
 For a documentation site or a project that already has files, see [Starter options](#starter-options).
 
 ## Build a site by hand

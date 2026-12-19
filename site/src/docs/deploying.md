@@ -113,8 +113,8 @@ const pagefind = await import(pathToFileURL("dist/pagefind/pagefind.js").href);
 await pagefind.options({ basePath: "http://localhost:8080/pagefind/" });
 const { results } = await pagefind.search(process.argv[2]);
 const pages = await Promise.all(results.map((r) => r.data()));
-console.log(pages.map((p) => p.url).join("\n") || "no results");
+console.log(pages.map((p) => new URL(p.url, "http://localhost:8080/").href).join("\n") || "no results");
 process.exit(pages.length ? 0 : 1);
 ```
 
-`node check-search.mjs stump` prints each page's address, from the server. `basePath` is where the server sends the index from: add your [`base`](#serving-a-site-under-a-path) to it (`http://localhost:8080/docs/pagefind/`), and change `dist` if your output folder is another. A word in a page's code blocks counts too, as Pagefind indexes them.
+`node check-search.mjs stump` prints a full URL for each result. Use your preview server's address in both places. `basePath` is where the server sends the index from: add your [`base`](#serving-a-site-under-a-path) to it (`http://localhost:8080/docs/pagefind/`), and change `dist` if your output folder is another. A word in a page's code blocks counts too, as Pagefind indexes them.

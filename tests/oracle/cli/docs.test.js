@@ -185,6 +185,11 @@ test("docs_answer_for_every_name", async () => {
 	assert.ok(r.ok && r.log.startsWith("`baseURL` (Hugo) isn't ssqch's word."), r.log);
 	r = ssqch(["docs", "content", "schemas"]);
 	assert.ok(r.ok && r.log.startsWith("## Content schemas\n"), r.log);
+	// DELIBERATE: the schema guide has two direct lookups for common authoring questions.
+	for (const heading of ["Checking a page schema", "Field types"]) {
+		const answer = ssqch(["docs", heading]);
+		assert.ok(answer.ok && answer.log.includes(`### ${heading}\n`), answer.log);
+	}
 	// A paragraph's bold label answers its words; a sub-option it defines, its name.
 	await pool([["your", "own", "languages"], ["languages"], ["custom", "syntax", "highlighter"]], async (query) => {
 		const r = await ssqchAsync(["docs", ...query]);

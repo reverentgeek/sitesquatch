@@ -6,6 +6,10 @@ description: "Catch missing fields, invalid dates, and broken image paths before
 
 A post can look fine in your editor even when its cover photo is missing. A **schema** lists the rules for the fields at the top of each post (its front matter). SiteSquatch checks those rules when you build and points to the file and line that need fixing.
 
+## Checking a page schema
+
+Add `schemas` to your config and run `ssqch build`. The `posts` rule checks pages tagged `posts`. The `docs` rule selects pages by filename. Try misspelling a field to see where the build points.
+
 ```js
 export default defineConfig({
   schemas: {
@@ -45,6 +49,9 @@ error: 3 content errors:
 
 - **Which pages:** a schema covers the pages tagged with its name (the pages in `collections.posts`; `all` is every page in collections), or the files matching `files`, globs relative to the input folder. A paginated template's every page is checked, though only its first is in its tags' collections: a schema on `tags: snack` checks all six snacks a `pagination: { data: snacks, size: 1 }` template makes, and each problem names the item (`src/snack.jinja (item 4 of snacks, "Moss Mix")`). A schema whose `files` match no page is a warning (`schema \`snack\` matches no pages (files: "snacks/snack.jinja")`), since a page that moved would turn its checks off without a word; a schema for a tag with no pages yet says nothing, as an empty collection is fine.
 - **What's checked:** each page's data after the data cascade and `computed`, so a value from a directory data file counts. Every problem in every page is reported in one go, with the file and the field.
+
+## Field types
+
 - **Types:** `string`, `number`, `integer`, `boolean`, `date` (a date, or a string that reads as one), `file` (a path to a file that exists: next to the page, or from the input folder with a leading `/`), `object`, `array` and `any`. A quoted value, number, `true`, `false` or `null` is that exact value, `|` is either-or, `[]` is a list, and a `?` at the end makes the field optional.
 - **`date` without a schema:** ssqch checks a page's `date` itself, on every page: a value that isn't a date (`date: next tuesday`) stops the build with a `front-matter` error at its line, whether or not a schema lists it. When it can tell why, the error says so, with your own date as the example: `"2026-11-31": November has 30 days. Write it as 2026-11-30`, a month above 12 (`2026-22-11`, the day first), or a date written month or day first (`11/22/2026`; ssqch reads the year first). A schema adds whether `date` is required, and checks the other fields it types as `date`.
 - **Nested data:** an object of fields, or a one-item array for a list of them: `links: [{ href: "string", text: "string" }]`. A key that ends in `?` is optional too.
@@ -53,6 +60,10 @@ error: 3 content errors:
 - **Editor types:** `ssqch types` adds the schemas to `ssqch.d.ts`, so `pages.byTag("posts")` in a collection function knows each page's fields. A build doesn't write the file, so run `ssqch types` again after adding or changing a schema; until then the editor knows the old fields, and a build says so: ``note: ssqch.d.ts doesn't have the schema `jobs` as the config has it, so an editor shows old fields: run ssqch types`` (not while serving, and only when the site has the file; with `--format json`, it's in the report's `notes`). For code that runs in the browser, `ssqch types --schemas-only` writes the schemas alone to `ssqch-schemas.d.ts` (or `--out`): resolve it with the [browser TypeScript configuration](browser-code.md#typescript) and write `import type { Schemas } from "ssqch"`, so a script and the build check the same fields. `ssqch.d.ts` has the config's Node types too (`process`), which browser code mustn't believe in; run both in `beforeBuild` to keep them current (`{ run: "ssqch types --quiet && ssqch types --schemas-only --quiet" }`).
 
 In `sitesquatch.toml`, a schema is a table: `[schemas.posts]` with `fields = { title = "string", date = "date" }`.
+
+## Optional custom rules
+
+In page and data schemas, use `"oldSlug?": checkSlug` to skip `checkSlug` when the field is absent. See the [catalog example](validating-a-catalog.md#check-the-source-list). The function checks any supplied value, including `null` or a JavaScript property set to `undefined`. A function on a key without `?` receives `undefined` when the field is absent and decides whether it's valid.
 
 ## Data schemas
 
