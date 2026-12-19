@@ -1,6 +1,6 @@
 ---
 title: "Writing a plugin"
-description: "A plugin is an object with the config's parts, plus what only a plugin can give: steps in ssqch's Markdown, render hooks as functions, and defaults the site's own config replaces."
+description: "Package a feature so you can use it on more than one site."
 ---
 A plugin is an object in the config's `plugins`, or a function that returns one. It can have any of the config's parts (`data`, `filters`, `collections`, `transforms`, `engines`, `passthrough`, `watch`, `beforeBuild`, `afterBuild`, `plugins`), which add to the site's own, and three things of its own: a `name` for its errors, `markdown` (steps in ssqch's Markdown and render hooks as functions) and `defaults` (settings the site's config replaces). Settings that change where files go (`dirs`, `base`) are the site's, and a plugin that sets one is an error.
 

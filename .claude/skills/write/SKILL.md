@@ -18,6 +18,14 @@ Use this project skill for all prose people read, even a one-line change inside 
 - Use the Oxford comma. Avoid em dashes throughout original copy, including descriptions, tables, and comments. Preserve exact syntax and quoted output.
 - Never invent personal experiences, quotes, benchmarks, test results, links, or images. Give measurements their context. Fictional stories belong in clearly fictional examples and starter sites. Keep editorial questions and unverified claims out of publishable copy.
 
+## Give the reader a reason
+
+Call SiteSquatch a website builder on the home page. Save “static site generator” for the docs, where you can explain when the HTML gets built and what visitors can still do with JavaScript. Introduce technical terms after the ordinary words a newcomer would use.
+
+Start with a task someone recognizes. On an introductory page, explain what the tool does before introducing an example. Let the humor come from the task itself. A reader can understand the benefit of a shared menu without imagining they run a park. Before teaching collections, show what happens when you publish a post and forget to add it to the home page. Name the feature when it solves that problem. Show what the reader can stop doing by hand, when the simpler approach is enough, and what the feature costs.
+
+On a long page, group related choices under questions people might ask. Give a newcomer one useful next step and a way to skip ahead. Keep the full list of options in the reference. When reviewing a feature list, try reading just the headings. Can a first-time visitor tell which part will help them?
+
 ## Keep a straight face
 
 The ranger takes the reader's problem seriously. The ranger also has an unusually large collection of plaster casts.

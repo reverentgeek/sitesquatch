@@ -2,7 +2,7 @@
 title: "Stable URLs for pages from data"
 description: "Keep bookmarks attached to the same record when titles and list order change."
 ---
-A catalog can break bookmarks while keeping every link working. If two sightings are both titled “Footprint,” a [slugger](templates.md#a-page-per-item-when-titles-repeat) can give the second one a suffix. Insert another sighting with that title first and the suffixes can go to different records. The old link still opens a page, but it may be about the wrong sighting.
+Two witnesses filed reports called *Footprint*. A third report arrived this morning. Yesterday's bookmark now points to a different witness. If a [slugger](templates.md#a-page-per-item-when-titles-repeat) adds suffixes in list order, inserting the new sighting first gives the suffixes to different records. The bookmarked URL still works, so a link checker sees a page at the expected address.
 
 ## Give each record its own slug
 

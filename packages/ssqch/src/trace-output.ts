@@ -155,7 +155,7 @@ export function traceOutputText(report: ReturnType<typeof traceOutput>): string 
 	};
 	return [
 		`${report.url} in ${quoted(report.output)}`,
-		`Source  ${quoted(report.inputPath)} (current source, with beforeBuild hooks). The output may be stale.`,
+		`Source  ${quoted(report.inputPath)} (current source, with beforeBuild hooks). The output may be stale. Run \`ssqch build\` with the same options to refresh it.`,
 		`Page file  ${quoted(report.outputPath)} (${report.pagePresent ? "present" : "missing"})`,
 		listed("HTML pages linking here", report.linkedFrom),
 		listed("HTML pages linking here in navigation", report.navigationFrom),
@@ -165,7 +165,7 @@ export function traceOutputText(report: ReturnType<typeof traceOutput>): string 
 		`Markdown copy  ${report.markdownCopy === null ? "none" : quoted(report.markdownCopy)}`,
 		listed("Markdown files linking here", report.markdownLinkedFrom),
 		`Copied in llms-full.txt  ${report.llmsFullCopy ? "yes" : "no"}`,
-		`Unknown  ${report.unknown.join(", ")}`,
+		`Outside this check  ${report.unknown.join(", ")}`,
 		...(truncated ? ["Use --format json for the complete file lists."] : []),
 		"",
 	].join("\n");

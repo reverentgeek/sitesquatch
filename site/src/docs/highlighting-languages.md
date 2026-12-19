@@ -1,9 +1,12 @@
 ---
 title: "Highlighting: every language"
-description: "The languages a fence can name, and every word each one answers to."
+navTitle: "Code highlighting languages"
+description: "Find the language name to use in a Markdown code block."
 wordSearch: false
 ---
-With `markdown: { highlight: true }`, a fence is highlighted by the grammar its language names ([Markdown](markdown.md), "Syntax highlighting"). These are the grammars ssqch has, with every word a fence can use for each: a file extension, the language's name, or another highlighter's name for it (`jsx`, `golang`, `postgres`). Case doesn't matter, so `JSON` is `json`.
+Find the word to put after the opening three backticks in a Markdown code block. For JavaScript, `js` and `javascript` both work.
+
+With `markdown: { highlight: true }`, ssqch highlights the block using the grammar that word names ([Markdown](markdown.md), "Syntax highlighting"). These are the grammars ssqch has, with every word a fence can use for each: a file extension, the language's name, or another highlighter's name for it (`jsx`, `golang`, `postgres`). Case doesn't matter, so `JSON` is `json`.
 
 A word that isn't here is plain text, and the build warns once, naming the first page that has it. To highlight it anyway, name a grammar from this list for it in `markdown.highlight.languages` (`{ caddyfile: "nginx" }`, for a language close enough), give it a `.sublime-syntax` file, or write a highlighter of your own ([Markdown](markdown.md), "Your own languages"). `text`, `txt`, `plain` and `plaintext` are plain on purpose, and don't warn.
 

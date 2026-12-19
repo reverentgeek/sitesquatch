@@ -15,6 +15,12 @@ docs: true
 			<span aria-current="page">{{ crumbs[-1].title }}</span>
 		</nav>
 		{%- endif %}
+		{%- if page.url == "/docs/field-guide/" %}
+		{#- Old bookmarks to the preview sections still lead to the corresponding answer. #}
+		{%- for id in ["which-pages-render-again", "when-does-everything-rebuild", "what-does-the-server-watch", "a-page-that-looks-out-of-date", "on-your-phone", "stopping-a-server-in-the-background", "a-build-that-stops-making-progress"] %}
+		<a class="moved-section" id="{{ id }}" href="/docs/local-preview/#{{ id }}">Continue to the preview guide for this section</a>
+		{%- endfor %}
+		{%- endif %}
 		<h1 data-copy>{{ title }}</h1>
 		{#- The same page, three ways: in the terminal, here, and where it's written. #}
 		<div class="page-tools">
@@ -28,15 +34,17 @@ docs: true
 		{%- if page.url == "/docs/" %}
 		{#- Every page, from nav.yml: navigation, so the page's Markdown copy leaves it out (llms.txt is its map). #}
 		<nav aria-labelledby="the-map">
-		<h2 id="the-map">The map <a class="anchor" data-pagefind-ignore href="#the-map" aria-hidden="true" tabindex="-1">#</a></h2>
+		<details class="guide-list">
+		<summary id="the-map">Browse all guides</summary>
 		{%- for section in nav %}
-		<h3>{{ section.title }}</h3>
+		<h2>{{ section.title }}</h2>
 		<ul class="map">
 			{%- for item in section.pages %}{% if item.url != "/docs/" %}
 			<li><a href="{{ item.url }}">{{ item.title }}</a>{% if item.description %}: {{ item.description }}{% endif %}</li>
 			{%- endif %}{% endfor %}
 		</ul>
 		{%- endfor %}
+		</details>
 		</nav>
 		{%- endif %}
 		{#- The examples that show this page's features (src/_data/seeIt.js, from examples.yml). #}
@@ -53,8 +61,8 @@ docs: true
 		{%- endif %}
 		{%- set pager = nav | navPager(page.url) %}
 		<nav class="pager" aria-label="Previous and next pages">
-			<div>{% if pager.previous %}<small>Back down the trail</small><a class="sign back" rel="prev" href="{{ pager.previous.url }}">{{ pager.previous.title }}</a>{% endif %}</div>
-			<div>{% if pager.next %}<small>Up the trail</small><a class="sign" rel="next" href="{{ pager.next.url }}">{{ pager.next.title }}</a>{% endif %}</div>
+			<div>{% if pager.previous %}<small>Previous</small><a class="sign back" rel="prev" href="{{ pager.previous.url }}">{{ pager.previous.title }}</a>{% endif %}</div>
+			<div>{% if pager.next %}<small>Next</small><a class="sign" rel="next" href="{{ pager.next.url }}">{{ pager.next.title }}</a>{% endif %}</div>
 		</nav>
 	</main>
 

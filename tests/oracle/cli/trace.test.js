@@ -67,8 +67,11 @@ test("trace_in_output_reports_a_docs_guide_outside_the_sidebar", () => {
 		llmsFullCopy: true,
 		unknown: ["custom search indexes", "scripts"],
 	});
+	// DELIBERATE (0.22): text explains how to refresh the output and what the check leaves out.
 	const text = trace();
 	assert.ok(text.ok && text.stdout.includes(route) && text.stdout.includes("sitemap.xml") && text.stdout.includes("llms.txt"), text.log);
+	assert.match(text.stdout, /The output may be stale\. Run `ssqch build` with the same options to refresh it\./);
+	assert.match(text.stdout, /Outside this check  custom search indexes, scripts/);
 
 	// The file can disappear while the generated listings still refer to it. Trace leaves them as found.
 	fs.unlinkSync(path.join(dir, report.outputPath));

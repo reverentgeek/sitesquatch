@@ -62,3 +62,19 @@ test("each copy has the same text as its page", { skip: !built }, () => {
 		assert.equal(text(markdown(copy)), text(`<h1>${title}</h1>${body}`), `${copyOf(url)} doesn't read as ${url} does`);
 	}
 });
+
+test("the home page's curl example points to a published Markdown copy", { skip: !built }, () => {
+	const home = text(readFileSync(path.join(dist, "index.html"), "utf8"));
+	const example = /curl https:\/\/sitesquatch\.dev(\/docs\/[^\s]+?\.md)/.exec(home);
+	assert.ok(example, "expected a curl example for a docs page");
+	assert.ok(docsPages().map(copyOf).includes(example[1]), `no Markdown copy at ${example[1]}`);
+});
+
+test("the introduction keeps the full directory inside a closed disclosure", { skip: !built }, () => {
+	const html = readFileSync(path.join(dist, "docs/index.html"), "utf8");
+	const directory = /<details([^>]*)>\s*<summary id="?the-map"?[^>]*>[\s\S]*?<\/summary>([\s\S]*?)<\/details>/.exec(html);
+	assert.ok(directory);
+	assert.doesNotMatch(directory[1], /\bopen\b/);
+	const links = [...directory[2].matchAll(/href="?([^" >]+)/g)].map(([, url]) => url);
+	assert.deepEqual(links.sort(), docsPages().filter((url) => url !== "/docs/"));
+});

@@ -1,8 +1,30 @@
 ---
 title: "Following the tracks: where a value comes from"
-description: "A page's data is a cascade."
+navTitle: "Trace a page or value"
+description: "Trace a value to its source, find out why a page was skipped, or check where it appears in a build."
 ---
-A page's data is a cascade. From the lowest level to the highest:
+If a page shows the wrong value, use `ssqch trace` to find the file that set it. For example, a guide lists a hike as `hard` even though the folder sets `level` to `easy`.
+
+Use `--field` with the name of the setting to see every place it was set.
+
+```sh
+ssqch trace src/guides/2024-03-02-pine.md --field level
+```
+
+```text
+level = "hard"
+
+Set by (the last one wins):
+    src/guides/guides.json                    "easy"
+    src/guides/2024-03-02-pine.json           "medium"
+  > front matter                              "hard"
+```
+
+The page's data file changed the difficulty to `medium`. The setting at the top of the page itself (its **front matter**) changed it to `hard`. That last value wins.
+
+## Which value wins?
+
+SiteSquatch reads settings in this order, called the **data cascade**.
 
 1. **Global data:** files in a theme's `_data/`, then the site's `_data/` (`site.json` is `site`), then the config's `data`. A `layout` there (`data: { layout: "base.jinja" }`) is every page's that doesn't set one lower down: in directory data or front matter, where `layout: false` turns it off.
 2. **Layouts:** the front matter of the page's layouts, the outermost layout first.
@@ -13,7 +35,9 @@ A page's data is a cascade. From the lowest level to the highest:
 
 A higher level replaces what a lower one set. Objects merge key by key and lists are joined (a post's `tags` add to its folder's), unless `deepMerge` is off. `page` and `ssqch` are built in.
 
-When a value isn't what you expected, `ssqch trace` follows its tracks back to the level that set it. Give it a page's URL or its template's path:
+## See all the settings for a page
+
+Give `ssqch trace` a page's URL or the path to its template. Leave off `--field` to see all the values together.
 
 ```sh
 ssqch trace /guides/pine/
@@ -39,21 +63,6 @@ ssqch trace /guides/pine/
     title      "Pine"                                                front matter
     page       {url, outputPath, inputPath, fileSlug, …}             built in
     label      "Pine (hard)"                                         computed
-```
-
-`--field` shows one value in full, with every level that set it:
-
-```sh
-ssqch trace src/guides/2024-03-02-pine.md --field level
-```
-
-```text
-level = "hard"
-
-Set by (the last one wins):
-    src/guides/guides.json                    "easy"
-    src/guides/2024-03-02-pine.json           "medium"
-  > front matter                              "hard"
 ```
 
 - **Inside a value:** a dotted path reaches into objects (`--field site.author.name`, `--field hero.alt`).
@@ -99,7 +108,7 @@ Errors encountered while loading the site still take precedence. A page with `pe
 > [!NOTE]
 > **Not released yet.** This ships with the next version of ssqch.
 
-- `--in-output` shows where a page appears in an existing build. For example, run `ssqch build` and then `ssqch trace /guides/pine/ --in-output --format json` from the project root. A source path works too. Use the same configuration, environment and base path as the build, with `--output` if you built to a different directory. Trace resolves the page as usual, including running `beforeBuild` hooks, then reads the output folder. The output inspection reads only local files. Build again before tracing if the files could be stale.
+- `--in-output` shows where a page appears in an existing build. If you're following along with Pine Trail, set `draft: false` in the example project. From the project root, run `ssqch build` and then `ssqch trace /guides/pine/ --in-output --format json`. Look for `pagePresent: true` in the report. For a real unpublished draft, use the development trace in [Why a source file was skipped](#why-a-source-file-was-skipped). A source path works too. Use the same configuration, environment, and base path as the build, with `--output` if you built to a different directory. Trace resolves the page as usual, including running `beforeBuild` hooks, then reads the output folder. The output inspection reads only local files. Build again before tracing if the files could be stale.
 - `--in-output` exits with status `1` if the output folder is missing, the source was skipped, no page resolves, or the page has `permalink: false`. If the folder exists but the expected page file is missing, the report still shows where the URL appears. Combining `--field` and `--in-output` exits with status `2`.
 - `--in-output --format json` prints a report with `schemaVersion: 1`. Paths for the files found are relative to the output directory.
   - `inputPath` and `outputPath` are the source and expected output paths. They are relative to the project for files inside it and absolute for files outside it. `output` is the output directory relative to the project. `url` is the page's URL, and `pagePresent` says whether the expected page file exists.

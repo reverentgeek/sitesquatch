@@ -1,12 +1,12 @@
 ---
 title: New tooling for the team
-description: "The team moved its builds to a single binary with one config file and no node_modules: builds take a tenth of a second now."
+description: "The team moved its blog to SiteSquatch and kept its npm packages."
 date: 2024-03-02
 tags: [tooling, announcements]
 ---
-The team moved its builds to a single binary. Builds take a tenth of a second now.
+We moved the team blog to SiteSquatch and kept our npm packages. The list of things to pack was shorter than expected.
 
 ## What changed
 
-- One config file
-- No `node_modules`
+- We configure the build in `ssqch.config.js`.
+- We start the local dev server with `ssqch serve`.

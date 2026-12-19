@@ -37,7 +37,7 @@ const GLOBALS: Option[] = [
 	{ long: "root", value: "ROOT", path: true, help: "Project root (defaults to the current directory)" },
 	{ long: "output", short: "o", value: "OUTPUT", path: true, help: "Override the output directory (relative to the root)" },
 	{ long: "base", value: "BASE", help: "Serve the site under a path, like /repo/ (overrides the config's `base`)" },
-	{ long: "offline", help: "Don't use the network: `fetch()` answers from the copies its `cache` option saved" },
+	{ long: "offline", help: "Use saved responses for ssqch's `fetch()`. A request without a saved response fails." },
 	{ long: "env", value: "ENV", help: "development or production (default: $SSQCH_ENV, $NODE_ENV, then production for `build` and development for `serve`)" },
 	{ long: "quiet", short: "q", help: "Print only warnings and errors" },
 	{ long: "verbose", short: "v", help: "Also list every page written, and the slowest images to encode" },
@@ -162,7 +162,7 @@ const COMMANDS: Array<Command & { stage?: number; own?: boolean }> = [
 
 	{
 		name: "baseline", helpGlobals: ["root", "quiet"], strictGlobals: true, insteadOf: { output: "to" },
-		about: "Build the site in fresh copies with the clock pinned, and compare the builds: that an ssqch build repeats, or, before a move, what to compare ssqch's with",
+		about: "Compare fresh builds with a fixed clock. Check whether a build repeats or save your old generator's output before a move.",
 		options: [
 			{ long: "from", value: "DIR", help: "The folder the command writes (Eleventy and Jekyll: _site; Hugo: public; Astro: dist)", default: "_site" },
 			{ long: "runs", value: "RUNS", help: "How many builds to make and compare", default: "3", check: number },
@@ -176,7 +176,7 @@ const COMMANDS: Array<Command & { stage?: number; own?: boolean }> = [
 		afterHelp: "Each build runs in a fresh copy of the site (the files git would commit, or the --commit), with TZ=UTC, SOURCE_DATE_EPOCH and every file's time set to the commit's, and node_modules linked in. Then the builds are compared as `ssqch diff ref-1 ref-2 ref-3` compares them, so what changes by itself is known before anything is compared with ssqch's build. On an ssqch site, it's the check that the build repeats: ssqch baseline \"npx ssqch build\" --from dist.\n\n  ssqch baseline \"npx @11ty/eleventy\"\n  ssqch baseline \"bundle exec jekyll build\" --commit main\n  ssqch baseline \"npx @11ty/eleventy\" --commit HEAD~3 --patch fix-build.patch\n  ssqch diff ref-1 dist",
 		own: true,
 	},
-	{ name: "capabilities", about: "Say what this binary supports: template languages, modules, config options and optional features", options: [FORMAT], positionals: [], own: true },
+	{ name: "capabilities", about: "List the template languages, modules, config options, and optional features this version of ssqch supports.", options: [FORMAT], positionals: [], own: true },
 	{
 		name: "docs",
 		about: "Read the documentation for this version: a command, config option, function or topic",

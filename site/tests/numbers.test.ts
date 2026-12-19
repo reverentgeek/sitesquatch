@@ -4,7 +4,7 @@
 // numbers change, this fails until the page says the same.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -47,7 +47,7 @@ const claims: [string, string, string][] = [
 	["Uncharted territory: known gaps", "HDR photos need converting to sRGB first", "converting the source to sRGB once fixes it"],
 	["Has the stump moved? Comparing two builds", "No differences: 148 pages and 4,730 other files are the same.", "No differences: 148 pages and 4,730 other files are the same."],
 	["Content schemas", "`hero.src` is \"cedar.jpg\", but there's no such file next to the page (looked for src/posts/cedar.jpg) (schema `posts`)", "`hero.src` is \"cedar.jpg\", but there's no such file next to the page (looked for src/posts/cedar.jpg) (schema `posts`)"],
-	["Field guide: build your first site", "seven posts with tag pages and a feed", "seven posts with tags, a page for each tag and one listing them, an Atom feed"],
+	["Field guide: build your first site", "seven posts with tag pages and a feed", "seven posts, a page for each tag, a tag index, an Atom feed"],
 ];
 
 test("the page's other claims are the docs'", () => {
@@ -66,7 +66,30 @@ test("the AGENTS.md that ssqch init writes is about 1 KB", () => {
 		assert.equal(run.status, 0, run.stderr);
 		const size = statSync(path.join(dir, "camp", "AGENTS.md")).size;
 		assert.ok(size >= 500 && size < 1536, `AGENTS.md is ${size} bytes; the landing page says 1 KB`);
-		assert.ok(page.includes("a 1 KB <code>AGENTS.md</code>"));
+		assert.ok(page.includes("<code>AGENTS.md</code> of about 1 KB"));
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+// The field guide asks a reader to make one edit and look for it in all three places.
+test("changing the starter post's title updates the home page, sightings list, and feed", () => {
+	const dir = mkdtempSync(path.join(tmpdir(), "ssqch-title-"));
+	try {
+		const bin = fileURLToPath(new URL("packages/ssqch/bin/ssqch.ts", repo));
+		const run = (command: string) => {
+			const result = spawnSync(process.execPath, [bin, command, "--quiet"], { cwd: dir, encoding: "utf8" });
+			assert.equal(result.status, 0, result.stderr);
+		};
+		run("init");
+		const file = path.join(dir, "src/posts/i-know-what-i-saw.md");
+		const post = readFileSync(file, "utf8");
+		assert.match(post, /^title: I Know What I Saw$/m);
+		writeFileSync(file, post.replace("title: I Know What I Saw", "title: I Know What I Probably Saw"));
+		run("build");
+		for (const output of ["index.html", "tags/sightings/index.html", "feed.xml"]) {
+			assert.ok(readFileSync(path.join(dir, "dist", output), "utf8").includes("I Know What I Probably Saw"), output);
+		}
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

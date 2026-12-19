@@ -1,9 +1,9 @@
 ---
 title: "Trailhead: moving from Zola"
 navTitle: "From Zola"
-description: "Zola is a single Rust binary, and SiteSquatch runs on Node (from npm), so the move is mostly about templates."
+description: "Move Markdown and TOML front matter from Zola, convert Tera templates, and carry over your site settings."
 ---
-Zola is a single Rust binary, and SiteSquatch runs on Node (from npm), so the move is mostly about templates: Tera becomes Nunjucks or Jinja (which read almost the same), and `config.toml` becomes `ssqch.config.js`. Your content can stay as it is: SiteSquatch reads TOML front matter between `+++` lines.
+Keep your Markdown and TOML front matter. ssqch reads TOML between `+++` lines. Convert your Tera templates to Jinja or Nunjucks, then move your settings from `config.toml` to `ssqch.config.js`.
 
 A real-world blog was ported this way as a trial: all of its URLs and most pages came out the same. The [`blog-tags`](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/blog-tags/) example is a small blog laid out like a Zola site (sections, tags with feeds, aliases, highlighting), inspired by a real-world blog.
 

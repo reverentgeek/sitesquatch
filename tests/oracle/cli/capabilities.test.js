@@ -8,6 +8,16 @@ const names = (value) => value.map((v) => v);
 // Squatch Snacks (B5): the starter's AGENTS.md sends an agent to this list, and it had five of the
 // nine commands that print JSON. DELIBERATE (0.14): `new`, `footprint`, `patrol` and `scout`
 // are in it, in `--help`'s order, and this reads each command's own help so the next one is too.
+test("baseline_and_capabilities_help_describe_the_current_commands", () => {
+	for (const [command, description] of [
+		["baseline", "Compare fresh builds with a fixed clock."],
+		["capabilities", "this version of ssqch supports."],
+	]) {
+		const result = ssqch(["help", command]);
+		assert.ok(result.ok && result.stdout.includes(description), result.log);
+	}
+});
+
 test("capabilities_lists_every_command_with_json", () => {
 	const caps = JSON.parse(ssqch(["capabilities", "--format", "json"]).stdout);
 	const withJson = caps.commands.filter((command) => /--format <FORMAT>\s+text or json/.test(ssqch([command, "--help"]).log));

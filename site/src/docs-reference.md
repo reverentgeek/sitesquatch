@@ -1,7 +1,7 @@
 ---
 layout: doc.jinja
-title: Every name
-description: Every command, config option, template function and module export in ssqch, with its one line and the page that explains it.
+title: Command and option reference
+description: Look up a command, option, template function, or module export and find the guide that explains it.
 permalink: /docs/reference/
 command: ssqch docs
 contentClass: reference

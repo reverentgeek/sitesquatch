@@ -1,8 +1,10 @@
 ---
 title: "Plugins in Rust"
-description: "Most plugins should be JavaScript."
+description: "Build a plugin once and use the same file on macOS, Linux, and Windows."
 ---
-Most plugins should be JavaScript: a piece of config, in the config or an npm package (see [Configuring a site](configuring.md)). When a plugin does heavy work, it can be written in Rust instead, with the [`ssqch-plugin`](https://crates.io/crates/ssqch-plugin) crate, the plugin SDK. It builds one `.wasm` file (for `wasm32-wasip1`) that ssqch runs in Node's own WebAssembly: the same file on macOS, Linux and Windows, with nothing to compile when a site installs it, no native code, and no files, network or environment for the plugin to reach. ssqch's own minifier (`ssqch/minify`) is built this way, and its Markdown and Sass are Rust compiled to WebAssembly too.
+For most plugins, start with [JavaScript](writing-plugins.md). Consider Rust for work you repeat across many pages, such as parsing or minifying HTML. SiteSquatch uses Rust for its minifier, Markdown, and Sass.
+
+The [`ssqch-plugin` SDK](https://crates.io/crates/ssqch-plugin) lets you build a single WebAssembly (`.wasm`) file for `wasm32-wasip1`. Node runs the same file on macOS, Linux, and Windows. People installing your plugin don't need to compile Rust. The plugin runs without native code or direct access to files, the network, or environment variables.
 
 A Rust plugin can give a site a **transform** (every HTML page the build writes, after the image transform), **filters** (functions every template language can call) and **engines** (template languages of its own, by file extension). A site adds it as it adds any plugin; its npm package's function returns `{ name, rust: { wasm, options } }`, with `wasm` the absolute path to its file and `options` JSON for the plugin (`ssqch.d.ts` has the type, `RustPlugin`):
 

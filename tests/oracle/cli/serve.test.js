@@ -101,7 +101,7 @@ test("serve_runs_companion_processes", unixOnly, async () => {
 // stylesheet to a fingerprinted name) deletes what a `serve.run` watcher wrote. The watcher
 // would only write it again when its source changes, so the server starts it again and
 // rebuilds, and the page links the plain file again.
-test("serve_recovers_when_another_build_deletes_a_watchers_file", unixOnly, async () => {
+async function assertWatcherRecovery(quiet) {
 	const dir = tempDir("serve-companions-trampled");
 	const script = "#!/bin/sh\necho start >> \"$SSQCH_INPUT/../starts\"\nmkdir -p \"$SSQCH_OUTPUT/assets\"\necho 'body { color: pine; }' > \"$SSQCH_OUTPUT/assets/app.css\"\ncat > /dev/null\nwhile true; do sleep 0.2; done\n";
 	write(dir, { "bin/pinecss": script });
@@ -112,10 +112,9 @@ test("serve_recovers_when_another_build_deletes_a_watchers_file", unixOnly, asyn
 	});
 	const log = path.join(tempDir("serve-companions-trampled-log"), "serve.log");
 	const ready = path.join(tempDir("serve-companions-trampled-ready"), "ready.json");
-	const server = start(["serve", "--port", "0", "--ready-file", ready, "--root", dir], { logFile: log });
+	const server = start(["serve", "--port", "0", "--ready-file", ready, "--root", dir, ...(quiet ? ["--quiet"] : [])], { logFile: log });
 	try {
 		await waitFor(path.join(dir, "_site/assets/app.css"), "color: pine");
-		await waitFor(log, "Squatch Watch is on.");
 		await waitFor(ready, "\"schemaVersion\"");
 		const port = JSON.parse(fs.readFileSync(ready, "utf8")).port;
 		// Past the server's one-second wait for more changes, so it has seen the file before it goes.
@@ -130,7 +129,9 @@ test("serve_recovers_when_another_build_deletes_a_watchers_file", unixOnly, asyn
 		// Browsers hear nothing while it's gone: told, they reloaded into the 404.
 		await sleep(1000);
 		if (!fs.existsSync(path.join(dir, "_site/assets/app.css"))) assert.equal((await live(port, before, "index.html")).id, before, readOr(log));
-		await waitFor(log, "Campsite disturbed: _site/assets/app.css deleted by something other than ssqch serve (another build into _site?). Starting serve.run's pinecss again and rebuilding.");
+		const recovery = "_site/assets/app.css deleted by something other than ssqch serve (another build into _site?). Starting serve.run's pinecss again and rebuilding.";
+		await waitFor(log, quiet ? recovery : `Campsite disturbed: ${recovery}`);
+		if (quiet) assert.ok(!readOr(log).includes("Campsite disturbed"), readOr(log));
 		await waitFor(path.join(dir, "starts"), "start\nstart\n");
 		await waitFor(path.join(dir, "_site/assets/app.css"), "color: pine");
 		await waitFor(path.join(dir, "_site/index.html"), "href=\"/assets/app.css\"");
@@ -145,7 +146,11 @@ test("serve_recovers_when_another_build_deletes_a_watchers_file", unixOnly, asyn
 	} finally {
 		await server.stop();
 	}
-});
+}
+
+// DELIBERATE (0.22): quiet mode keeps the recovery details and drops the themed lead.
+test("serve_recovers_when_another_build_deletes_a_watchers_file", unixOnly, () => assertWatcherRecovery(false));
+test("serve_recovers_when_another_build_deletes_a_watchers_file_in_quiet_mode", unixOnly, () => assertWatcherRecovery(true));
 
 // A companion that stopped starts again when the config is saved, and all of them start again
 // when the folders they were given change.

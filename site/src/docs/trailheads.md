@@ -1,33 +1,113 @@
 ---
 title: "Trailheads: moving from another generator"
-navTitle: "Moving to ssqch"
-description: "Everything migrates eventually."
+navTitle: "Move an existing site"
+description: "Find out what you can keep and what needs work before moving a site."
 ---
-Everything migrates eventually. The trailheads map another generator's config, front matter and templates onto ssqch's, and `ssqch docs --from <generator>` prints the one you need: [from Zola](trailheads/from-zola.md), [from Hugo](trailheads/from-hugo.md), [from Eleventy](trailheads/from-eleventy.md), [from Docusaurus](trailheads/from-docusaurus.md), [from MkDocs](trailheads/from-mkdocs.md), [from Hexo](trailheads/from-hexo.md), [from Jekyll](trailheads/from-jekyll.md), [from VitePress](trailheads/from-vitepress.md) and [from component frameworks](trailheads/from-component-frameworks.md) (Astro, Next.js, Gatsby). [`examples/sites/`](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/) has small, complete sites to start from or copy parts of, each built in CI: `blog-tags`, `blog-categories`, `docs-sidebar`, `glossary-docs`, `versioned-docs`, `component-docs`, `reference-pages`, `islands`, `jekyll-guides`, `searchable-directory` and `multilingual`.
+Start with the guide for the tool you use today, or [check your site first](#scouting-a-site) to see how much work the move involves.
+
+## Choose your current tool
+
+- [Astro, Next.js, or Gatsby](trailheads/from-component-frameworks.md)
+- [Docusaurus](trailheads/from-docusaurus.md)
+- [Eleventy](trailheads/from-eleventy.md)
+- [Hexo](trailheads/from-hexo.md)
+- [Hugo](trailheads/from-hugo.md)
+- [Jekyll](trailheads/from-jekyll.md)
+- [MkDocs](trailheads/from-mkdocs.md)
+- [VitePress](trailheads/from-vitepress.md)
+- [Zola](trailheads/from-zola.md)
+
+Starting with a folder of web pages? [Use an HTML template](html-templates.md). You can also [browse working examples](https://sitesquatch.dev/examples/) or open a guide in your terminal with `ssqch docs --from <generator>`.
 
 ## Scouting a site
 
-`ssqch scout` tells you what moving a site to ssqch takes, before you start and at any point during the move. Run it in the old site's folder (or name the folder: `ssqch scout ../old-site`). It finds the generator from its files (`_config.yml`, `hugo.toml`, `mkdocs.yml`, an Eleventy config; `--from <generator>` chooses when it can't tell or guesses wrong) and prints:
-
-- **Reference build:** the `ssqch baseline` command that builds the site with its own generator to compare with, from the site's own build command (`netlify.toml`, a `build` script, or another script that runs the generator and isn't a watcher), and what that build needs (`PAGES_REPO_NWO` for a GitHub Pages site, an `npm install` for Tailwind, the old Node a site pins in `.nvmrc`). For Eleventy it's the config's output folder (`--from dist`), and a tool the script runs beside the generator comes along after it (`eleventy & gulp` becomes `"eleventy && gulp"`, so baseline doesn't copy the output while gulp is still writing it), as does a `gulpfile.js` no script runs. Mid-move, a script scout's patch changed to `ssqch build` stands for the generator's command again.
-- **A summary first:** how many things there are to do, across how many pages, and how many of them ssqch does as it is, an option does (the draft turns it on), are not in ssqch yet, or are the site's own code to port. It's the first answer to "how big is this move?".
-- **To do:** what the site uses that needs doing in ssqch, each with its file and line, ssqch's way to do it, or "not in ssqch yet", the most files first. A thing used many times is one line, with a count and the first place it's used. Each line is marked `[option]` (an option does it, in the draft), `[not yet]` or `[port]` (the site's own code: templates, plugins, hooks); a line without a mark is something ssqch does.
-- **Draft:** the new files a move starts with: a first `ssqch.config.js` from the old config, directory data for posts and collections, includes and render hooks for the old generator's plugins. `--write-draft` writes the ones that aren't there, and never overwrites a file.
-- **Edits:** the changes to the site's own files that are mechanical and clearly right (a data file's name, an image attribute, `{% seo %}` to an include, a `package.json` script). `--patch move.patch` writes them as a patch to read and apply with `git apply move.patch`; scout never applies it. It doesn't rewrite templates: where a template would need a rewrite, ssqch has the compatibility instead (`fromJekyll()` and the other trailheads' modules, Eleventy's front matter keys as aliases), or the list says so.
-
-It changes nothing unless it's asked, so it's safe to run again during a move: the draft files you've written show as there already, applied edits are gone from the list, an `[option]` the site's `ssqch.config.js` sets already is done (scout loads the config and checks each value the option names: `3 done already: ssqch.config.js has fromMkdocs, ...`), and so is an Eleventy to-do the config does under the same name: a filter, shortcode or tag in `filters`, a collection in `collections`, a transform in `transforms`, a plugin's work by ssqch's plugin (`rssPlugin()` for the RSS plugin and its filters, `minifyPlugin()` for an `htmlmin` transform), a library by `engines: { md }` or the `markdown` options, or the old package itself, imported in `ssqch.config.js` for an identical first build. The config's own imports of Eleventy's packages aren't to-dos, and only data in the input folder is Eleventy's data (a JSON file elsewhere, such as a saved scout report, is left alone). What's left is what still needs doing. An option that's a plugin call or a list stays on the list for you to check, and a config that doesn't load says why and counts nothing as done. `--compare` also builds the site with ssqch and compares the output with the reference build (`ssqch baseline`'s `ref-common`, or `ref-1`; `--reference <dir>` names another), and adds the result to the report: how many files differ, and the biggest groups of differences, the most files first, with the first file and the change. It builds with the clock `ssqch baseline` pins (`TZ=UTC`, and `SOURCE_DATE_EPOCH` at the HEAD commit's time, or 2026-01-01 outside git; one you set wins), so a sitemap's dates aren't a difference of their own. The comparison is the normalized one `ssqch diff` makes; `ssqch diff --exact` checks byte for byte. Fix the top group, and run `ssqch scout --compare` again: it's the move's loop in one command.
-
-`--format json` prints the same report for agents and scripts: `generator` (and its `name`, `"Jekyll"`), `detectedBy`, `underWay` (an `ssqch.config.js` is there), `configError` (why it couldn't be read, or `null`), `summary` (`pages`, how many to-dos are `ssqch`, `option`, `notYet` and `site`, and how many are `done`), `build` (`command`, `output`, `baseline`, `needs`), `todo` (`at`, `what`, a stable `code` such as `hugo-shortcode` or `mkdocs-admonitions`, `status`: `ssqch`, `option`, `not-yet` or `site`, `count` and `files` when it's counted, `option` for the config that does it, and `docs` for an `ssqch docs` query), `done` (the to-dos the config does already: `at`, `what`, `code`, `option`), `draft` (`path`, `from`, `there`), `edits` (`path`, `to` for a rename, `changes`), `wroteDraft`, `patch`, `trailhead`, and with `--compare`, `compare` (`reference`, `output`, `built`, `errors`, `same`, `summary`, `groups` with `files`, `kind`, `first`, `removed` and `added`, `files` with the paths `changed`, `added` and `removed`, the first 20 of each, and `problem` when there was nothing to compare). When scout can't scout (no generator it knows, a folder that isn't one), it prints `{ "ok": false, "error": "..." }` instead, with the same message on standard error, and exits with 1.
+Run `ssqch scout` in the existing site's folder. It reports what needs attention and leaves your files alone. Run it again as you work to see what's left. You can also pass the path to the folder.
 
 ```sh
-ssqch scout                                   # what moving this site takes
-ssqch scout --write-draft --patch move.patch  # write the draft and the patch
-git apply move.patch                          # after reading it
-ssqch scout                                   # later: what's left
+ssqch scout ../old-site
 ```
 
-What it reads in depth: Eleventy (the config and the modules it loads, filters and shortcodes, plugins, data files, `package.json`), Jekyll (`_config.yml`, the Gemfile's plugins, collections, `_plugins/*.rb`, templates that read Jekyll's `page` and `site`), Zola (`config.toml`, sections, Tera templates and shortcodes), Hugo (shortcodes and their calls, sections and `cascade`, render hooks, Go templates and Hugo Pipes; the draft turns on `fromHugo()` and has a container template to port for each of the site's shortcodes) and MkDocs (`mkdocs.yml`'s nav, theme, plugins and Markdown extensions, and the MkDocs syntax the pages use: admonitions, tabs, `.md` links, icons; the draft turns on the options that read them as they are, and writes the nav as `_data/nav.yml`) and VitePress (`.vitepress/config.ts`'s `srcDir`, `srcExclude`, `cleanUrls`, sitemap, `head` and markdown-it plugins, and what the pages use: Vue's `<script setup>`, containers and Prettier's indented `:::`, every component by name with its `.vue` file and whether it has state, the front matter the theme reads, data loaders and dynamic routes; the draft turns on `fromVitepress()`, `urls`, `ignore` for the loaders and the sitemap, and a component counts as done once it has a template). For Docusaurus (MDX and its imports, `<Tabs>`, admonitions, the sidebar, versions, plugins), Astro (`.astro` and framework components, content collections, integrations) and Hexo (tag plugins, the theme, scaffolds, plugins) it lists what the pages use, without a draft yet. If it finds no generator's files, or two generators', it says so and asks for `--from`.
+Scout recognizes files such as `_config.yml`, `hugo.toml`, `mkdocs.yml`, and Eleventy's config. If it finds no match or more than one, it asks you to specify the tool. You can also correct a wrong guess with `--from <generator>`.
 
+### Read the report
+
+Start with the summary. It counts the pages affected and estimates how much work remains. The to-do list groups repeated findings, with the most affected files first. Each entry gives a count and the first file and line to check.
+
+| Mark | What to do |
+| --- | --- |
+| No mark | SiteSquatch already handles this. |
+| `[option]` | Check the setting in the draft configuration. |
+| `[port]` | Adapt your site's code, such as a template, plugin, or hook. |
+| `[not yet]` | Check the migration guide for a workaround. |
+
+### Save a copy of the old site
+
+The **reference build** is what you'll compare your work against. Scout suggests an `ssqch baseline` command using the build it finds in `netlify.toml` or a project script that runs the generator once. It lists prerequisites such as `PAGES_REPO_NWO` for GitHub Pages, `npm install` for Tailwind, or the Node version in `.nvmrc`.
+
+For Eleventy, scout uses the configured output folder (for example, `--from dist`). It changes `eleventy & gulp` to `eleventy && gulp` so the copy waits for gulp to finish. It also accounts for a `gulpfile.js` that no script runs. If a patch already changed the script to `ssqch build`, scout still uses the old tool for the reference build.
+
+### Try the suggested edits
+
+`--write-draft` creates missing files, such as `ssqch.config.js`, shared settings for a folder of posts, and templates for work a plugin used to do. It leaves existing files alone.
+
+`--patch move.patch` saves suggested edits to existing files, such as renaming a data file, changing an image attribute, replacing `{% seo %}` with an include, or updating a script in `package.json`. Scout leaves the decision to apply the patch to you.
+
+```sh
+ssqch scout --write-draft --patch move.patch
+# Read the draft and move.patch before applying the changes.
+git apply move.patch
+ssqch scout
+```
+
+Scout doesn't rewrite whole templates. Where possible, the draft uses a module like `fromJekyll()` or an existing alias for an Eleventy front matter key. Check the remaining tasks for anything that needs a rewrite.
+
+### Check progress
+
+Run `ssqch scout` after each change. It marks draft files as present, drops edits you've applied, and checks the settings in `ssqch.config.js`. A setting marked `[option]` counts as done when the required values match. An option involving a plugin call or a list stays on the report for you to check. If the config can't load, scout explains why and counts nothing as done.
+
+For Eleventy, scout recognizes matching names in `filters` (including shortcodes and tags), `collections`, and `transforms`. It recognizes `rssPlugin()` for RSS and its filters, `minifyPlugin()` for an `htmlmin` transform, and `engines: { md }` or `markdown` settings for a Markdown library. It also recognizes the old package imported in the config for an identical first build. Those imports don't become new tasks. Only data inside the input folder counts, so a saved report elsewhere stays out of the way.
+
+### Compare the builds
+
+`ssqch scout --compare` builds your site and groups the differences from the reference build. Start with the largest group. The report shows the first file and what changed. Fix it and run the command again.
+
+The reference defaults to `ssqch baseline`'s `ref-common` or `ref-1`. Use `--reference <dir>` to pick another folder. Scout uses the same clock as the baseline so changing dates don't clutter the report. It sets `TZ=UTC` and uses the HEAD commit's time for `SOURCE_DATE_EPOCH`, or 2026-01-01 outside Git. A value you set takes precedence.
+
+The comparison follows the usual [`ssqch diff` rules](comparing-builds.md). Use `ssqch diff --exact` to check every byte.
+
+### What can scout read?
+
+| Tool | What scout checks |
+| --- | --- |
+| Eleventy | Config and imported modules, filters, shortcodes, plugins, data files, and `package.json`. |
+| Jekyll | `_config.yml`, Gemfile plugins, collections, `_plugins/*.rb`, and templates that use `page` and `site`. |
+| Zola | `config.toml`, sections, Tera templates, and shortcodes. |
+| Hugo | Shortcodes and their calls, sections, `cascade`, render hooks, Go templates, and Hugo Pipes. The draft enables `fromHugo()` and gives you a container template to adapt for each shortcode. |
+| MkDocs | Navigation, theme, plugins, Markdown extensions, admonitions, tabs, `.md` links, and icons. The draft writes `_data/nav.yml` and enables the matching Markdown options. |
+| VitePress | `srcDir`, `srcExclude`, `cleanUrls`, sitemap, `head`, and markdown-it plugins in `.vitepress/config.ts`. See the component checks below. |
+
+For VitePress, scout also looks for `<script setup>`, containers (including Prettier's indented `:::`), theme front matter, data loaders, and dynamic routes. It lists components by name with their `.vue` files and whether they have state. The draft sets up `fromVitepress()`, `urls`, `ignore` for loaders, and the sitemap. A component counts as done when it has a template.
+
+Scout can report on these sites without writing a draft yet.
+
+- **Docusaurus** covers MDX and imports, `<Tabs>`, admonitions, the sidebar, versions, and plugins.
+- **Astro** covers `.astro` and framework components, content collections, and integrations.
+- **Hexo** covers tag plugins, the theme, scaffolds, and plugins.
+
+### Read the report in a script
+
+`ssqch scout --format json` returns the report with these fields.
+
+- `generator` includes `name` (for example, `"Jekyll"`). `detectedBy` tells you what scout recognized.
+- `underWay` tells you whether `ssqch.config.js` exists. `configError` gives a reason it couldn't load, or `null`.
+- `summary` counts `pages`, tasks by category (`ssqch`, `option`, `notYet`, `site`), and tasks already `done`.
+- `build` gives the `command`, `output`, `baseline`, and `needs`.
+- `todo` entries have `at`, `what`, a stable `code` such as `hugo-shortcode` or `mkdocs-admonitions`, and `status` (`ssqch`, `option`, `not-yet`, or `site`). Counted items include `count` and `files`. Look for `option` for a setting and `docs` for a lookup.
+- `done` lists completed tasks with `at`, `what`, `code`, and `option`.
+- `draft` lists `path`, `from`, and `there`. `edits` lists `path`, `changes`, and `to` for a rename. The report also includes `wroteDraft`, `patch`, and `trailhead`.
+- `compare` appears with `--compare`. It includes `reference`, `output`, `built`, `errors`, `same`, and `summary`. Each entry in `groups` has `files`, `kind`, `first`, `removed`, and `added`. The `files` object lists up to 20 paths each for `changed`, `added`, and `removed`. Check `problem` if there was nothing to compare.
+
+If the folder doesn't exist or scout can't identify a supported tool, it reports `"ok": false` and an `error` message, prints the message on standard error, and exits with status 1.
 
 ## Words you bring with you
 

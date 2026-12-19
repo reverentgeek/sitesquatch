@@ -1,8 +1,9 @@
 ---
 title: "Posted signs: robots.txt and AI crawlers"
-description: "robotsPlugin() writes robots.txt: the sitemap's address, the paths no crawler reads, and what AI crawlers may do, by what they're for. With llmsPlugin() and three links in the layout, a site is ready for agents."
+navTitle: "Robots.txt and AI crawlers"
+description: "Configure robots.txt to list paths crawlers should skip and give them your sitemap address."
 ---
-A crawler reads the signs at the trailhead before it walks in: `robots.txt` says what it may read and where the sitemap is, and `llms.txt` is the map an agent reads first. ssqch writes both with plugins, and three links in the layout's `<head>` point agents at them.
+Use `robots.txt` to tell crawlers which paths to skip and where to find your sitemap. A posted sign won't lock the gate. Use `llms.txt` to give agents a list of pages they can read. ssqch writes both with plugins, and three links in the layout's `<head>` point agents at them.
 
 ```js
 import { defineConfig } from "ssqch";
@@ -43,8 +44,8 @@ Sitemap: https://example.com/sitemap.xml
 
 Options:
 
-- `ai`: what AI crawlers may do, by what they're for, each `true` (the default) or `false`. `training` is collecting pages to train models on (GPTBot, ClaudeBot, Google-Extended, Applebot-Extended, CCBot, meta-externalagent, Bytespider); `search` is indexing them for an AI search's answers (OAI-SearchBot, Claude-SearchBot, PerplexityBot); `fetch` is reading a page because a person asked about it (ChatGPT-User, Claude-User, Perplexity-User, meta-externalfetcher). A purpose that's `false` gets a group with `Disallow: /`; one that's `true` gets none, so its crawlers read everyone's. Google-Extended and Applebot-Extended only say what may be trained on: Google Search, Siri and Spotlight still index the site. OpenAI and Perplexity say a fetch a person asked for may not read robots.txt at all.
-- `disallow`: URL paths no crawler should read (`["/drafts/"]`), as `Disallow:` lines in everyone's group, with the site's `base` in front.
+- `ai`: which crawler groups get rules for each purpose. Each setting is `true` by default. `training` is collecting pages to train models on (GPTBot, ClaudeBot, Google-Extended, Applebot-Extended, CCBot, meta-externalagent, Bytespider); `search` is indexing them for an AI search's answers (OAI-SearchBot, Claude-SearchBot, PerplexityBot); `fetch` is reading a page because a person asked about it (ChatGPT-User, Claude-User, Perplexity-User, meta-externalfetcher). Set a purpose to `false` to write a group with `Disallow: /` for its crawlers. When a purpose is `true`, the plugin omits its group and the default group applies. Google-Extended and Applebot-Extended only say what may be trained on: Google Search, Siri and Spotlight still index the site. OpenAI and Perplexity say a fetch a person asked for may not read robots.txt at all.
+- `disallow`: URL paths to ask crawlers to skip (`["/drafts/"]`), as `Disallow:` lines in everyone's group, with the site's `base` in front.
 - `sitemap`: the `Sitemap:` line. By default it's `sitemapPlugin()`'s address when that's on, and there's none without it; `false` leaves it out, and a string is another sitemap's whole address.
 
 The names come from each company's documentation, checked on 2026-11-21, and ssqch keeps the list as they change, so a site says what it wants once, by purpose. A site that copies its own `robots.txt` (in `passthrough`) and turns the plugin on is an error that says to keep one. A site served under a `base` (`/repo/`) has its `robots.txt` there too, where crawlers don't look: they read only the domain's own `/robots.txt`.

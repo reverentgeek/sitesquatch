@@ -12,11 +12,11 @@
     <link href="https://sitesquatch.dev/inside/2024/03/02/new-tooling/"/>
     <updated>2024-03-02T00:00:00Z</updated>
     <id>https://sitesquatch.dev/inside/2024/03/02/new-tooling/</id>
-    <content type="html">&lt;p&gt;The team moved its builds to a single binary. Builds take a tenth of a second now.&lt;/p&gt;
+    <content type="html">&lt;p&gt;We moved the team blog to SiteSquatch and kept our npm packages. The list of things to pack was shorter than expected.&lt;/p&gt;
 &lt;h2 id=&quot;what-changed&quot;&gt;What changed&lt;a class=&quot;anchor&quot; href=&quot;https://sitesquatch.dev/inside/2024/03/02/new-tooling/#what-changed&quot; aria-hidden=&quot;true&quot;&gt;#&lt;/a&gt;&lt;/h2&gt;
 &lt;ul&gt;
-&lt;li&gt;One config file&lt;/li&gt;
-&lt;li&gt;No &lt;code&gt;node_modules&lt;/code&gt;&lt;/li&gt;
+&lt;li&gt;We configure the build in &lt;code&gt;ssqch.config.js&lt;/code&gt;.&lt;/li&gt;
+&lt;li&gt;We start the local dev server with &lt;code&gt;ssqch serve&lt;/code&gt;.&lt;/li&gt;
 &lt;/ul&gt;
 </content>
   </entry>

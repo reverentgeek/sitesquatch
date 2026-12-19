@@ -54,7 +54,7 @@ Campfire not required.
 
 **Are the snacks really eaten by Sasquatch?**
 
-We can neither confirm nor deny. We can confirm that hikers eat them, and that the testimonials are real eyewitness accounts of the snacks.
+We’ve had several reports of missing snacks. So far, every hiker we’ve interviewed has admitted eating them.
 
 **How does the subscription work?**
 
@@ -75,3 +75,5 @@ Six months sealed, and about two weeks once the bag is open, if they last that l
 ## Get trail reports
 
 New flavors, restocks and the occasional sighting. One email a month, no more.
+
+This is a demo signup form. Use a sample email address if you try it.

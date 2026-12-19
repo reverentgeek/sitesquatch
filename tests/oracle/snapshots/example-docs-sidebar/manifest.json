@@ -1,5 +1,5 @@
 {
-  "version": "0.17.1",
+  "version": "0.21.0",
   "ok": true,
   "report": {
     "schemaVersion": 1,
@@ -9,7 +9,7 @@
     "pages": {
       "written": 5,
       "templates": 5,
-      "bytes": 34060,
+      "bytes": 34167,
       "new": null,
       "gone": null
     },
@@ -40,7 +40,7 @@
     "errors": [],
     "timings": "(left out)"
   },
-  "log": "First confirmed sighting. Built in <time> (production)\n  Pages   5 written from 5 templates, 34.1 KB\n  Links   68 checked, 0 broken\n  Output  dist: 7 files, 37.2 KB\n",
+  "log": "First confirmed sighting. Built in <time> (production)\n  Pages   5 written from 5 templates, 34.2 KB\n  Links   68 checked, 0 broken\n  Output  dist: 7 files, 37.3 KB\n",
   "files": {
     "docs/guides/configuration/index.html": "text",
     "docs/guides/first-server/index.html": "text",

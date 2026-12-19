@@ -13,22 +13,26 @@ where that version matches.
 
 ### Breaking
 
-- Development and production builds reject values such as `draft: "false"`, `draft: null` and
-  `computed.draft`. If a layout chosen by `computed.layout` would supply the draft flag after
-  page selection, set `draft: true` or `draft: false` in front matter or data so it's known early.
-  Choose another name for `pagination.alias` if it was `draft`.
+- Use a Boolean for `draft` in development and production. Change `draft: "false"` to
+  `draft: false`. Remove `draft: null` if you want to inherit the value.
+- Move `computed.draft` to `draft` in front matter or data. ssqch needs the value before it
+  selects pages to build.
+- If a layout selected by `computed.layout` supplies the draft flag, set `draft: true` or
+  `draft: false` on the page or in its data so ssqch knows the value in time.
+- If you named a pagination item `draft`, change `pagination.alias` and update the references
+  to that item in your templates.
 
 ### Added
 
 - `ssqch trace` explains why an existing source path was skipped when a draft, `ignore`,
-  `passthrough` or `templateFormats` kept it from being rendered. It suggests a fix and includes
+  `passthrough`, or `templateFormats` kept it from being rendered. It suggests a fix and includes
   a `skipped` object in the JSON error. Use `--env development` to trace a draft's data.
 - `ssqch trace <page> --in-output` reports whether a page exists in the local build, which pages
-  link to it, where it is listed and whether it has Markdown copies. It reads the existing files
+  link to it, where it is listed, and whether it has Markdown copies. It reads the existing files
   without rebuilding. Use `--format json` to read the report from a script. The `AGENTS.md` that
   `ssqch init` generates points agents to the command.
 - `ssqch diff --check-redirects` follows local `_redirects` rules for removed URLs and reports the
-  destinations, loops, missing targets and lost anchors. External destinations and unsupported
+  destinations, loops, missing targets, and lost anchors. External destinations and unsupported
   rules are unverified. The JSON report adds `redirectChecks` when the flag is used.
 - Data schemas validate global objects and lists of records before pagination and computed page
   data. An optional key labels records and checks uniqueness. YAML and JSON errors can point to
@@ -37,14 +41,16 @@ where that version matches.
   `DataSchemas` record types. Newly initialized docs starters include the updated declarations.
 - New docs starters warn when a published docs page is missing from the sidebar or a URL appears
   more than once. Use `sidebar: false` in front matter to intentionally omit a page.
+- The introduction explains when a static site fits and shows how one edit updates several
+  pages. Try `ssqch docs "what is a static site generator"` to read it from the terminal.
 - Added worked guides for validating a catalog and checking a URL move, with a sidebar check
   walkthrough in the field guide.
 - Added a Browser code guide for TypeScript custom elements, public settings, Netlify Dev,
-  offline support and Content Security Policy.
+  offline support, and Content Security Policy.
 - Added an offline fetch guide that follows a redirected JSON feed, warms the cache and checks
   that builds can reuse the saved response with its final URL.
 - Added a CI guide for comparing patrol reports against the base branch's build. The recipe shows
-  new, resolved and persistent warnings by code and file and fails CI on new warnings or errors.
+  new, resolved, and persistent warnings by code and file and fails CI on new warnings or errors.
 - Configure `locales` to derive `page.lang` from front matter or a source folder and group
   published HTML pages by `translationKey`. Use `page.translations` for language links and get
   automatic sitemap `hreflang` entries. Duplicate languages in a group fail the build. Missing
@@ -56,6 +62,19 @@ where that version matches.
 
 ### Fixed
 
+- `ssqch new` shows the project-relative blueprint folder even when the project root is the input
+  folder. It also explains how to keep a new page and its photos together with `pageBundles`.
+- `ssqch serve --quiet` still reports deleted assets and how it recovers, without the campsite
+  aside.
+- Help for `--offline` explains which requests need a saved response. The `baseline` and
+  `capabilities` descriptions are clearer in help and shell completions.
+- The home page links to the right Markdown copy. If search fails to load, visitors can open
+  the command and option reference.
+- The guides and docs starter types explain which paths robots.txt asks crawlers to skip.
+  The field guide shows how one edit updates three places. The new preview guide covers
+  stale pages, testing on a phone, and checking a production build with `ssqch serve --built`.
+- The examples now identify fictional install commands and demo forms, retire an outdated
+  single-binary build story, and point to `fromJekyll()` in the Jekyll example.
 - Strict TypeScript can check the installed npm declarations with either form of generated schema
   declarations.
 - Generated config declarations can be type-checked with `@types/node` installed.
@@ -66,11 +85,11 @@ where that version matches.
 - Named images keep their URLs and refresh their bytes when source content or effective encoder
   settings change, even when a replacement source has an older timestamp. With caching enabled,
   touching an unchanged source reuses its cached copy.
-- `ssqch docs` answers `draft`, `aliases`, `nav`, `render` and `date` with their front matter
+- `ssqch docs` answers `draft`, `aliases`, `nav`, `render`, and `date` with their front matter
   definitions first.
 - `docs` and `scout` include `schemaVersion: 1` in their JSON successes and failures. Operational
-  errors from `trace`, `new`, `patrol`, `diff`, `footprint`, `docs` and `scout` return a JSON report
-  with `ok: false` and an `error` message. Each command keeps its exit codes.
+  errors from `trace`, `new`, `patrol`, `diff`, `footprint`, `docs`, and `scout` return a JSON
+  report with `ok: false` and an `error` message. Each command keeps its exit codes.
 
 ## 0.21.0 - 2026-12-17
 

@@ -1,5 +1,5 @@
 {
-  "version": "0.17.1",
+  "version": "0.21.0",
   "ok": true,
   "report": {
     "schemaVersion": 1,
@@ -9,7 +9,7 @@
     "pages": {
       "written": 21,
       "templates": 16,
-      "bytes": 127130,
+      "bytes": 127238,
       "new": null,
       "gone": null
     },

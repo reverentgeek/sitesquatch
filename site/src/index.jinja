@@ -1,7 +1,7 @@
 ---
 layout: base.jinja
-fullTitle: "SiteSquatch: a static site generator that's fun to work with"
-description: SiteSquatch (ssqch) turns your Markdown and templates into a website, and leaves clear tracks when something goes wrong. It names the file and the line, and takes a guess at what you meant.
+fullTitle: "SiteSquatch: a website builder that's fun to work with"
+description: SiteSquatch is a website builder for blogs, documentation, and interactive sites. Write a post once and let SiteSquatch update every page that lists it.
 ---
 {%- from "drawing.jinja" import drawing with context -%}
 {#- Every number on this page is the README's, and every terminal is ssqch's own output, from a
@@ -18,23 +18,33 @@ description: SiteSquatch (ssqch) turns your Markdown and templates into a websit
 	</svg>
 	<div class="wrap">
 		<div>
-			<p class="kicker">A static site generator that's fun to work with</p>
-			<h1>Large, quick, and rarely photographed.</h1>
-			<p class="lead">SiteSquatch (<code>ssqch</code>) turns your Markdown and templates into a website, and leaves clear tracks when something goes wrong. Break a link or misspell a field, and it names the file and the line, takes a guess at what you meant, and might crack a dry joke about it. The jokes stay in your terminal. Your site gets plain HTML.</p>
+			<p class="kicker">A website builder that's fun to work with</p>
+			<h1>Write the post. <span>Skip the busywork.</span></h1>
+			<p class="lead">Change a post's title in one file. SiteSquatch updates your blog's home page, topic lists, and news feed the next time you build.</p>
 			<div class="actions">
 				<a class="button" href="{{ links.fieldGuide }}">Build your first site</a>
-				<a class="button quiet" href="#pack">See what's in the pack</a>
+				<a class="button quiet" href="{{ links.pack }}">How does it work?</a>
 			</div>
-			<div class="permit">
-				<span class="permit-label">Pack it</span>
-				<code>npm install --save-dev ssqch</code>
-			</div>
-			<p class="permit-note">Needs Node.js {{ latest.node }} or newer. Also on Homebrew: <code>brew install reverentgeek/tap/ssqch</code></p>
 		</div>
-		<figure class="exhibit">
-			<div class="photo">{{ drawing("sitesquatch-head-shoulders", 300, alt="SiteSquatch, a Sasquatch with a deadpan stare, in a clearing among the pines", eager=true) }}</div>
-			<figcaption>Exhibit A. In focus, for once.</figcaption>
-		</figure>
+		{% set headline = "Bigfoot Spotted" %}
+		<sighting-demo ssqch:load="eager" data-correction="It Was a Stump">
+			<figure class="exhibit">
+				<div class="photo">
+					{{ drawing("sitesquatch-head-shoulders", 180, alt="A decidedly confident Sasquatch", eager=true) }}
+					{{ drawing("stickers/axe-stump", 180, alt="A stump with an axe in it", class="stump", eager=true) }}
+				</div>
+				<figcaption>Exhibit A</figcaption>
+			</figure>
+			<div class="report">
+				<p class="kicker">Field report</p>
+				<h2><span>{{ headline }}</span></h2>
+			</div>
+			<div class="copies">
+				{% for place in ["Home page", "Sightings list", "News feed"] %}
+				<div><span>{{ place }}</span><strong>{{ headline }}</strong></div>
+				{% endfor %}
+			</div>
+		</sighting-demo>
 	</div>
 </section>
 
@@ -43,8 +53,13 @@ description: SiteSquatch (ssqch) turns your Markdown and templates into a websit
 		<div>
 			<p class="kicker">Your first minute</p>
 			<h2 id="first-minute">Two commands, and you've got a website</h2>
-			<p><code>ssqch init</code> sets up camp: a config, a layout, a home page, seven posts with tag pages and a feed, a 404 page, a blueprint for the next post, editor types, and an <code>AGENTS.md</code> for your coding agent. Then it leaves you to it. Run <code>ssqch serve</code>, edit a post, and the page you're looking at reloads.</p>
-			<p><a href="{{ links.fieldGuide }}">The field guide walks you through it</a></p>
+			<p>The starter gives you a working blog, including seven posts with tag pages and a feed. Run <code>npx ssqch serve</code> to preview it on your computer. Edit the title of <em>I Know What I Saw</em> and save. Check the home page to see what else changed.</p>
+			<p><a href="{{ links.fieldGuide }}">Try the title change step by step</a></p>
+			<div class="permit">
+				<span class="permit-label">Add to an existing project</span>
+				<code>npm install --save-dev ssqch</code>
+			</div>
+			<p class="permit-note">Needs Node.js {{ latest.node }} or newer. Also on Homebrew: <code>brew install reverentgeek/tap/ssqch</code></p>
 		</div>
 		<figure class="terminal">
 			<figcaption class="terminal-bar">Terminal</figcaption>
@@ -74,20 +89,20 @@ Built in 30.0 ms (development)
 	<div class="stop-head">
 		<div>
 			<p class="kicker">Mile 1 · What's in the pack</p>
-			<h2 id="pack-title">A blog or a docs site, with no plugin hunt</h2>
-			<p>The things every content site ends up needing are already in there, and each one is a line of config. Your config runs on Node, so anything that's missing is an npm package away.</p>
+			<h2 id="pack-title">What happens when your site grows?</h2>
+			<p>The first post is easy to keep track of. By the fiftieth, you might appreciate some help checking the links.</p>
 		</div>
 		{{ drawing("stickers/backpack", 104, class="stop-art") }}
 	</div>
 	<ul class="pack">
-		<li>{{ drawing("stickers/compass", 58) }}<div><h3>Templates you already know</h3><p>Jinja is the default. Edge, Liquid, Nunjucks, Handlebars, Mustache and EJS work too, so the templates you have can come along.</p></div></li>
-		<li>{{ drawing("stickers/lantern", 58) }}<div><h3>Markdown that replaces a plugin stack</h3><p>Heading ids, footnotes, containers, render hooks in any template language, and syntax highlighting at build time.</p></div></li>
-		<li>{{ drawing("stickers/raccoon", 58) }}<div><h3>Images, encoded once</h3><p>Every <code>&lt;img&gt;</code> becomes a <code>&lt;picture&gt;</code> with AVIF, WebP and a fallback, cached by content so later builds skip the encoding.</p></div></li>
-		<li>{{ drawing("stickers/ranger-mary", 58) }}<div><h3>Checks on every build</h3><p>Content schemas for front matter and a link checker, so a typo fails the build and names the file, the field and a guess at the fix.</p></div></li>
-		<li>{{ drawing("stickers/coffee", 58) }}<div><h3>A config that's plain JavaScript</h3><p>Filters, data, collections, transforms and build hooks, plus any npm package, <code>fetch</code> with a cache, and every Node built-in.</p></div></li>
-		<li>{{ drawing("stickers/beaver", 58) }}<div><h3>A dev server that's careful</h3><p>Squatch Watch reloads only the page you changed, swaps stylesheets in place, and shows a broken build in the browser.</p></div></li>
+		<li>{{ drawing("stickers/compass", 58) }}<div><h3>Change the menu once</h3><p>Put the navigation in a shared layout. When you add a link, every page that uses the layout gets it on the next build.</p></div></li>
+		<li>{{ drawing("stickers/lantern", 58) }}<div><h3>Let visitors narrow the search</h3><p>Try the <a href="/examples/searchable-directory/">campground finder</a>. Pick a region and check which campsites welcome dogs. A little JavaScript updates the list as you go.</p></div></li>
+		<li>{{ drawing("stickers/raccoon", 58) }}<div><h3>Send a smaller photo to a phone</h3><p>Add <code>imagePlugin()</code> to make several sizes of each local photo. The browser can choose the one that fits. The raccoon will be in all of them.</p></div></li>
+		<li>{{ drawing("stickers/ranger-mary", 58) }}<div><h3>Catch a broken link before a reader does</h3><p>Move a page and an old link can still point to its former address. Add <code>linksPlugin()</code> to find those links when you build.</p></div></li>
+		<li>{{ drawing("stickers/coffee", 58) }}<div><h3>Keep a price in one place</h3><p>If Pine Cone Crunch goes up a dollar, change the price in a data file. The product page and the snack list can both read it from there.</p></div></li>
+		<li>{{ drawing("stickers/beaver", 58) }}<div><h3>Keep your place while you edit</h3><p>Halfway down a page and trying a different font? The preview server swaps in the new stylesheet without reloading the page.</p></div></li>
 	</ul>
-	<p class="also">Also in the pack: themes without a package manager, custom elements that load only where they're used, Sass (yes, Sassquatch), a sitemap, redirects, RSS helpers, HTML minification and asset fingerprinting. <a href="{{ links.pack }}">The whole inventory</a></p>
+	<p class="also"><a href="{{ links.reference }}">Look up a command, option, or function</a></p>
 </section>
 
 <section class="stop" id="checks" aria-labelledby="checks-title">
@@ -96,14 +111,14 @@ Built in 30.0 ms (development)
 		<div>
 			<p class="kicker">Mile 2 · Evidence</p>
 			<h2 id="checks-title">When something's wrong, it points at the spot</h2>
-			<p>A build that succeeds isn't proof that your site is fine. ssqch checks the things generators usually leave to you, reports every problem in one go, and takes a guess at what you meant.</p>
+			<p>Your site can look fine even when a photo is missing three pages in. Give SiteSquatch a few rules for your posts and it can catch mistakes before you publish.</p>
 		</div>
 		{{ drawing("stickers/footprint", 70, class="stop-art") }}
 	</div>
 	<div class="two-up">
 		<div>
-			<h3>Front matter, checked against a schema</h3>
-			<p>A misspelled key, a date that isn't one, a hero image that was renamed. Each one gets its file and its line.</p>
+			<h3>Find a missing photo or a typo</h3>
+			<p>Say every post needs a description and a photo. Those rules make up a <em>schema</em>. Here's what happens when a writer types <code>descripton</code> and the photo has moved.</p>
 			<figure class="terminal">
 				<figcaption class="terminal-bar">ssqch build</figcaption>
 <pre><span class="e">error:</span> 3 content errors:
@@ -121,8 +136,8 @@ Built in 30.0 ms (development)
 			</figure>
 		</div>
 		<div>
-			<h3>What a change did to the output</h3>
-			<p>Upgrade ssqch, edit a layout or move from another generator, then compare the two builds. It's better evidence than most sightings get.</p>
+			<h3>See what changed before you publish</h3>
+			<p>Did your new layout change every page you expected? Compare the old site with the new one. It's better evidence than most sightings get.</p>
 			<figure class="terminal">
 				<figcaption class="terminal-bar">ssqch diff before after</figcaption>
 <pre><span class="c">...</span>
@@ -150,7 +165,7 @@ Changes found: 2 pages (1 changed, 1 added, 0 removed); 5 pages and 1 other file
 		<div>
 			<p class="kicker">Mile 3 · No blurry footage</p>
 			<h2 id="speed-title">It moves fast for its size</h2>
-			<p>These are measurements, with the conditions next to each one. The dev server does the same warm build every time you save.</p>
+			<p>These are measurements, with the conditions next to each one. The dev server can skip rendering pages your edit doesn't affect.</p>
 		</div>
 		{{ drawing("stickers/boots", 104, class="stop-art") }}
 	</div>
@@ -166,9 +181,9 @@ Changes found: 2 pages (1 changed, 1 added, 0 removed); 5 pages and 1 other file
 	<div class="mile" aria-hidden="true">4</div>
 	<div class="stop-head">
 		<div>
-			<p class="kicker">Mile 4 · Trailheads</p>
-			<h2 id="trailheads-title">Coming from another generator?</h2>
-			<p>Everything migrates eventually. Each trailhead maps another generator's config, front matter and templates onto ssqch's, so you can see the whole route before you start walking.</p>
+			<p class="kicker">Mile 4 · Migration guides</p>
+			<h2 id="trailheads-title">Already have a website?</h2>
+			<p>Pick the tool you use today. Each guide shows which files you can keep, what needs to change, and how to check that your old links still work.</p>
 		</div>
 		{{ drawing("stickers/direction-sign", 100, class="stop-art") }}
 	</div>
@@ -179,7 +194,7 @@ Changes found: 2 pages (1 changed, 1 added, 0 removed); 5 pages and 1 other file
 	</ul>
 	<div class="with-terminal">
 		<div>
-			<p><code>ssqch scout</code> lists what moving your site takes, each with its file and line, and drafts the mechanical part. Run it again during the move to see what's left. The words you bring along work too, and say ssqch's name once.</p>
+			<p>Run <code>ssqch scout</code> in your project to see what the move involves. It points to the files and lines that need attention. Run it again as you go to see what's left.</p>
 			<p>When you think you're done, build the site both ways and run <code>ssqch diff</code> on the two folders. It'll tell you.</p>
 		</div>
 		<figure class="terminal">
@@ -194,22 +209,24 @@ No differences: 148 pages and 4,730 other files are the same. <span class="v">Th
 	</div>
 </section>
 
-{%- set counting = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"] %}
 <section class="stop" id="examples" aria-labelledby="examples-title">
 	<div class="mile" aria-hidden="true">5</div>
 	<div class="stop-head">
 		<div>
 			<p class="kicker">Mile 5 · Campsites</p>
-			<h2 id="examples-title">{{ counting[examples | length] if (examples | length) < 13 else (examples | length) }} small sites to copy from</h2>
-			<p>Each one is distilled from a real site and written against a feature of ssqch, and the test suite builds and link-checks every one. Poke around the live version, then take what you need from the source. <a href="/examples/">The whole campground</a></p>
+			<h2 id="examples-title">What would you like to build?</h2>
+			<p>Try a working example, then open its source to see how it works.</p>
 		</div>
 		{{ drawing("stickers/tent", 104, class="stop-art") }}
 	</div>
 	<ul class="sites">
 		{%- for example in examples %}
-		<li><h3>{{ example.name }}</h3><p class="engine">{{ example.engine }}</p><p>{{ example.shows }}</p><p class="links"><a href="/examples/{{ example.name }}/">Live</a><a href="/examples/#{{ example.name }}">What it shows</a><a href="{{ site.repo }}/tree/main/examples/sites/{{ example.name }}">Source</a></p></li>
+		{%- if example.featured %}
+		<li><h3>{{ example.featured }}</h3><p>{{ example.shows }}</p><p class="links"><a href="/examples/{{ example.name }}/">Try it</a><a href="{{ site.repo }}/tree/main/examples/sites/{{ example.name }}">Source</a></p></li>
+		{%- endif %}
 		{%- endfor %}
 	</ul>
+	<p class="also"><a href="/examples/">Browse all examples</a></p>
 </section>
 
 <section class="stop" id="agents" aria-labelledby="agents-title">
@@ -218,27 +235,27 @@ No differences: 148 pages and 4,730 other files are the same. <span class="v">Th
 		<div>
 			<p class="kicker">Mile 6 · For coding agents</p>
 			<h2 id="agents-title">The docs travel with the package</h2>
-			<p>If a coding agent is doing the building, it doesn't need this website. The documentation ships inside ssqch, so the answer matches the version that's installed and needs no network.</p>
+			<p>Ask your coding agent to run <code>npx ssqch docs layout</code> in your project. It gets the instructions for the version you installed, even offline.</p>
 		</div>
 		{{ drawing("stickers/owl", 104, class="stop-art") }}
 	</div>
 	<div class="with-terminal">
 		<div>
-			<p>Commands that report take <code>--format json</code>: a <code>schemaVersion</code>, diagnostic codes, and no jokes. <code>ssqch init</code> writes a 1 KB <code>AGENTS.md</code> that says where to look.</p>
-			<p>Reading from the web instead? Every docs page has a Markdown copy at its address with <code>index.md</code> on the end, a request that asks for <code>text/markdown</code> gets it, and <a href="/llms.txt">/llms.txt</a> lists them all.</p>
+			<p><code>ssqch init</code> writes an <code>AGENTS.md</code> of about 1 KB that tells your agent where to look.</p>
+			<p>Working from the web? <a href="/llms.txt">Find the Markdown copy of each guide</a>.</p>
 			<p><a href="{{ links.agents }}">Scripts and coding agents</a></p>
 		</div>
 		<figure class="terminal">
 			<figcaption class="terminal-bar">No browser required</figcaption>
 <pre><span class="c"># One name, from the installed package</span>
-<span class="p">$</span> ssqch docs base
-<span class="c"># Another generator's words, with ssqch's for each</span>
+<span class="p">$</span> npx ssqch docs layout
+<span class="c"># Look up familiar terms from another tool</span>
 <span class="p">$</span> ssqch docs --from eleventy
 <span class="c"># What this version can do, and what a build did</span>
 <span class="p">$</span> ssqch capabilities --format json
 <span class="p">$</span> ssqch build --format json
 <span class="c"># Or from the web, as Markdown</span>
-<span class="p">$</span> curl https://sitesquatch.dev/docs/content-schemas.md</pre>
+<span class="p">$</span> curl https://sitesquatch.dev/docs/content-schemas/index.md</pre>
 		</figure>
 	</div>
 </section>
@@ -268,7 +285,7 @@ No differences: 148 pages and 4,730 other files are the same. <span class="v">Th
 		{{ drawing("stickers/campfire", 128) }}
 		<div>
 			<h2 id="camp-title">Set up camp</h2>
-			<p><code>npx ssqch init my-site</code> gives you a blog. Add <code>--starter docs</code> for a docs site with a sidebar, a table of contents and search. Every file is yours to edit: there's no theme package underneath.</p>
+			<p><code>npx ssqch init my-site</code> gives you a blog. Add <code>--starter docs</code> for a docs site with a sidebar, a table of contents, and search. Every file is yours to edit: there's no theme package underneath.</p>
 			<div class="actions">
 				<a class="button" href="{{ links.fieldGuide }}">Read the field guide</a>
 				<a class="button quiet" href="{{ site.repo }}">Star it on GitHub</a>

@@ -1,26 +1,34 @@
 ---
 title: "SiteSquatch"
 navTitle: "Introduction"
-description: "SiteSquatch (ssqch) is a static site generator for Node.js."
+description: "See how one edit updates several pages, what a static site generator does, and when to use one."
 ---
 <img align="right" src="../../../docs/assets/stickers/sitesquatch-head-shoulders.svg" alt="SiteSquatch, a Sasquatch with a deadpan stare" width="180">
 
-SiteSquatch (`ssqch`) is a static site generator for Node.js: large, quick, and rarely photographed. Write your pages in Markdown and [Jinja](https://jinja.palletsprojects.com/) (the default), [Edge.js](https://edgejs.dev), [Liquid](https://shopify.github.io/liquid/), [Nunjucks](https://mozilla.github.io/nunjucks/), [Handlebars](https://handlebarsjs.com/), [Mustache](https://mustache.github.io/) or [EJS](https://ejs.co/), configure the site in JavaScript, and `ssqch build` turns it all into plain HTML. Your config runs on Node, so any npm package you already know works in it.
+SiteSquatch (`ssqch`) is a website builder. You write the content for each page and decide which parts of the design your pages share. SiteSquatch puts them together.
 
-It moves fast for its size. [reverentgeek.com](https://reverentgeek.com) (161 pages, a feed, a sitemap and 4,985 responsive image files) rebuilds in **0.92 s** once its images are cached, which is gone before you've found your camera. [Benchmarks](benchmarks.md) has the measurements.
+For example, suppose you want to add an About link to the menu on every page of a blog. If you copied the menu into each page, you'd have to edit every copy. That's easy enough with two posts. By post 200, you might have other plans for the weekend.
 
-It reports like a park ranger who has seen some things. What happened comes first, with the file and the line, and now and then something large walks through the log. The jokes never stand in for the facts, the JSON output has none, and nothing of ssqch's own is ever added to the pages it builds.
+With SiteSquatch, you can put the menu in a **layout**, an HTML file that wraps around each post. Add the link to the layout once. The next time you build the blog, every post that uses that layout gets the new link.
 
-What's in the pack:
+## What is a static site generator?
 
-- **A data cascade, layouts, collections, pagination and permalinks**, so a blog or docs site needs no custom code.
-- **A JavaScript config** with filters, global data, custom collections, transforms and build hooks, plus any npm package, `fetch` (with a cache) and every Node built-in, since the config runs on Node.
-- **Markdown that does the work of a plugin stack:** heading ids, footnotes, containers, render hooks in any template language, and syntax highlighting at build time.
-- **Responsive images:** every `<img>` becomes a `<picture>` with WebP and fallback sources (AVIF too, with one option), cached by content so later builds skip the encoding.
-- **Checks that run with every build:** [content schemas](content-schemas.md) for front matter, a link checker, [`ssqch diff`](comparing-builds.md) to see what a change did to the output, and [`ssqch trace`](where-values-come-from.md) to see where a page's data came from.
-- **Errors that point at the spot:** the line a problem is on, with carets under it, and a guess at what you meant (`did you mean /contact/?`) for a link, a layout, an include or an option that's nearly right.
-- **Themes without a package manager, custom elements that load only where they're used**, Sass (yes, Sassquatch), a sitemap, redirects, RSS helpers, HTML minification and asset fingerprinting.
-- **A quick start and a way in:** `ssqch init` (a blog, or a docs site with a sidebar and search), `ssqch scout` for what moving an Eleventy, Jekyll, Hugo, MkDocs, Zola, VitePress, Docusaurus, Astro, Hexo, Gatsby or Next.js site takes, [`ssqch new`](new-pages.md) for the next post, and a dev server (it answers to Squatch Watch) that reloads only the page you changed, swaps stylesheets in place, and shows a broken build in the browser.
-- **Plugins in Rust** for the heavy lifting: transforms, filters and template languages built to one `.wasm` file that runs on every platform.
+A static site generator turns your writing and layouts into a folder of finished web pages. That step is the **build**. You can write your posts in Markdown, a plain text format, and run `ssqch build` to create the HTML files.
 
-SiteSquatch is a young one (0.x), so expect some breaking changes between minor versions. Each is listed in the [changelog](https://github.com/reverentgeek/sitesquatch/blob/main/CHANGELOG.md) with what you'd need to change.
+You [publish the folder](deploying.md) to a web host. When someone opens a post, the host sends them the HTML file you already built. SiteSquatch needs Node.js to build the site. The host only needs to serve the files.
+
+## Can visitors still interact with the site?
+
+Yes. **Static describes when the HTML is built.** Visitors can still search your posts, filter them by topic, or switch between light and dark mode. JavaScript runs in the browser to handle those interactions. You can write it yourself or use a framework like [React](plugins.md#react-components) or [Vue](plugins.md#rendering-vue-components).
+
+## When does a static site make sense?
+
+A blog, portfolio, or documentation site is a good fit when readers can see the same version of a page until you publish an update. You can preview that version and check its links before anyone else sees it.
+
+What if you want readers to leave comments on a post? A new comment needs somewhere to live so the next visitor can read it. You can use a commenting service or your own server to save and display comments while SiteSquatch builds the blog.
+
+## Try one edit
+
+- [Build your first site](field-guide.md). Change a post's title and see it update in three places.
+- [Move an existing site](trailheads.md). Find out which files you can keep and which need work.
+- [Look up a command or option](../docs-reference.md). In a project with SiteSquatch installed, try `npx ssqch docs layout` to get the answer for your version.

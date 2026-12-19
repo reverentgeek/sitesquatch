@@ -1,6 +1,6 @@
 // `ssqch/robots`: `robots.txt`, the sign at the trailhead. It says where the sitemap is (the
-// address `sitemapPlugin()` has), which paths no crawler should read, and what AI crawlers may
-// do, by what they're for: collecting pages to train models on, indexing them for an AI search,
+// address `sitemapPlugin()` has), which paths crawlers should skip, and which AI crawler groups
+// get a disallow rule based on their purpose: collecting pages to train models on, indexing them for an AI search,
 // and fetching one because a person asked about it. A site picks per purpose, not per company,
 // and the table below keeps up with the names.
 import { BUILTINS } from "../config.ts";
@@ -40,7 +40,7 @@ export const CRAWLERS: ReadonlyArray<{ token: string; purpose: Purpose; who: str
 
 const PURPOSES: readonly Purpose[] = ["training", "search", "fetch"];
 
-/** robots.txt for these settings: everyone's group (the paths no crawler reads), a group for each AI purpose that's turned off, then the sitemap. */
+/** robots.txt for these settings: disallowed paths for the default group, a disallow rule for each disabled AI crawler group, and the sitemap. */
 export function robotsTxt(disallow: readonly string[], ai: Record<Purpose, boolean>, sitemap: string | undefined): string {
 	const lines = ["User-agent: *", ...(disallow.length ? disallow.map((p) => `Disallow: ${p}`) : ["Allow: /"])];
 	for (const purpose of PURPOSES) {

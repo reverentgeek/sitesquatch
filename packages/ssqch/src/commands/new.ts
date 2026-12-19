@@ -506,13 +506,13 @@ export function runNew(config: Config, command: NewCommand): void {
 		process.stdout.write(JSON.stringify(out, null, 2) + "\n");
 		return;
 	}
-	const from = created.blueprint !== null ? shown(created.blueprint) : `the built-in blueprint (a title and a date; ${shown(realPath(dirs.input))}/_blueprints/ has none for it)`;
+	const from = created.blueprint !== null ? shown(created.blueprint) : `the built-in blueprint. No matching blueprint in \`${shown(path.join(realPath(dirs.input), "_blueprints"))}/\``;
 	const aside = config.quiet ? "" : ` ${FIELD_NOTES}`;
 	process.stdout.write(`Created ${shown(created.path)} from ${from}.${aside}\n`);
 	// The folder's first page is a file, as nothing says otherwise: with `pageBundles`, one that keeps its
 	// photo beside it is a folder (Pack Mule's first trail tip). The next page follows the folder's.
 	if (created.firstInBundles && !config.quiet) {
 		const folder = shown(path.join(path.dirname(created.path), path.basename(created.path, path.extname(created.path)), `index${path.extname(created.path)}`));
-		process.stdout.write(`note: the folder had no pages to follow, so this one is a file. With pageBundles, a page with files of its own (a photo) is a folder, ${folder}, and the next page made here follows whichever the folder has more of.\n`);
+		process.stdout.write(`note: this folder had no pages to follow, so ssqch created a file. To keep a photo or other files with this page, move it to ${folder}. With pageBundles, new pages follow the more common shape in this folder.\n`);
 	}
 }

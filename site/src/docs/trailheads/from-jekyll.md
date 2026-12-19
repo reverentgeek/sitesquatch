@@ -1,17 +1,35 @@
 ---
 title: "Trailhead: moving from Jekyll"
 navTitle: "From Jekyll"
-description: "Jekyll sites move well."
+description: "Move a Jekyll site, check Liquid templates, and compare the old and new builds."
 ---
-Jekyll sites move well: Liquid runs as it is, `_layouts/`, `_includes/` and `_data/` keep their names, and `redirect_from`, `relative_url`, `markdownify` and `jsonify` work. What takes the time is the Ruby around the templates (Jekyll's `page` and `site`, its plugins) and kramdown, Jekyll's Markdown.
+Keep your Liquid templates and folder layout. `_layouts/`, `_includes/` and `_data/` keep their names, and `redirect_from`, `relative_url`, `markdownify` and `jsonify` work. Use `fromJekyll()` to keep Jekyll's `page` and `site` data. Check your kramdown settings against the Markdown options below. Review Ruby plugins for work that needs porting.
 
-A real-world site (382 pages in 29 languages, on GitHub Pages' gem) was moved this way as a study: the same 478 files, 95% of pages with the same text, and builds 5.9 times faster. Two thirds of the work was kramdown's `markdown="1"`, which ssqch reads now: `markdown: { htmlMarkdown: "kramdown" }` (below).
+We ported a site with 382 pages in 29 languages from GitHub Pages. The port wrote the same 478 files, kept the same text on 95% of pages, and built 5.9 times faster. Two thirds of the work went into kramdown's `markdown="1"`. You can now use `markdown: { htmlMarkdown: "kramdown" }` for that.
 
 ## Scouting
 
-`ssqch scout` (see [Scouting a site](../trailheads.md#scouting-a-site)) lists what this guide describes for your site, with file and line, and drafts the mechanical part. It reads the files a fresh checkout has: ones git doesn't track (notes, a scratch folder) are left out of `passthrough`, and listed. Its draft is a first `ssqch.config.js` from `_config.yml`: Liquid for Markdown and HTML pages, `layouts_dir`, kramdown's Markdown options, `exclude` as `ignore`, the files Jekyll copies as they are (those without front matter) as `passthrough`, `site` read from `_config.yml`, the `defaults` for every page as data, and the plugins it knows (jekyll-sitemap, jekyll-redirect-from, jekyll-feed; Sass when there's a `_sass` folder or a stylesheet with front matter). It drafts directory data for `_posts` (the `posts` tag and the `permalink` style) and for each collection (its tag, its `defaults`, and its `permalink`, or none when `output` isn't true), and for the other folders `defaults` names. It turns on `fromJekyll()`, so layouts, includes and pages keep Jekyll's `page` and `site` as they're written (`page.title`, `site.posts`, `site.data.locales`, `post.title`). For what the plugins wrote beside the pages it drafts `_includes/seo.liquid` (jekyll-seo-tag's tags), `redirects.liquid` (jekyll-redirect-from's `/redirects.json`), `robots.liquid` (jekyll-sitemap's `/robots.txt`, when the site has none) and a redirect hook with the new URL whole; for a GitHub Pages site, `site.url` from `CNAME` (as jekyll-github-metadata gave it) and Rouge's markup on code. Its edits are only what's mechanical: `{% seo %}` includes `_includes/seo.liquid`, a `.rss` or `.xml` layout becomes `.liquid`, and a file with front matter in another extension gets `render` and a permalink. It lists the rest with file and line: where Jekyll's `excerpt` and `sort` mean something else, Jekyll's own `page` keys (`page.next`), plugins' tags, kramdown's attribute lists (`{: .class}`), each `_plugins/*.rb` and what it registers, and what each plugin is in ssqch. It changes nothing on its own: `--write-draft` writes the draft and `--patch move.patch` the edits, to read and `git apply`. That site went from a fresh checkout to a full build with no hand edits this way, and 306 of its 404 pages matched Jekyll's.
+Run `ssqch scout` in the Jekyll site. It lists findings by file and line without changing anything. See [Scouting a site](../trailheads.md#scouting-a-site) for the full report.
 
-A whole move with the loop, scout's report before, halfway and at the end, with `baseline` and `diff` between: [A move, step by step](../agents.md#a-move-step-by-step).
+**Check the draft config.** Scout reads `_config.yml` and drafts `ssqch.config.js`. It sets up Liquid for Markdown and HTML, the layouts folder, and kramdown's Markdown options. It maps `exclude` to `ignore` and copies files without front matter through `passthrough`. It lists untracked files separately so a scratch folder won't end up in the build.
+
+**Check the data.** The draft reads `site` from `_config.yml` and applies page defaults. It enables `fromJekyll()` so your templates can keep using `page.title`, `site.posts`, `site.data.locales`, and `post.title`. Look for directory data in these places.
+
+- `_posts` gets the `posts` tag and the permalink style.
+- Each collection gets its tag, defaults, and permalink. Collections without `output: true` get no permalink.
+- Other folders named in `defaults` get their own directory data.
+
+**Check the plugins.** Scout recognizes jekyll-sitemap, jekyll-redirect-from, and jekyll-feed. It sets up Sass when it finds a `_sass` folder or a stylesheet with front matter. Depending on your plugins, it drafts `_includes/seo.liquid` for jekyll-seo-tag, `redirects.liquid` for `/redirects.json`, a redirect hook with absolute URLs, and `robots.liquid` if jekyll-sitemap supplied your `robots.txt`. For GitHub Pages, it also reads `site.url` from `CNAME` and uses Rouge's markup for code.
+
+The patch proposes a few mechanical edits. `{% seo %}` becomes an include of `_includes/seo.liquid`, a `.rss` or `.xml` layout becomes `.liquid`, and a file with front matter in another extension gets `render` and a permalink.
+
+Review what needs manual work. Scout lists where Jekyll's `excerpt` and `sort` mean something else, Jekyll's own `page` keys (`page.next`), plugins' tags, kramdown's attribute lists (`{: .class}`), each `_plugins/*.rb` and what it registers, and what each plugin is in ssqch.
+
+When you're ready, run `ssqch scout --write-draft --patch move.patch`. Read the draft and the patch before running `git apply move.patch`.
+
+In a separate test of scout on a fresh checkout of that site, the draft and patch alone produced a full build. Of the 404 pages we compared, 306 matched Jekyll's. Check the rest before you switch.
+
+[A move, step by step](../agents.md#a-move-step-by-step) shows how to use scout at each stage and compare your builds with `baseline` and `diff`.
 
 ```sh
 ssqch scout                                   # what moving the site takes

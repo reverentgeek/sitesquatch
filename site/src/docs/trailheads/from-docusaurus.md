@@ -1,9 +1,9 @@
 ---
 title: "Trailhead: moving from Docusaurus"
 navTitle: "From Docusaurus"
-description: "Docusaurus sites are React apps that happen to render documentation; ssqch builds the same documentation as static HTML that needs no JavaScript to read."
+description: "Move Docusaurus Markdown to ssqch, then decide which React components become templates and which need to run in the browser."
 ---
-Docusaurus sites are React apps that happen to render documentation; ssqch builds the same documentation as static HTML that needs no JavaScript to read. The move is mostly mechanical for Markdown pages, and takes a decision for each React component: an Edge component, a container, or client-side JavaScript that stays.
+Start with your Markdown pages. For each React component, decide whether it only displays content or needs to respond to a reader. A display-only component can become an Edge component or a container; interactive components can stay as client-side JavaScript.
 
 Two examples are inspired by a real-world site: [`versioned-docs`](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/versioned-docs/) (versions, sidebars, tabs, a blog with authors) and [`component-docs`](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/component-docs/) (components in place of MDX, live examples).
 

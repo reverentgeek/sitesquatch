@@ -33,13 +33,13 @@
 			<nav class="site-nav" aria-label="Site">
 				<a href="/docs/"{% if docs and "/docs/trailheads/" not in page.url %} aria-current="page"{% endif %}>Docs</a>
 				<a href="/examples/"{% if page.url == "/examples/" %} aria-current="page"{% endif %}>Examples</a>
-				<a href="/docs/trailheads/"{% if "/docs/trailheads/" in page.url %} aria-current="page"{% endif %}>Trailheads</a>
-				<a href="{{ links.changelog }}"{% if "/changelog/" in page.url %} aria-current="page"{% endif %}>Trail log</a>
+				<a href="/docs/trailheads/"{% if "/docs/trailheads/" in page.url %} aria-current="page"{% endif %}>Migration guides</a>
+				<a href="{{ links.changelog }}"{% if "/changelog/" in page.url %} aria-current="page"{% endif %}>Release notes</a>
 			</nav>
 			<div class="header-tools">
 				{#- Pagefind, when the search is first used (src/elements/site-search.js). Without
 				    JavaScript, it's a link to every name on one page. #}
-				<site-search ssqch:load="idle"><a class="search-link" href="/docs/reference/">Search the docs</a></site-search>
+				<site-search ssqch:load="idle"><a class="search-link" href="/docs/reference/">Reference</a></site-search>
 				{#- A panel with the site's links and the docs' sidebar (src/elements/site-menu.js), on a
 				    narrow screen. Without JavaScript, it's a link to the sidebar or the footer. #}
 				<site-menu ssqch:load="idle"><a class="menu-link" href="{% if docs %}#sidebar{% else %}#footer{% endif %}">Menu</a></site-menu>
@@ -61,15 +61,15 @@
 		<div class="wrap">
 			<div>
 				<a class="brand" href="/"><span class="patch" aria-hidden="true"></span>SiteSquatch</a>
-				<p class="ranger">Happy building, and may your pages load faster than a Squatch sighting disappears.</p>
+				<p class="ranger">Built with SiteSquatch. We have witnesses.</p>
 				<p class="release">ssqch {{ latest.version }} is the latest release.</p>
 			</div>
 			<nav aria-labelledby="footer-docs">
 				<h2 id="footer-docs">Docs</h2>
 				<ul>
 					<li><a href="{{ links.install }}">Install</a></li>
-					<li><a href="{{ links.fieldGuide }}">Field guide</a></li>
-					<li><a href="{{ links.trailheads }}">Trailheads</a></li>
+					<li><a href="{{ links.fieldGuide }}">Build your first site</a></li>
+					<li><a href="{{ links.trailheads }}">Migration guides</a></li>
 					<li><a href="{{ links.knownGaps }}">Known gaps</a></li>
 				</ul>
 			</nav>
@@ -77,7 +77,7 @@
 				<h2 id="footer-project">Project</h2>
 				<ul>
 					<li><a href="/examples/">Examples</a></li>
-					<li><a href="{{ links.changelog }}">Trail log</a></li>
+					<li><a href="{{ links.changelog }}">Release notes</a></li>
 					<li><a href="{{ links.benchmarks }}">Benchmarks</a></li>
 					<li><a href="{{ site.repo }}">GitHub</a></li>
 				</ul>
@@ -87,7 +87,7 @@
 				<ul>
 					<li><a href="{{ links.agents }}">Scripts and coding agents</a></li>
 					<li><a href="/llms.txt">llms.txt</a></li>
-					<li><a href="{{ links.issues }}">Report a sighting (open an issue)</a></li>
+					<li><a href="{{ links.issues }}">Report an issue</a></li>
 					<li><a href="{{ links.contributing }}">Working on SiteSquatch</a></li>
 				</ul>
 			</nav>

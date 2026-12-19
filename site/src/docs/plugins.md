@@ -1,10 +1,16 @@
 ---
 title: "The gear shed: built-in plugins"
+navTitle: "Built-in plugins"
+description: "Find a built-in plugin, see what it writes, and copy its configuration."
 ---
-Each plugin is a module of the `ssqch` package: import it in `ssqch.config.js` and add it to `plugins`. Most have a section below, with their options as a table. Three in short, with where to read more:
+A plugin adds a job to your build. Say you've moved a guide and want to know which pages still link to the old address. Add [link checking](#checking-links) once and ssqch looks for broken links every time you build.
+
+The built-in plugins ship with `ssqch`. Import the one you need in `ssqch.config.js` and add it to `plugins`. Check the starter's config first. It may already do the job.
+
+## Choosing a plugin
 
 - **`ssqch/image`:** responsive images, each local `<img>` a `<picture>` in modern formats and several widths, and copies for templates and data files: [Images](images.md), below.
-- **`ssqch/robots`:** `robotsPlugin({ ai: { training: false } })` writes `/robots.txt`: everyone's group (`disallow`, URL paths no crawler should read), a group with `Disallow: /` for each kind of AI crawler that's turned off (`ai`: `training`, `search` and `fetch`, each `true` by default), and the `Sitemap:` line with `sitemapPlugin()`'s address (`sitemap: false` leaves it out, a string is another address). [Posted signs](robots.md) lists the crawlers of each kind and the links a layout writes for agents.
+- **`ssqch/robots`:** `robotsPlugin({ ai: { training: false } })` writes `/robots.txt`: everyone's group (`disallow`, URL paths to ask crawlers to skip), a group with `Disallow: /` for each AI crawler group set to `false` (`ai`: `training`, `search` and `fetch`, each `true` by default), and the `Sitemap:` line with `sitemapPlugin()`'s address (`sitemap: false` leaves it out, a string is another address). [Posted signs](robots.md) lists the crawlers of each kind and the links a layout writes for agents.
 - **`ssqch/react`:** React components in a site's pages and layouts, rendered at build time with the site's own React, react-dom and esbuild, and with `hydrate` run in the browser as islands: [React components](#react-components), below.
 
 ## Minifying

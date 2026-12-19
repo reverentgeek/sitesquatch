@@ -1,12 +1,12 @@
 ---
 title: "Serving Markdown to agents"
-description: "A coding agent asks for a page with Accept: text/markdown. ssqch serve answers with the page's Markdown copy; on a host, a few lines of the host's own code do the same."
+description: "Serve a page's Markdown copy to clients that prefer text/markdown in their Accept header."
 ---
-Claude Code, Cursor and OpenCode ask for a page with `Accept: text/markdown`, and a page's Markdown copy (written by `llmsPlugin()`) is what they'd rather read: the text without the navigation, scripts and styles. A browser never asks for it, and neither does a crawler, so the same address can answer both.
+The same URL can serve HTML or Markdown. Use `llmsPlugin()` to write Markdown copies with the page text and without navigation, scripts, or styles. When a copy exists, the example handler serves it if the request explicitly accepts `text/markdown` at least as strongly as HTML and gives it a positive weight.
 
 ## While you work
 
-`ssqch serve` and `ssqch serve --built` answer a request for a page with its copy when the request asks for `text/markdown` by name, at a q-value at least as high as HTML's: `Accept: text/markdown, text/html;q=0.9` gets the copy, a browser's `text/html,...,*/*;q=0.8` gets the page, and `*/*` alone (curl's) gets the page too. The copy is the page's file with `.md` for `.html` (`guide/intro/index.html` has `guide/intro/index.md`), sent as `text/markdown; charset=utf-8`; a page that has a copy is sent with `Vary: Accept` either way, and one without is the page whatever the request asks. A copy at its own address (`/guide/intro/index.md`) is Markdown too.
+`ssqch serve` and `ssqch serve --built` answer a request for a page with its copy when the request asks for `text/markdown` by name, at a positive q-value at least as high as HTML's. For example, `Accept: text/markdown, text/html;q=0.9` gets the copy, a browser's `text/html,...,*/*;q=0.8` gets the page, and `*/*` alone (curl's) gets the page too. The copy is the page's file with `.md` for `.html` (`guide/intro/index.html` has `guide/intro/index.md`), sent as `text/markdown; charset=utf-8`. When a copy exists, both responses include `Vary: Accept`. If there's no copy, you get the HTML page. A copy at its own address (`/guide/intro/index.md`) is Markdown too.
 
 ```sh
 curl -H "Accept: text/markdown" http://localhost:8080/guide/intro/
@@ -98,7 +98,7 @@ It costs a Worker request for each page view in `run_worker_first` (the free pla
 
 ### Netlify
 
-An edge function, which Netlify runs only for a request whose `Accept` mentions `text/markdown` (the `header` setting), so a browser's request never reaches it. `netlify/edge-functions/markdown.js`, the whole file, the three functions above included:
+Add this edge function in `netlify/edge-functions/markdown.js`. This is the whole file, with the three functions above already included. The `header` setting limits it to requests whose `Accept` mentions `text/markdown`.
 
 ```js
 /** Whether `accept` asks for text/markdown by name, at least as much as for HTML (by q-values). */
@@ -138,7 +138,7 @@ export default async (request) => {
 export const config = { path: "/*", excludedPath: ["/*.md"], header: { accept: "text/markdown" } };
 ```
 
-Returning nothing hands the request on to the page as usual. `_redirects` can't do this: its conditions are country, language, role and cookie, not `Accept`. Edge functions are billed by invocation; with the `header` setting, only agents' requests count. Checked on Netlify (the ReverentGeek blog, November 2026): an agent's `Accept: text/markdown`, or one that prefers it by q-value, gets the copy, and a browser's request, `*/*`, a missing page and a feed get what they always did. Edge functions run before Netlify's cache, so a page Netlify has cached as HTML still answers an agent with Markdown. The HTML itself goes out without `Vary: Accept`, and adding it to every page would split Netlify's cache by each browser's `Accept`, so a shared cache between Netlify and an agent could hand it the HTML; agents fetch directly, so it's rare. A deploy preview adds `X-Robots-Tag: noindex` to everything; production doesn't.
+Returning nothing hands the request on to the page as usual. `_redirects` can't do this: its conditions are country, language, role and cookie, not `Accept`. Netlify bills edge functions by invocation. Checked on Netlify (the ReverentGeek blog, November 2026): an agent's `Accept: text/markdown`, or one that prefers it by q-value, gets the copy, and a browser's request, `*/*`, a missing page and a feed get what they always did. Edge functions run before Netlify's cache, so a page Netlify has cached as HTML still answers an agent with Markdown. The HTML itself goes out without `Vary: Accept`, and adding it to every page would split Netlify's cache by each browser's `Accept`, so a shared cache between Netlify and an agent could hand it the HTML; agents fetch directly, so it's rare. A deploy preview adds `X-Robots-Tag: noindex` to everything; production doesn't.
 
 ### Vercel
 

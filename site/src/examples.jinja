@@ -1,7 +1,7 @@
 ---
 layout: base.jinja
 title: Examples
-description: Small, complete sites built with SiteSquatch, each distilled from a real one or a study and written against a feature, running live with their source a click away.
+description: "Explore complete SiteSquatch examples, try them live, and copy the source to start your own site."
 permalink: /examples/
 ---
 {%- from "drawing.jinja" import drawing with context -%}
@@ -11,7 +11,8 @@ permalink: /examples/
 			<div>
 				<p class="kicker">Campsites</p>
 				<h1>Examples</h1>
-				<p class="lead">Small, complete sites, each distilled from a real one and written against a feature of ssqch. The test suite builds and link-checks every one, and each runs here, built under its own path. Poke around the live site, then take what you need from the source: copy its folder and run <code>ssqch serve</code> in it.</p>
+				<p class="lead">Try a live example. Open the <a href="/examples/multilingual/en/snacks/">camp store</a> and switch to Spanish. The menu changes languages. The snacks are still in English. That’s how this site handles a missing translation.</p>
+				<p>To try an example locally, copy its source folder, run <code>npx ssqch serve</code> in the copy, and open the address it prints. The source on <code>main</code> can be ahead of the release on npm, so an example may need the next version of ssqch.</p>
 			</div>
 			{{ drawing("stickers/tent", 120, class="stop-art", eager=true) }}
 		</div>
@@ -19,7 +20,7 @@ permalink: /examples/
 			{%- for example in examples %}
 			<li id="{{ example.name }}">
 				<h2><code>{{ example.name }}</code></h2>
-				<p class="engine">{{ example.engine }} · distilled from {{ example.from }}</p>
+				<p class="engine">{{ example.engine }} · based on {{ example.from }}</p>
 				<p>{{ example.shows }}</p>
 				<ul class="features">
 					{%- for feature in example.features %}

@@ -1,8 +1,9 @@
 ---
 title: "Patrol: what agents and crawlers find"
-description: "ssqch patrol walks a built site the way a coding agent or a crawler reads it: the posted signs, each page's shape, and each page's Markdown copy."
+navTitle: "Check what crawlers find"
+description: "Check whether a crawler can find your pages and their Markdown copies."
 ---
-`ssqch patrol` walks a built site the way a coding agent or a crawler reads it, and warns about what would trip one up: a missing `robots.txt`, sitemap or `llms.txt`, a page with two `<h1>`s or no description, a Markdown copy that doesn't say what its page says, a tag missing its `>`.
+Your page opens in a browser. Can a crawler find it? Run `ssqch patrol` after a build to check the files and links crawlers use. It can report a missing `robots.txt`, sitemap or `llms.txt`, pages with two `<h1>`s or no description, Markdown copies that differ from their pages, and malformed tags. These checks show what the files contain; they can't promise a search engine will index a page.
 
 ```text
 $ ssqch build

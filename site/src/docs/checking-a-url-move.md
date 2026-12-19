@@ -40,7 +40,7 @@ The intermediate address was once shared too. Keep both hops in `dist/_redirects
 ssqch diff dist-before dist --check-redirects --only "**/*.html" --only "**/*.htm"
 ```
 
-The check follows `/trails/cedar/ → /field-guide/cedar/ → /guide/cedar/` and reports `missing-anchor` for `water`. Keep the old ID on the new heading so both the bare URL and the bookmarked section work. For the small example, replace the new page with this HTML. On a real site, make the change in the page's source or template and rebuild.
+The redirect got us to Cedar Trail. We're still looking for water. The check follows `/trails/cedar/ → /field-guide/cedar/ → /guide/cedar/` and reports `missing-anchor` for `water`. Keep the old ID on the new heading so both the bare URL and the bookmarked section work. For the small example, replace the new page with this HTML. On a real site, make the change in the page's source or template and rebuild.
 
 ```html
 <h1>Cedar Trail</h1>

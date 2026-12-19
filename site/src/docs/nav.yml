@@ -1,11 +1,12 @@
 # The docs' order: the site's sidebar, and the order `ssqch docs` reads the pages in (a page that
 # isn't listed is on the site but not in `ssqch docs`). Each is a page's file, or a page the site
 # makes itself.
-- title: Base camp
+- title: Get started
   pages:
     - index.md
     - install.md
     - field-guide.md
+    - local-preview.md
 - title: Build
   pages:
     - configuring.md
@@ -46,7 +47,7 @@
     - serving-markdown.md
     - agents.md
     - rust-plugins.md
-- title: Trailheads
+- title: Migration guides
   pages:
     - trailheads.md
     - html-templates.md
@@ -61,6 +62,6 @@
     - trailheads/from-component-frameworks.md
 - title: Reference
   pages:
-    - { title: "Every name", url: /docs/reference/ }
+    - { title: "Command and option reference", url: /docs/reference/ }
     - benchmarks.md
     - known-gaps.md

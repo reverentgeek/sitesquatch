@@ -5,7 +5,9 @@ description: "Check a shared catalog at its source, generate types, and build on
 > [!NOTE]
 > **Not released yet.** This ships with the next version of ssqch.
 
-Build a trail shop catalog from a list of products. You'll find a bad price in the source file, generate a TypeScript type for each record, and turn the list into product pages. Start in an empty project with a version of [ssqch that supports data schemas](content-schemas.md#data-schemas). Run the commands from the project root. If ssqch is installed locally, run them with `npx ssqch`. To read the full walkthrough in the terminal, run `ssqch docs "Validating a catalog" --all`.
+Catch a bad price before it appears on every page that uses your catalog. You'll find a bad price in the source file, generate a TypeScript type for each record, and turn the list into product pages.
+
+Start in an empty project with a version of [ssqch that supports data schemas](content-schemas.md#data-schemas). Run the commands from the project root. If ssqch is installed locally, run them with `npx ssqch`. To read the full walkthrough in the terminal, run `ssqch docs "Validating a catalog" --all`.
 
 If you're starting a fresh project with `npm init -y`, run `npm pkg set type=module` so Node loads the sample JavaScript files as ES modules. See [Gear up: install](install.md).
 
@@ -41,9 +43,11 @@ export default {
 };
 ```
 
-The schema checks every record before templates paginate the list. `key: "sku"` gives each record a label for diagnostics and requires unique, nonblank SKUs. A duplicate SKU points to the earlier record. `unknown: "error"` catches undeclared fields such as `pirce`. The `watch` entry is for the loader later in this guide.
+The schema checks every record before templates paginate the list. `key: "sku"` gives each record a label for diagnostics and requires unique, nonblank SKUs. A duplicate SKU points to the earlier record. `unknown: "error"` catches undeclared fields such as `pirce`. The loader later in this guide reads `inventory.jsonl`. Adding it to `watch` makes the preview update when you save that file.
 
-Run `ssqch build`. Even with no templates yet, the build stops and points at `src/_data/catalog.yml:7`. Item 2 has SKU `pine` and its `price` must be a number. For scripts, run `ssqch build --format json` and look for the `schema` diagnostic with field `catalog.products[1].price` in the report's `errors`. Change `price: free` to `price: 4`.
+Run `ssqch build`. Even with no templates yet, the build stops and points at `src/_data/catalog.yml:7`. Item 2 has SKU `pine`. For scripts, run `ssqch build --format json` and look for the `schema` diagnostic with field `catalog.products[1].price` in the report's `errors`.
+
+The hikers liked `price: free`. The schema expects a number. Change `price: free` to `price: 4`.
 
 ## Generate a record type
 

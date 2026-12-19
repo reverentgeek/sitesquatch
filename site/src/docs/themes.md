@@ -1,10 +1,12 @@
 ---
 title: "Themes"
-description: "A theme is a folder shaped like a site's input folder."
+description: "Share layouts and styles between sites and replace just the parts you need."
 ---
 <img align="right" src="../../../docs/assets/stickers/tent.svg" alt="" width="96">
 
-A theme is a folder shaped like a site's input folder: `_includes/` (layouts, partials, render hooks, containers), `_data/`, pages, and files to copy, like stylesheets and fonts. Your site sits on top of it:
+Like the theme but want your own footer? Save your version as `src/_includes/footer.jinja`. It takes the place of the theme's file at the same path.
+
+A theme is a folder shaped like a site's input folder: `_includes/` (layouts, partials, render hooks, containers), `_data/`, pages, and files to copy, like stylesheets and fonts.
 
 ```js
 export default defineConfig({

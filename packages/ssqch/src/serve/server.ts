@@ -629,7 +629,8 @@ async function watch({ builder, live, args, quiet, startedTools, firstBuild, say
 					const shown = gone.slice(0, 3).map((file) => show(path.join(site.output, file)));
 					const more = gone.length > 3 ? ` and ${gone.length - 3} more` : "";
 					const then = names.length === 0 ? "Rebuilding" : names.length === 1 ? `Starting serve.run's ${names[0]} again and rebuilding` : `Starting serve.run's ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} again and rebuilding`;
-					say(`${voice.CAMPSITE_DISTURBED} ${shown.join(", ")}${more} deleted by something other than ssqch serve (another build into ${site.outputName}?). ${then}.`);
+					const lead = quiet ? "" : `${voice.CAMPSITE_DISTURBED} `;
+					say(`${lead}${shown.join(", ")}${more} deleted by something other than ssqch serve (another build into ${site.outputName}?). ${then}.`);
 					// The tools write theirs again; the rebuild below writes the build's own (a
 					// passthrough script), which waiting for held every page 15 s (the blog's pco.js).
 					await recover(rx, gone.filter((file) => !live.buildsOwn.has(file)).map((file) => path.join(site.output, file)), restart);

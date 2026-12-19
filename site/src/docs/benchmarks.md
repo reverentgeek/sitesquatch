@@ -1,6 +1,6 @@
 ---
 title: "Benchmarks"
-description: "No blurry footage here."
+description: "Compare cold builds, cached builds, and peak memory on the sites used to measure ssqch."
 ---
 No blurry footage here: these numbers come from building the ReverentGeek blog (161 HTML pages plus a feed, a sitemap and Netlify files) on an Apple M5 Pro (15 cores), in production mode with HTML minification on, with ssqch 0.8.0 on Node 26.
 

@@ -1,5 +1,5 @@
 {
-  "version": "0.17.1",
+  "version": "0.21.0",
   "ok": true,
   "report": {
     "schemaVersion": 1,
@@ -9,7 +9,7 @@
     "pages": {
       "written": 11,
       "templates": 11,
-      "bytes": 63881,
+      "bytes": 63981,
       "new": null,
       "gone": null
     },
@@ -46,7 +46,7 @@
     "errors": [],
     "timings": "(left out)"
   },
-  "log": "First confirmed sighting. Built in <time> (production)\n  Pages   11 written from 11 templates, 63.9 KB\n  Links   116 checked, 0 broken\n  Output  dist: 13 files, 67.7 KB\n",
+  "log": "First confirmed sighting. Built in <time> (production)\n  Pages   11 written from 11 templates, 64.0 KB\n  Links   116 checked, 0 broken\n  Output  dist: 13 files, 67.8 KB\n",
   "files": {
     "blog/hello-1-0/index.html": "text",
     "blog/index.html": "text",

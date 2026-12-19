@@ -11,6 +11,20 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ssqch, ssqchAsync, pool, expectedVersion } from "../lib/ssqch.js";
 
+test("offline_help_and_docs_explain_what_uses_saved_responses", () => {
+	// DELIBERATE (0.22): this flag controls ssqch's fetch, which fails without a saved response.
+	const description = "Use saved responses for ssqch's `fetch()`. A request without a saved response fails.";
+	for (const args of [["help", "build"], ["docs", "--", "--offline"]]) {
+		const result = ssqch(args);
+		assert.ok(result.ok && result.stdout.includes(description), result.log);
+	}
+});
+
+test("docs_explain_static_sites_before_the_first_build", () => {
+	const answer = ssqch(["docs", "what is a static site generator"]);
+	assert.ok(answer.ok && answer.stdout.includes("finished web pages") && answer.stdout.includes("host sends"), answer.log);
+});
+
 // It asks ssqch about 490 times, one name at a time, so the lookups that don't depend on each
 // other run four at a time (`pool`): one after another, this was the oracle's slowest test (706 s
 // of the oracle's 1000 on Windows on Node 22.18, 2026-12-10).

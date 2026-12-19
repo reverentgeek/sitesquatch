@@ -27,7 +27,9 @@ node --test                                                     # the package's 
 npx tsc --noEmit                                                # type-checks; keep it clean
 ```
 
-The oracle is the definition of done for the commands and the output: from `tests/oracle/`, `node --test` runs it with ssqch from its source (add a test file's path to run only that one; `SSQCH_BIN` runs another ssqch). It compares each example, starter and test site with its frozen output, and a site whose output changes on purpose is frozen again with `node freeze.js <site>` ([its README](tests/oracle/README.md) says how). [CI](.github/workflows/ci.yml) runs it, the unit tests and the type check on Linux, macOS and Windows, on Node 24 and 26.
+From `tests/oracle/`, run `node --test` to check the CLI and built sites against their frozen output. To run one file, use `node --test cli/init.test.js`. Set `SSQCH_BIN` to test another copy of ssqch.
+
+If you changed a site's output on purpose, [review the differences and freeze that site again](tests/oracle/README.md#changing-a-sites-output). [CI](.github/workflows/ci.yml) checks types and runs the unit tests and oracle on Linux, macOS, and Windows with Node 24 and 26.
 
 The ReverentGeek blog is the real-world test site. To build it with your changes, clone it next to this repository and point its build script at your checkout's `ssqch` (the script runs `$SSQCH_BIN` when it is set), which also builds the CSS and JavaScript:
 
@@ -38,7 +40,7 @@ git clone https://github.com/reverentgeek/blog.git ../blog
 
 `pnpm test` builds the site and runs the blog's smoke tests. The first build encodes every image, so give it a few minutes; later builds reuse them. To see an example site, build it with `node packages/ssqch/bin/ssqch.ts build --root examples/sites/<name>`, or serve it with `serve` in place of `build`.
 
-Messages follow the rules in [`AGENTS.md`](AGENTS.md#the-sasquatch-voice): the facts first, plain output for machines, nothing random, and nothing added to a site's pages. The lines more than one place uses are in `packages/ssqch/src/voice.ts`.
+Use the [SiteSquatch writing guide](.claude/skills/write/SKILL.md) for anything people read, including examples, help text, and comments. Messages follow the rules in [`AGENTS.md`](AGENTS.md#the-sasquatch-voice): the facts first, plain output for machines, nothing random, and nothing added to a site's pages. The lines more than one place uses are in `packages/ssqch/src/voice.ts`.
 
 Releases are built by a hand-written workflow (`.github/workflows/release.yml`) from a version tag: the npm package, with provenance, and the Homebrew formula that installs it. The steps are in [`AGENTS.md`](AGENTS.md#releasing).
 

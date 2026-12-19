@@ -1,8 +1,9 @@
 ---
 title: "Reading the build summary"
-description: "Every build ends with a ranger's report."
+navTitle: "Read the build summary"
+description: "Find your finished files, check the page count, and see which steps took the most time."
 ---
-Every build ends with a ranger's report. Here's the ReverentGeek blog with its images cached:
+Find where the build put your site, how many pages it wrote, and what took the most time. Here's the ReverentGeek blog with its images cached:
 
 ```text
 Built in 110 ms (production)
@@ -12,6 +13,8 @@ Built in 110 ms (production)
   Output  dist: 4,872 files, 282 MB
   Time    setup 1.11 ms, data 1.31 ms, read 32.3 ms, paginate 2.81 ms, render 7.56 ms, write 55.9 ms, copy 193 µs, after 9.21 ms
 ```
+
+`Output` names the folder to publish, `Pages` counts the pages written, and `Time` shows how long each build stage took. The report also shows copied files and image processing.
 
 - **The first line** is `First confirmed sighting. Built in ...` for a site's first build (there's no `.cache/ssqch/output-files.json` yet), which is every build on a CI machine that doesn't keep `.cache`.
 - **Pages** also says what's different from the last build to that folder: `(2 new, 1 gone)` when a page appeared or stopped being written (a post you added, a permalink you changed; a gone page's old file stays in the output folder unless `leaveNoTrace` is on, which removes it), and `(3 changed)` in `ssqch serve`, which leaves a page alone when it comes out the same.

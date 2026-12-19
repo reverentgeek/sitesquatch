@@ -57,13 +57,13 @@ function headingsDown(body: string): string {
 
 /**
  * The docs as one text, in `nav.yml`'s order: the front page as `# <title>`, and each other page
- * as `## <title>` with its own headings one level down, so a page's sections are inside it. The
- * trailheads (`trailheads/`) aren't in it: `--from` prints them.
+ * as `## <title>`. Lower headings on every page so the introduction's questions are searchable
+ * without listing them as separate pages under Topics. `--from` prints the trailheads separately.
  */
 export function docsText(): string {
 	return docsFiles().map((file, i) => {
 		const { title, body } = docsPage(bundled(`docs/${file}`));
-		return i === 0 ? `# ${title}\n\n${body.trim()}\n` : `## ${title}\n\n${headingsDown(body).trim()}\n`;
+		return `${i === 0 ? "#" : "##"} ${title}\n\n${headingsDown(body).trim()}\n`;
 	}).join("\n");
 }
 

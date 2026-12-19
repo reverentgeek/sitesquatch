@@ -1,8 +1,11 @@
 ---
 title: "Getting spotted: SEO tags"
-description: "ssqch writes no <head> tags of its own, so a site's title, description, canonical link, Open Graph and Twitter tags are a partial in its layout."
+navTitle: "Page titles and link previews"
+description: "Set the title, description, and image readers see when someone shares your page."
 ---
-ssqch writes no `<head>` tags of its own, so a site's title, description, canonical link, Open Graph and Twitter tags are a partial in its layout. A starting point (Nunjucks):
+When someone shares a link to your article, which title, picture, and description should appear in the preview? Put the tags for these in one small reusable template. Each page includes it as a partial in its layout. SiteSquatch adds no `<head>` tags of its own.
+
+This example uses Nunjucks. If you started with the default blog, adapt the expressions for Jinja before using them.
 
 ```njk
 {# _includes/seo.njk #}

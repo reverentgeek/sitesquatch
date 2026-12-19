@@ -1,9 +1,11 @@
 ---
 title: "Trailhead: moving from VitePress"
 navTitle: "From VitePress"
-description: "VitePress builds each Markdown page into a Vue component; SiteSquatch reads the same Markdown and writes HTML."
+description: "Keep VitePress Markdown, turn its theme into templates, and identify Vue components that need to run in the browser."
 ---
-VitePress builds each Markdown page into a Vue component and ships a client app that hydrates it. SiteSquatch reads the same Markdown and writes HTML, so a move keeps your pages as they are and turns the theme into templates. What takes the work is Vue in your pages: the components they use, and the parts that run in the browser. A large real-world VitePress docs site (111 pages, 33 component names) moved with no Markdown page edited, 99.9% of their article text the same as VitePress's, and the generator step at 0.54 s against VitePress's 5.7 s.
+Keep your Markdown. Turn the theme into templates, then check which Vue components still need to run in the browser. Components that only display content can become templates or containers; interactive components can stay as client-side JavaScript.
+
+A large real-world VitePress docs site (111 pages, 33 component names) moved with no Markdown page edited, 99.9% of its article text the same as VitePress's, and the generator step at 0.54 s against VitePress's 5.7 s.
 
 ## Scouting
 

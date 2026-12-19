@@ -1,6 +1,6 @@
 ---
 title: "Scripts and coding agents"
-description: "The voice is for people."
+description: "Read JSON reports, check exit codes, and look up the installed version's documentation."
 ---
 > [!NOTE]
 > **Not released yet.** This ships with the next version of ssqch.

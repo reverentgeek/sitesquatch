@@ -1,10 +1,10 @@
 ---
 title: "Content schemas"
-description: "Front matter is easy to get wrong."
+description: "Catch missing fields, invalid dates, and broken image paths before you publish."
 ---
 <img align="right" src="../../../docs/assets/stickers/ranger-mary.svg" alt="" width="96">
 
-Front matter is easy to get wrong: a misspelled key, a date that isn't one, a hero image that was renamed. A schema says what a kind of page's data has to look like, and every build checks it:
+A post can look fine in your editor even when its cover photo is missing. A **schema** lists the rules for the fields at the top of each post (its front matter). SiteSquatch checks those rules when you build and points to the file and line that need fixing.
 
 ```js
 export default defineConfig({

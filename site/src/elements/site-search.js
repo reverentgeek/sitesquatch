@@ -48,7 +48,7 @@ customElements.define("site-search", class extends HTMLElement {
 					exact.innerHTML = found.map((n) => `<a href="${escape(n.url)}"><code>${escape(n.name)}</code> <span>${escape(n.group)}</span><p>${inline(n.summary)}</p><b>${escape(n.page)}</b></a>`).join("");
 				});
 			}, () => {
-				dialog.querySelector("#search-box").textContent = "No tracks to follow yet: the search index is made by a production build (node build.ts).";
+				dialog.querySelector("#search-box").innerHTML = `Search couldn't load. <a href="/docs/reference/">Browse the command and option reference.</a>`;
 			});
 		};
 		button.addEventListener("click", open);

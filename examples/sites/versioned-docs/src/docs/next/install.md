@@ -2,7 +2,7 @@
 title: Installation
 description: "Install the unreleased next version of Pinecone Native's command line tool with npm or yarn, then create an app."
 ---
-Install the command line tool with your package manager:
+Pinecone Native is fictional. These commands show how the docs display code. There’s nothing to install.
 
 :::: tabs
 ::: tab npm

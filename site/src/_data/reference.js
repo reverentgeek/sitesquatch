@@ -36,7 +36,7 @@ export default function () {
 	for (const module of modules) groups.push({ title: `From "${module}"`, names: known.filter((n) => n.kind === "module export" && n.module === module).map(entry) });
 	// The page is this Markdown, rendered, and its copy for agents is this Markdown as it is
 	// (llmsPlugin), so the two can't say different things.
-	const lines = [`Every name \`ssqch docs\` knows, ${known.length} of them, with its one line from where it's defined (\`ssqch.d.ts\`, the command line, the template functions) and the page that explains it. In a project with ssqch installed, \`ssqch docs <name>\` answers for the version you have.`];
+	const lines = ["Search this page for a name, or try `npx ssqch docs layout` in your project. Replace `layout` with the command, option, or function you want to look up. The terminal gives you the answer for the version you installed."];
 	for (const group of groups) {
 		lines.push("", `## ${group.title}`, "");
 		for (const n of group.names) lines.push(`- \`${group.prefix ?? ""}${n.name}\`: ${n.summary}${n.where ? ` See [${n.where.title}](${n.where.url}).` : ""}`);

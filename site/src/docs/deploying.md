@@ -1,13 +1,22 @@
 ---
 title: "Out of the woods: deploying"
-description: "Encoding images is by far the slowest part of a build, so it's worth never doing it twice."
+navTitle: "Deploy your site"
+description: "Deploy the build folder, keep the image cache between builds, and serve a site under a path."
 ---
 <img align="right" src="../../../docs/assets/stickers/canoe.svg" alt="" width="96">
 
 
+The preview on your computer is for you. To let someone else read the site, run `ssqch build` from your project folder and publish the contents of `dist/` (or your configured output folder). The build gives you a fresh production copy, even if the last thing you ran was `ssqch serve`.
+
 ## Pick a host
 
-A build is a folder of files, so any static host serves it. Three have a page of their own here, with a config to copy: [Netlify](netlify.md) (it builds the site itself, and reads `_redirects` and `_headers`), [Cloudflare](cloudflare.md) (a Worker with static assets, the same `_redirects` and `_headers`) and [GitHub Pages](github-pages.md) (a project site under its repository's path). Whichever it is, keep ssqch's cache between builds (below), and give the build a `base` if the site lives under a path.
+Any host that serves files can serve the result. If yours builds from your Git repository, give it the build command and output folder above. Then a push can publish your changes.
+
+- [Netlify](netlify.md) can build the site and read your `_redirects` and `_headers` files.
+- [Cloudflare](cloudflare.md) serves the files as static assets alongside a Worker and supports those same two files.
+- [GitHub Pages](github-pages.md) can publish a project under its repository name. Set `base` so links include that part of the address.
+
+Open the published site and follow a link to another page. Check that the pictures and styles load there too. If they work locally but disappear under a path like `/my-site/`, check `base`.
 
 When pages move on a host that reads `_redirects`, [check the old URLs and bookmarks against the new build](checking-a-url-move.md) before deploying.
 
@@ -69,7 +78,7 @@ export default defineConfig(({ env }) => ({
 
 The first hook empties the last index: Pagefind names its files by their contents and never deletes any, and `leaveNoTrace` leaves another tool's files alone, so without it every build's index stays in `dist/pagefind/` beside the new one, and a fresh copy of the site builds something else (The North Fake study's fresh copy had six such files). A function and not `rm -rf`, so it works on Windows too.
 
-**`reads: "output"`:** to search while serving too, run the two hooks in every build and mark each `{ run, reads: "output" }`, for a hook that reads only the output folder, its event and the site's files. A rebuild then still renders only the pages an edit can reach; a hook of the site's own without it makes every rebuild render every page ([What a rebuild renders](field-guide.md#step-4-build-it)):
+**`reads: "output"`:** to search while serving too, run the two hooks in every build and mark each `{ run, reads: "output" }`, for a hook that reads only the output folder, its event and the site's files. A rebuild then still renders only the pages an edit can reach; a hook of the site's own without it makes every rebuild render every page ([What a rebuild renders](local-preview.md#which-pages-render-again)):
 
 ```js
 afterBuild: [

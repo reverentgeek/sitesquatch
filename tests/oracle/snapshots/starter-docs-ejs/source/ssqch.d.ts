@@ -750,14 +750,14 @@ declare module "ssqch/llms" {
 declare module "ssqch/robots" {
 	import type { BuiltinPlugin } from "ssqch";
 	export interface RobotsPluginOptions {
-		/** What AI crawlers may do, by what they're for: `training` (collecting pages to train models: GPTBot, ClaudeBot, Google-Extended, Applebot-Extended, CCBot, meta-externalagent, Bytespider), `search` (indexing them for an AI search: OAI-SearchBot, Claude-SearchBot, PerplexityBot) and `fetch` (reading a page a person asked about: ChatGPT-User, Claude-User, Perplexity-User, meta-externalfetcher). `false` gives that purpose's crawlers a group with `Disallow: /`. Each defaults to `true`: no group, so they read everyone's. */
+		/** Which AI crawler groups get a `Disallow: /` rule: `training` (collecting pages to train models: GPTBot, ClaudeBot, Google-Extended, Applebot-Extended, CCBot, meta-externalagent, Bytespider), `search` (indexing them for an AI search: OAI-SearchBot, Claude-SearchBot, PerplexityBot) and `fetch` (reading a page a person asked about: ChatGPT-User, Claude-User, Perplexity-User, meta-externalfetcher). `false` gives that purpose's crawlers a group with `Disallow: /`. Each defaults to `true`, which leaves those crawlers to follow the default group. */
 		ai?: { training?: boolean; search?: boolean; fetch?: boolean };
-		/** URL paths no crawler should read, like `["/drafts/"]`, as `Disallow:` lines in everyone's group. */
+		/** URL paths to ask crawlers to skip, like `["/drafts/"]`, as `Disallow:` lines in everyone's group. */
 		disallow?: string[];
 		/** The `Sitemap:` line: by default `sitemapPlugin()`'s address when it's on (none without it); `false` leaves it out; a string is another sitemap's whole address. */
 		sitemap?: boolean | string;
 	}
-	/** Writes `/robots.txt`: the paths no crawler reads, a group for each kind of AI crawler that's turned off, and the sitemap's address. */
+	/** Writes `/robots.txt`: paths crawlers should skip, rules for AI crawler groups, and the sitemap's address. */
 	export function robotsPlugin(options?: RobotsPluginOptions): BuiltinPlugin;
 }
 

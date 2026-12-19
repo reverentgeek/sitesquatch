@@ -1,8 +1,11 @@
 ---
 title: "Images"
+description: "Choose responsive widths, image formats, and quality settings for local images."
 ---
 > [!NOTE]
 > **Not released yet.** This ships with the next version of ssqch.
+
+A phone showing a small photo can download the same large file as a desktop. Add `imagePlugin()` to make several sizes and let the browser choose.
 
 `imagePlugin(options)`, from `ssqch/image`, turns every local `<img>` in HTML output into a `<picture>`: a `<source>` for each format, each at several widths, with the `<img>` as the fallback. Images are encoded with [sharp](https://sharp.pixelplumbing.com) and kept in a cache, so a later build encodes only what's new. `[ssqch] Encoded ...` lines come as each image's files are done, while pages go on rendering; the build waits for every file before the link checker, the other plugins' files, `afterBuild` hooks and the summary.
 

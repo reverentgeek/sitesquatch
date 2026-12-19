@@ -1,27 +1,41 @@
 ---
 title: "Gear up: install"
-description: "You'll need Node.js 24 or newer."
+navTitle: "Install"
+description: "Try SiteSquatch with npx or install it in an existing project."
 ---
 <img align="right" src="../../../docs/assets/stickers/backpack.svg" alt="" width="96">
 
-You'll need [Node.js](https://nodejs.org) 24 or newer. In a site with a `package.json`, add ssqch as a dev dependency, so the lockfile pins the version you built with:
+You'll need [Node.js](https://nodejs.org) 24 or newer. If you're trying SiteSquatch for the first time, [start a blog with `npx`](field-guide.md). It comes with npm and can run SiteSquatch without a separate installation.
+
+## Add SiteSquatch to a project
+
+From the folder containing `package.json`, run these commands.
 
 ```sh
 npm install --save-dev ssqch
+npx ssqch --version
 ```
 
-(Or `pnpm add -D ssqch`, or `yarn add -D ssqch`.) Then run `npx ssqch build`, or `ssqch build` from a `package.json` script. Starting a site with `npx ssqch init` sets `"type": "module"` in the `package.json` and adds those scripts (`npm run serve`, `npm run build`). For a site you didn't start with `init`, a `package.json` with no `type` works as it is. One that says `"type": "commonjs"` makes Node warn `Failed to load the ES module: ... ssqch.config.js` (the build still works): set `"type": "module"` (`npm pkg set type=module`), or name the config `ssqch.config.mjs`.
+The second command prints the version you installed. Commit your lockfile so other people building the site get the same version.
 
-A site whose `.npmrc` holds new releases back (`min-release-age=2`, a supply-chain cooldown) gets a new ssqch that many days after it's published, and until then npm says `ETARGET No matching version found for ssqch@<version> with a date before ...`: install the version before it, or wait. `ignore-scripts=true` is fine: ssqch runs no install script, and sharp, its one dependency, comes with its binaries prebuilt.
+Using another package manager? Install with `pnpm add -D ssqch` or `yarn add -D ssqch`. Check the version with `pnpm exec ssqch --version` or `yarn ssqch --version`.
 
-To have `ssqch` everywhere instead, install it globally with `npm install --global ssqch`, or with [Homebrew](https://brew.sh) on macOS or Linux: `brew install reverentgeek/tap/ssqch` (it brings Node along if you don't have it).
+Run `npx ssqch build` to build the site. Inside a `package.json` script, use `ssqch build`. If you ran `npx ssqch init` in a project with a `package.json`, it adds missing scripts for `npm run serve` and `npm run build`.
 
-Confirm the sighting:
+## Install for all projects
 
-```sh
-ssqch --version
-```
+If you want the `ssqch` command available in any folder, run `npm install --global ssqch`. On macOS or Linux, [Homebrew](https://brew.sh) can also install it with `brew install reverentgeek/tap/ssqch`. Homebrew brings Node along if you need it.
 
-**pnpm's release age:** pnpm 11 and newer hold a version back for a day after it's published (`minimumReleaseAge`). If `pnpm add -D ssqch` fails on a release day, or installs the version before, list `ssqch` under `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`.
+Confirm the sighting with `ssqch --version`.
 
-For Tab completion of commands and options, `ssqch completions zsh` (or `bash`, `fish`, `powershell`, `elvish`) prints a script for your shell, and `ssqch completions --help` says where each shell wants it.
+For Tab completion, run `ssqch completions --help` to find out where to save the script for your shell. Run `ssqch completions zsh` to print it, or replace `zsh` with `bash`, `fish`, `powershell`, or `elvish`.
+
+## Trouble installing or building?
+
+**npm reports `ETARGET No matching version found`.** Check whether your project's `.npmrc` requires a waiting period for new releases. With `min-release-age=2`, for example, a new version becomes available after two days. Wait or install the previous version.
+
+**pnpm's release age:** pnpm 11 and newer hold a version back for a day after it's published (`minimumReleaseAge`). If `pnpm add -D ssqch` fails on a release day or installs the previous version, you can wait or list `ssqch` under `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`.
+
+**Install scripts are disabled.** You can keep `ignore-scripts=true`. SiteSquatch runs no install script, and its dependency sharp comes with prebuilt binaries.
+
+**Node warns `Failed to load the ES module: ... ssqch.config.js`.** The build still works. If your `package.json` says `"type": "commonjs"`, name the config `ssqch.config.mjs`. If the whole project uses ES modules, you can instead run `npm pkg set type=module`. A project with no `type` works as it is.

@@ -24,12 +24,30 @@ test("new_in_an_empty_folder_with_bundles_says_a_page_with_files_is_a_folder", (
 	fs.mkdirSync(path.join(dir, "src/tips"), { recursive: true });
 	let r = ssqch(["new", "--root", dir, "tips", "--title", "Pack light"]);
 	assert.ok(r.ok && isFile(dir, "src/tips/pack-light.md"), r.log);
-	assert.ok(r.stdout.includes(`note: the folder had no pages to follow, so this one is a file. With pageBundles, a page with files of its own (a photo) is a folder, ${["src", "tips", "pack-light", "index.md"].join("/")},`), r.log);
+	assert.match(r.stdout, /To keep a photo or other files with this page, move it to src\/tips\/pack-light\/index\.md\./);
 	r = ssqch(["new", "--root", dir, "tips", "--title", "Leave no trace"]);
 	assert.ok(r.ok && !r.stdout.includes("note:"), r.log);
 	// JSON stays as it is.
 	r = ssqch(["new", "--root", dir, "src/other/", "--title", "Camp", "--format", "json"]);
 	assert.ok(r.ok && !r.stdout.includes("note:"), r.log);
+});
+
+test("new_blueprint_fallback_has_a_relative_lookup_path_with_input_at_the_root", () => {
+	const dir = tempDir("new-root-blueprints");
+	write(dir, { "ssqch.config.js": 'export default { dirs: { input: "." } };\n' });
+	const args = ["new", "--root", dir, "sightings/test-sighting.md", "--date", "2026-12-18"];
+	const text = ssqch([...args, "--quiet"]);
+	assert.ok(text.ok, text.log);
+	assert.equal(text.stdout, "Created sightings/test-sighting.md from the built-in blueprint. No matching blueprint in `_blueprints/`.\n");
+	const json = ssqch(["new", "--root", dir, "sightings/another-sighting.md", "--date", "2026-12-18", "--format", "json"]);
+	assert.ok(json.ok, json.log);
+	assert.deepEqual(JSON.parse(json.stdout), {
+		schemaVersion: 1,
+		path: "sightings/another-sighting.md",
+		blueprint: null,
+		title: "Another sighting",
+		date: "2026-12-18",
+	});
 });
 
 test("new_creates_a_page_from_an_blueprint", () => {
@@ -42,10 +60,10 @@ test("new_creates_a_page_from_an_blueprint", () => {
 	const make = (args) => ssqch(["new", "--root", d, ...args]);
 	const today = todayAsNewWritesIt();
 
-	// No blueprint: a title from the file's name, and today's date.
+	// DELIBERATE (0.22): the fallback names the project-relative folder to put a blueprint in.
 	let { ok, log } = make(["posts/pine-cone-crunch.md"]);
 	assert.ok(ok, log);
-	assert.equal(log, "Created src/posts/pine-cone-crunch.md from the built-in blueprint (a title and a date; src/_blueprints/ has none for it). Fresh tracks: fill in its fields, then build.\n");
+	assert.equal(log, "Created src/posts/pine-cone-crunch.md from the built-in blueprint. No matching blueprint in `src/_blueprints/`. Fresh tracks: fill in its fields, then build.\n");
 	assert.equal(read(dir, "src/posts/pine-cone-crunch.md"), `---\ntitle: Pine cone crunch\ndate: ${today}\n---\n\n`);
 	// Nothing is overwritten.
 	({ ok, log } = make(["posts/pine-cone-crunch.md", "--title", "Other"]));
@@ -93,7 +111,7 @@ test("new_creates_a_page_from_an_blueprint", () => {
 	w("src/trails/fir/index.jinja", "---\ntitle: Fir\n---\n");
 	fs.rmSync(path.join(dir, "src/_blueprints/default.md"));
 	({ ok, log } = make(["trails", "--title", "Old Growth Loop"]));
-	assert.ok(ok && log.startsWith("Created src/trails/old-growth-loop/index.jinja from the built-in blueprint (a title and a date"), log);
+	assert.ok(ok && log.startsWith("Created src/trails/old-growth-loop/index.jinja from the built-in blueprint."), log);
 
 	// What goes wrong.
 	for (const [args, expected] of [

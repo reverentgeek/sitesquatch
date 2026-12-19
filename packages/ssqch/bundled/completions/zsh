@@ -20,7 +20,7 @@ _ssqch() {
 '--output=[Override the output directory (relative to the root)]:OUTPUT:_files' \
 '--base=[Serve the site under a path, like /repo/ (overrides the config'\''s \`base\`)]:BASE:_default' \
 '--env=[development or production (default\: \$SSQCH_ENV, \$NODE_ENV, then production for \`build\` and development for \`serve\`)]:ENV:_default' \
-'--offline[Don'\''t use the network\: \`fetch()\` answers from the copies its \`cache\` option saved]' \
+'--offline[Use saved responses for ssqch'\''s \`fetch()\`. A request without a saved response fails.]' \
 '-q[Print only warnings and errors]' \
 '--quiet[Print only warnings and errors]' \
 '-v[Also list every page written, and the slowest images to encode]' \
@@ -46,7 +46,7 @@ _arguments "${_arguments_options[@]}" : \
 '--output=[Override the output directory (relative to the root)]:OUTPUT:_files' \
 '--base=[Serve the site under a path, like /repo/ (overrides the config'\''s \`base\`)]:BASE:_default' \
 '--env=[development or production (default\: \$SSQCH_ENV, \$NODE_ENV, then production for \`build\` and development for \`serve\`)]:ENV:_default' \
-'--offline[Don'\''t use the network\: \`fetch()\` answers from the copies its \`cache\` option saved]' \
+'--offline[Use saved responses for ssqch'\''s \`fetch()\`. A request without a saved response fails.]' \
 '--profile[Also time every page, template, layout, engine, filter, transform, data file, collection and hook, and list the slowest]' \
 '-q[Print only warnings and errors]' \
 '--quiet[Print only warnings and errors]' \
@@ -68,7 +68,7 @@ _arguments "${_arguments_options[@]}" : \
 '--base=[Serve the site under a path, like /repo/ (overrides the config'\''s \`base\`)]:BASE:_default' \
 '--env=[development or production (default\: \$SSQCH_ENV, \$NODE_ENV, then production for \`build\` and development for \`serve\`)]:ENV:_default' \
 '--built[Serve the output folder as it was built\: no build, no watching, no reload script, gzip on]' \
-'--offline[Don'\''t use the network\: \`fetch()\` answers from the copies its \`cache\` option saved]' \
+'--offline[Use saved responses for ssqch'\''s \`fetch()\`. A request without a saved response fails.]' \
 '-q[Print only warnings and errors]' \
 '--quiet[Print only warnings and errors]' \
 '-v[Also list every page written, and the slowest images to encode]' \
@@ -89,7 +89,7 @@ _arguments "${_arguments_options[@]}" : \
 '--output=[Override the output directory (relative to the root)]:OUTPUT:_files' \
 '--base=[Serve the site under a path, like /repo/ (overrides the config'\''s \`base\`)]:BASE:_default' \
 '--env=[development or production (default\: \$SSQCH_ENV, \$NODE_ENV, then production for \`build\` and development for \`serve\`)]:ENV:_default' \
-'--offline[Don'\''t use the network\: \`fetch()\` answers from the copies its \`cache\` option saved]' \
+'--offline[Use saved responses for ssqch'\''s \`fetch()\`. A request without a saved response fails.]' \
 '-q[Print only warnings and errors]' \
 '--quiet[Print only warnings and errors]' \
 '-v[Also list every page written, and the slowest images to encode]' \
@@ -109,7 +109,7 @@ _arguments "${_arguments_options[@]}" : \
 '--output=[Override the output directory (relative to the root)]:OUTPUT:_files' \
 '--base=[Serve the site under a path, like /repo/ (overrides the config'\''s \`base\`)]:BASE:_default' \
 '--env=[development or production (default\: \$SSQCH_ENV, \$NODE_ENV, then production for \`build\` and development for \`serve\`)]:ENV:_default' \
-'--offline[Don'\''t use the network\: \`fetch()\` answers from the copies its \`cache\` option saved]' \
+'--offline[Use saved responses for ssqch'\''s \`fetch()\`. A request without a saved response fails.]' \
 '-q[Print only warnings and errors]' \
 '--quiet[Print only warnings and errors]' \
 '-v[Also list every page written, and the slowest images to encode]' \
@@ -126,7 +126,7 @@ _arguments "${_arguments_options[@]}" : \
 '--output=[Override the output directory (relative to the root)]:OUTPUT:_files' \
 '--base=[Serve the site under a path, like /repo/ (overrides the config'\''s \`base\`)]:BASE:_default' \
 '--env=[development or production (default\: \$SSQCH_ENV, \$NODE_ENV, then production for \`build\` and development for \`serve\`)]:ENV:_default' \
-'--offline[Don'\''t use the network\: \`fetch()\` answers from the copies its \`cache\` option saved]' \
+'--offline[Use saved responses for ssqch'\''s \`fetch()\`. A request without a saved response fails.]' \
 '-q[Print only warnings and errors]' \
 '--quiet[Print only warnings and errors]' \
 '-v[Also list every page written, and the slowest images to encode]' \
@@ -152,7 +152,7 @@ _arguments "${_arguments_options[@]}" : \
 '--base=[Serve the site under a path, like /repo/ (overrides the config'\''s \`base\`)]:BASE:_default' \
 '--env=[development or production (default\: \$SSQCH_ENV, \$NODE_ENV, then production for \`build\` and development for \`serve\`)]:ENV:_default' \
 '--exact[Compare bytes\: don'\''t match fingerprinted files or ignore whitespace]' \
-'--offline[Don'\''t use the network\: \`fetch()\` answers from the copies its \`cache\` option saved]' \
+'--offline[Use saved responses for ssqch'\''s \`fetch()\`. A request without a saved response fails.]' \
 '-q[Print only warnings and errors]' \
 '--quiet[Print only warnings and errors]' \
 '-v[Also list every page written, and the slowest images to encode]' \
@@ -172,7 +172,7 @@ _arguments "${_arguments_options[@]}" : \
 '--output=[Override the output directory (relative to the root)]:OUTPUT:_files' \
 '--base=[Serve the site under a path, like /repo/ (overrides the config'\''s \`base\`)]:BASE:_default' \
 '--env=[development or production (default\: \$SSQCH_ENV, \$NODE_ENV, then production for \`build\` and development for \`serve\`)]:ENV:_default' \
-'--offline[Don'\''t use the network\: \`fetch()\` answers from the copies its \`cache\` option saved]' \
+'--offline[Use saved responses for ssqch'\''s \`fetch()\`. A request without a saved response fails.]' \
 '-q[Print only warnings and errors]' \
 '--quiet[Print only warnings and errors]' \
 '-v[Also list every page written, and the slowest images to encode]' \
@@ -192,7 +192,7 @@ _arguments "${_arguments_options[@]}" : \
 '--output=[Override the output directory (relative to the root)]:OUTPUT:_files' \
 '--base=[Serve the site under a path, like /repo/ (overrides the config'\''s \`base\`)]:BASE:_default' \
 '--env=[development or production (default\: \$SSQCH_ENV, \$NODE_ENV, then production for \`build\` and development for \`serve\`)]:ENV:_default' \
-'--offline[Don'\''t use the network\: \`fetch()\` answers from the copies its \`cache\` option saved]' \
+'--offline[Use saved responses for ssqch'\''s \`fetch()\`. A request without a saved response fails.]' \
 '-q[Print only warnings and errors]' \
 '--quiet[Print only warnings and errors]' \
 '-v[Also list every page written, and the slowest images to encode]' \
@@ -223,7 +223,7 @@ _arguments "${_arguments_options[@]}" : \
 '--output=[Override the output directory (relative to the root)]:OUTPUT:_files' \
 '--base=[Serve the site under a path, like /repo/ (overrides the config'\''s \`base\`)]:BASE:_default' \
 '--env=[development or production (default\: \$SSQCH_ENV, \$NODE_ENV, then production for \`build\` and development for \`serve\`)]:ENV:_default' \
-'--offline[Don'\''t use the network\: \`fetch()\` answers from the copies its \`cache\` option saved]' \
+'--offline[Use saved responses for ssqch'\''s \`fetch()\`. A request without a saved response fails.]' \
 '-q[Print only warnings and errors]' \
 '--quiet[Print only warnings and errors]' \
 '-v[Also list every page written, and the slowest images to encode]' \
@@ -270,7 +270,7 @@ _arguments "${_arguments_options[@]}" : \
 '--output=[Override the output directory (relative to the root)]:OUTPUT:_files' \
 '--base=[Serve the site under a path, like /repo/ (overrides the config'\''s \`base\`)]:BASE:_default' \
 '--env=[development or production (default\: \$SSQCH_ENV, \$NODE_ENV, then production for \`build\` and development for \`serve\`)]:ENV:_default' \
-'--offline[Don'\''t use the network\: \`fetch()\` answers from the copies its \`cache\` option saved]' \
+'--offline[Use saved responses for ssqch'\''s \`fetch()\`. A request without a saved response fails.]' \
 '-q[Print only warnings and errors]' \
 '--quiet[Print only warnings and errors]' \
 '-v[Also list every page written, and the slowest images to encode]' \
@@ -288,7 +288,7 @@ _arguments "${_arguments_options[@]}" : \
 '--output=[Override the output directory (relative to the root)]:OUTPUT:_files' \
 '--base=[Serve the site under a path, like /repo/ (overrides the config'\''s \`base\`)]:BASE:_default' \
 '--env=[development or production (default\: \$SSQCH_ENV, \$NODE_ENV, then production for \`build\` and development for \`serve\`)]:ENV:_default' \
-'--offline[Don'\''t use the network\: \`fetch()\` answers from the copies its \`cache\` option saved]' \
+'--offline[Use saved responses for ssqch'\''s \`fetch()\`. A request without a saved response fails.]' \
 '-q[Print only warnings and errors]' \
 '--quiet[Print only warnings and errors]' \
 '-v[Also list every page written, and the slowest images to encode]' \
@@ -388,9 +388,9 @@ _ssqch_commands() {
 'patrol:Check a build for what agents and crawlers read\: robots.txt, the sitemap, llms.txt, Markdown copies, headings and descriptions' \
 'init:Create a starter site (a blog, or a docs site with --starter docs)' \
 'types:Write ssqch.d.ts, the types editors use for ssqch.config.js' \
-'baseline:Build the site with its old generator in fresh copies and compare the builds' \
+'baseline:Compare fresh builds with a fixed clock. Check whether a build repeats or save your old generator'\''s output before a move.' \
 'scout:Scout a site built with another generator\: what moving it to ssqch takes, and what remains during a move' \
-'capabilities:Say what this binary supports\: template languages, modules, config options and optional features' \
+'capabilities:List the template languages, modules, config options, and optional features this version of ssqch supports.' \
 'docs:Read the documentation for this version\: a command, config option, function or topic' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
@@ -444,9 +444,9 @@ _ssqch__subcmd__help_commands() {
 'patrol:Check a build for what agents and crawlers read\: robots.txt, the sitemap, llms.txt, Markdown copies, headings and descriptions' \
 'init:Create a starter site (a blog, or a docs site with --starter docs)' \
 'types:Write ssqch.d.ts, the types editors use for ssqch.config.js' \
-'baseline:Build the site with its old generator in fresh copies and compare the builds' \
+'baseline:Compare fresh builds with a fixed clock. Check whether a build repeats or save your old generator'\''s output before a move.' \
 'scout:Scout a site built with another generator\: what moving it to ssqch takes, and what remains during a move' \
-'capabilities:Say what this binary supports\: template languages, modules, config options and optional features' \
+'capabilities:List the template languages, modules, config options, and optional features this version of ssqch supports.' \
 'docs:Read the documentation for this version\: a command, config option, function or topic' \
 'help:Print this message or the help of the given subcommand(s)' \
     )

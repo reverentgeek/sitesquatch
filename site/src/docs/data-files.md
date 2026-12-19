@@ -1,9 +1,11 @@
 ---
 title: "JavaScript data files"
 navTitle: "Data files"
-description: "_data/*.js files are global data, and *.data.js files next to a template or in a folder (posts/posts.data.js) are template and directory data."
+description: "Keep shared values in one place and give a folder of posts common settings."
 ---
-`_data/*.js` files are global data, and `*.data.js` files next to a template or in a folder (`posts/posts.data.js`) are template and directory data. The default export is the data, or a function (sync or async) that returns it:
+Pine Cone Crunch appears on the menu and on its own product page. When the price changes, you want to update it once. Put the prices in a **global data file** so both pages read the same list.
+
+A file in `src/_data/` takes its name from the value you want to use in a template. For example, `src/_data/snacks.js` makes `snacks` available throughout the site. Export the data itself or a function that returns it. This one reads an existing `data/snacks.json` from the project root.
 
 ```js
 // src/_data/snacks.js
@@ -14,6 +16,8 @@ export default async function () {
 }
 ```
 
+If a setting belongs to just one folder, use **directory data**. The file below puts every post in the `posts` collection and gives it a URL under `/snacks/`. The next person to write a post can leave both settings out.
+
 ```js
 // src/posts/posts.data.js
 export default {
@@ -23,6 +27,8 @@ export default {
   },
 };
 ```
+
+For a single template, put a matching `*.data.js` file beside it. For example, `menu.data.js` supplies data to `menu.jinja`.
 
 Data functions run on every build. `ssqch serve` reloads a data file when it changes, and the modules it imports too. Data files work in TOML-configured sites too.
 

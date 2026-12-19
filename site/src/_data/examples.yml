@@ -8,7 +8,8 @@
 - name: blog-tags
   engine: Nunjucks
   from: blog.rust-lang.org (Zola)
-  shows: Dated permalinks, tag pages with a feed each, aliases, footnotes, highlighting.
+  featured: A blog
+  shows: Pick a topic to see all its posts. Each topic has its own feed, so readers can follow just the ones they like.
   features:
     - { label: Dated permalinks from directory data, docs: /docs/templates/ }
     - { label: A page and a feed per tag, by pagination, docs: /docs/templates/ }
@@ -18,7 +19,7 @@
 - name: blog-categories
   engine: Nunjucks
   from: eslint.org (Eleventy)
-  shows: Category pages from a custom collection, reading time, excerpts, an Atom feed.
+  shows: Browse posts by category. Each preview gives you a short excerpt and an estimate of how long the post takes to read.
   features:
     - { label: Category pages from a custom collection, docs: /docs/configuring/ }
     - { label: Reading time and excerpts, docs: /docs/templates/ }
@@ -27,7 +28,8 @@
 - name: docs-sidebar
   engine: Nunjucks
   from: hexo.io (Hexo) and the FastAPI docs (MkDocs)
-  shows: A sidebar, breadcrumbs and previous/next from one file, admonitions, Pagefind search.
+  featured: A documentation site
+  shows: Move a page in one navigation file. Its place in the sidebar and the links to the previous and next pages change together.
   features:
     - { label: A sidebar, breadcrumbs and previous and next from one file, docs: /docs/templates/ }
     - { label: A table of contents and heading anchors, docs: /docs/markdown/ }
@@ -35,7 +37,7 @@
 - name: glossary-docs
   engine: Nunjucks
   from: kubernetes.io (Hugo)
-  shows: A headless glossary with tooltips, callout containers, generated redirects.
+  shows: Look up a term without leaving the article. The same definition also appears in the glossary.
   features:
     - { label: Callouts as containers, docs: /docs/markdown/ }
     - { label: Generated redirects, docs: /docs/plugins/ }
@@ -43,7 +45,7 @@
 - name: versioned-docs
   engine: Jinja
   from: reactnative.dev (Docusaurus)
-  shows: Versions as folders with their own sidebars, a version switcher, tabs, a blog with authors.
+  shows: Switch versions to see the right installation steps and sidebar for each release.
   features:
     - { label: Versions as folders, with directory data, docs: /docs/templates/ }
     - { label: Tabs from containers, docs: /docs/markdown/ }
@@ -51,7 +53,7 @@
 - name: component-docs
   engine: Edge
   from: getbootstrap.com (Hugo)
-  shows: Edge components in place of MDX, live examples with highlighted source, Sass.
+  shows: Try a component on the page, then look at the code beside it to see how it works.
   features:
     - { label: Edge components in Markdown pages, docs: /docs/template-languages/#edge }
     - { label: Live examples from containers, docs: /docs/markdown/ }
@@ -59,14 +61,14 @@
 - name: islands
   engine: Jinja
   from: what an Astro or Eleventy "islands" site looks like
-  shows: Custom elements whose scripts load only on the pages that use them, each with a fallback.
+  shows: Open a page with an interactive element. Only pages that use the element load its script.
   features:
     - { label: Custom elements that load only where they're used, docs: /docs/plugins/ }
     - { label: Serving a site under a path, docs: /docs/deploying/#serving-a-site-under-a-path }
 - name: jekyll-guides
   engine: Liquid
   from: opensource.guide and www.ruby-lang.org (Jekyll)
-  shows: A Jekyll site as it's laid out, its layouts run as written, with kramdown's Markdown.
+  shows: See how a Jekyll site keeps its folders and layouts when SiteSquatch builds the pages.
   features:
     - { label: "Jekyll's page and site (jekyllTemplates)", docs: /docs/configuring/ }
     - { label: "Markdown inside HTML (markdown=\"1\") and kramdown's heading ids", docs: /docs/markdown/ }
@@ -74,7 +76,7 @@
 - name: reference-pages
   engine: Handlebars
   from: the TSConfig reference on typescriptlang.org
-  shows: One page per option, generated from a JSON schema and grouped by category.
+  shows: Choose a setting to see its reference page. One JSON file supplies the information for all the settings.
   features:
     - { label: One page per item, by pagination, docs: /docs/templates/ }
     - { label: Data from a JSON schema, docs: /docs/data-files/ }
@@ -82,7 +84,8 @@
 - name: searchable-directory
   engine: EJS
   from: what a directory of plugins, themes or campgrounds looks like
-  shows: A page per record from one data file, filters as a custom element, search of the records.
+  featured: A searchable directory
+  shows: Choose Cedar Ridge and check Dogs welcome. Twelve campgrounds become two. The dog has narrowed it down considerably.
   features:
     - { label: One page per record, by pagination, docs: /docs/templates/ }
     - { label: Filters as a custom element, docs: /docs/plugins/ }
@@ -91,7 +94,7 @@
 - name: multilingual
   engine: Jinja
   from: what a site in more than one language looks like
-  shows: English and Spanish, a language switch, hreflang and the sitemap's alternates, a fallback for a page not translated yet.
+  shows: Switch the camp store to Spanish. The menu changes languages, and the snacks page stays in English until its translation is ready.
   features:
     - { label: A folder per language, docs: /docs/multilingual/ }
     - { label: hreflang in the sitemap, docs: /docs/plugins/ }
@@ -100,7 +103,7 @@
 - name: company-site
   engine: Jinja
   from: what a company's marketing site looks like
-  shows: Product pages from a data file checked by a schema, pricing with a custom element, a form for the host, careers from Markdown, structured data.
+  shows: Change the price of a snack in the catalog. The site checks the price before it builds the product pages.
   features:
     - { label: Pages from a data file, checked by a schema, docs: /docs/content-schemas/ }
     - { label: A custom element with a no-JS fallback, docs: /docs/plugins/ }
