@@ -1,0 +1,23 @@
+---
+permalink: /blog/feed.xml
+sitemap: false
+---
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+	<title>SiteSquatch blog</title>
+	<link href="{{ site.url }}/blog/feed.xml" rel="self"/>
+	<link href="{{ site.url }}{{ links.blog }}"/>
+	<id>{{ site.url }}{{ links.blog }}</id>
+	<updated>{{ collections.newestPosts[0].date | dateToRfc3339 }}</updated>
+	{%- for post in collections.newestPosts %}
+	<entry>
+		<title>{{ post.data.title }}</title>
+		<author><name>{{ post.data.author }}</name>{% if post.data.authorUrl %}<uri>{{ post.data.authorUrl }}</uri>{% endif %}</author>
+		<link href="{{ site.url }}{{ post.url }}"/>
+		<id>{{ post.data.feedId or (site.url ~ post.url) }}</id>
+		<updated>{{ post.date | dateToRfc3339 }}</updated>
+		<summary>{{ post.data.description }}</summary>
+		<content type="html">{{ post.templateContent | htmlToAbsoluteUrls(site.url ~ post.url) }}</content>
+	</entry>
+	{%- endfor %}
+</feed>

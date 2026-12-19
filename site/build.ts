@@ -10,7 +10,7 @@
 //    site's link checker finds them.
 // 2. The site. Its docs pages are split from the README by the config's beforeBuild hook
 //    (lib/split.ts).
-// 3. Pagefind (https://pagefind.app) indexes the docs and the changelog for the site's search
+// 3. Pagefind (https://pagefind.app) indexes the docs, blog and changelog for the site's search
 //    (src/elements/site-search.js), and docs-sidebar for its own, unless SEARCH=0. It runs after
 //    ssqch's build so its files aren't held to the site's budgets: they load only when someone
 //    searches.
@@ -122,7 +122,7 @@ if (process.env.SEARCH !== "0") {
 		return /Indexed (\d+) pages?/.exec(search.stdout)?.[1] ?? "?";
 	};
 	// The site's own pages, not the examples' (docs-sidebar's pages mark their content for Pagefind too).
-	console.log(`  Search  ${pagefind(output, "--glob", "{index.html,docs/**/*.html,changelog/**/*.html}")} pages indexed by ${PAGEFIND}`);
+	console.log(`  Search  ${pagefind(output, "--glob", "{index.html,docs/**/*.html,blog/**/*.html,changelog/**/*.html}")} pages indexed by ${PAGEFIND}`);
 	for (const name of searched) console.log(`  Search  ${pagefind(path.join(output, "examples", name))} pages of ${name}`);
 }
 console.log(`site: built ${report.pages.written} pages and ${examples.length} examples into ${path.relative(process.cwd(), output) || "."} in ${Math.round(report.durationMs)} ms, with no warnings`);

@@ -41,8 +41,9 @@ export default defineConfig(({ env }) => ({
 	// The docs pages link each other with relative .md links, which GitHub follows; each goes to its page.
 	markdown: { highlight: true, sourceLinks: true },
 
-	// The changelog's entries (src/changelog/), newest release first.
+	// Posts by date and changelog entries by release, newest first.
 	collections: {
+		newestPosts: (pages) => [...pages.byTag("posts")].reverse(),
 		changelog: (pages) => pages.byTag("changelog").sort((a, b) => version(b.data.release) - version(a.data.release)),
 	},
 	filters: {
@@ -50,6 +51,13 @@ export default defineConfig(({ env }) => ({
 		firstParagraph: (html) => /<p\b[\s\S]*?<\/p>/.exec(String(html ?? ""))?.[0] ?? "",
 	},
 	schemas: {
+		posts: {
+			fields: {
+				title: "string", description: "string", date: "date", author: "string",
+				"authorUrl?": "string", "cover?": "string", "coverAlt?": "string", "metaDescription?": "string", "feedId?": "string",
+			},
+			unknown: "error",
+		},
 		docs: {
 			files: "docs/**/*.md",
 			fields: { title: "string", "navTitle?": "string", "description?": "string", "command?": "string", "wordSearch?": "boolean" },

@@ -4,21 +4,35 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>{% if fullTitle %}{{ fullTitle }}{% elif title %}{{ title }} | {{ site.name }}{% else %}{{ site.name }}{% endif %}</title>
-	<meta name="description" content="{{ description or site.description }}">
+	<meta name="description" content="{{ metaDescription or description or site.description }}">
 	<meta name="generator" content="{{ ssqch.generator }}">
 	{% if page.url and not noindex %}<link rel="canonical" href="{{ site.url }}{{ page.url }}">{% endif %}
 	{% if noindex %}<meta name="robots" content="noindex">{% endif %}
 	{#- Bing Webmaster Tools reads this on the home page to verify the site; keep it while the site is listed there. #}
 	{% if page.url == "/" %}<meta name="msvalidate.01" content="F4EE15AC936FA8C4B80718F36AF7DDBE">{% endif %}
 	<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+	{% if blogPost or page.url == links.blog or page.url == "/" %}<link rel="alternate" type="application/atom+xml" href="/blog/feed.xml" title="SiteSquatch blog">{% endif %}
+	{% if blogPost %}
+	<meta name="author" content="{{ author }}">
+	<meta property="og:type" content="article">
+	<meta property="og:title" content="{{ title }}">
+	<meta property="og:description" content="{{ description }}">
+	<meta property="og:url" content="{{ site.url }}{{ page.url }}">
+	<meta property="article:published_time" content="{{ page.date | dateToRfc3339 }}">
+	{% if cover %}
+	<meta property="og:image" content="{{ site.url }}{{ cover }}">
+	<meta property="og:image:alt" content="{{ coverAlt }}">
+	<meta name="twitter:card" content="summary_large_image">
+	{% endif %}
+	{% endif %}
 	<link rel="alternate" type="application/atom+xml" href="/changelog/feed.xml" title="SiteSquatch changelog">
-	{%- if docs %}
+	{%- if docs or blogPost or page.url == links.blog %}
 	{#- The page as Markdown, for agents (llmsPlugin in ssqch.config.js), and what describes the whole site to one. #}
 	<link rel="alternate" type="text/markdown" href="{{ markdownCopy(page.url) }}">
 	<link rel="describedby" href="/llms.txt">
 	{%- endif %}
 	<link rel="preload" href="/assets/fonts/caprasimo-latin.woff2" as="font" type="font/woff2" crossorigin>
-	{% if docs %}<link rel="stylesheet" href="/highlight.css">{% endif %}
+	{% if docs or blogPost %}<link rel="stylesheet" href="/highlight.css">{% endif %}
 	<link rel="stylesheet" href="/assets/site.css">
 	<script src="/assets/theme.js" defer></script>
 	{#- Before the page is drawn, so a reader who picked a mode doesn't see the other one first. #}
@@ -34,6 +48,7 @@
 				<a href="/docs/"{% if docs and "/docs/trailheads/" not in page.url %} aria-current="page"{% endif %}>Docs</a>
 				<a href="/examples/"{% if page.url == "/examples/" %} aria-current="page"{% endif %}>Examples</a>
 				<a href="/docs/trailheads/"{% if "/docs/trailheads/" in page.url %} aria-current="page"{% endif %}>Migration guides</a>
+				<a href="{{ links.blog }}"{% if blogPost or page.url == links.blog %} aria-current="page"{% endif %}>Blog</a>
 				<a href="{{ links.changelog }}"{% if "/changelog/" in page.url %} aria-current="page"{% endif %}>Release notes</a>
 			</nav>
 			<div class="header-tools">
@@ -77,6 +92,7 @@
 				<h2 id="footer-project">Project</h2>
 				<ul>
 					<li><a href="/examples/">Examples</a></li>
+					<li><a href="{{ links.blog }}">Blog</a></li>
 					<li><a href="{{ links.changelog }}">Release notes</a></li>
 					<li><a href="{{ links.benchmarks }}">Benchmarks</a></li>
 					<li><a href="{{ site.repo }}">GitHub</a></li>

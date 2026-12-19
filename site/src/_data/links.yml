@@ -8,6 +8,7 @@ knownGaps: /docs/known-gaps/
 trailheads: /docs/trailheads/
 agents: /docs/agents/
 reference: /docs/reference/
+blog: /blog/
 changelog: /changelog/
 issues: https://github.com/reverentgeek/sitesquatch/issues
 contributing: https://github.com/reverentgeek/sitesquatch/blob/main/CONTRIBUTING.md

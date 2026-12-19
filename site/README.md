@@ -1,6 +1,6 @@
 # sitesquatch.dev
 
-ssqch's own website, built with the ssqch in this repository (`packages/ssqch`), so a change to ssqch that breaks its own site shows up here first. The plan is in the roadmap (`research/TODO.md`, "The website", gitignored). So far: the landing page, the docs, the changelog, the live examples, what agents read, the 404 page and the Cloudflare deploy. The launch (the domain) comes next.
+ssqch's own website, built with the ssqch in this repository (`packages/ssqch`), so a change to ssqch that breaks its own site shows up here first. The plan is in the roadmap (`research/TODO.md`, "The website", gitignored). So far: the landing page, the docs, the blog, the changelog, the live examples, what agents read, the 404 page and the Cloudflare deploy.
 
 From this folder, with `npm ci` already run in `packages/ssqch`:
 
@@ -13,7 +13,7 @@ From this folder, with `npm ci` already run in `packages/ssqch`:
 
 ## Deploying
 
-The site is one Cloudflare Worker with static assets (`wrangler.jsonc`), whose one script (`worker.js`) runs for `/docs/` only, for agents (below): the build's `dist/`, with `404.html` for any address that isn't there (`not_found_handling: "404-page"`), and `src/_headers` caching the fingerprinted CSS and JavaScript for a year.
+The site is one Cloudflare Worker with static assets (`wrangler.jsonc`), whose one script (`worker.js`) serves Markdown to agents on the home page, docs, blog and changelog. Cloudflare serves the files in `dist/`, with `404.html` for any address that isn't there (`not_found_handling: "404-page"`), and `src/_headers` caching the fingerprinted CSS and JavaScript for a year.
 
 - **A pull request** gets a Worker Preview, `pr-<number>`, at its own `workers.dev` address, posted in a comment on the pull request and deleted when it closes. A pull request from a fork gets none, since it gets no secrets. The comment also has what `ssqch diff` found between main's last deploy (its run's artifact) and the pull request's build, with the changed pages linked on the preview (`lib/preview-comment.ts`, tested in `tests/preview-comment.test.ts`).
 - **A push to `main`** is deployed to production. A fix to the site doesn't wait for a release, so the site can describe a feature that isn't on npm yet: that feature's documentation starts with a "Not released yet" note (AGENTS.md has the wording), which the release commit takes out. `node ../scripts/unreleased-notes.mjs` lists the notes, and the release workflow refuses a tag while one is left.
@@ -30,8 +30,26 @@ The docs pages in `src/docs/` are the documentation's one source: the site rende
 - **Links** between pages are relative `.md` links (`content-schemas.md#types`), which GitHub follows; `markdown: { sourceLinks: true }` turns them into page URLs, and the build's link checker checks every one, anchors included. A sticker's `src` is a relative path into `docs/assets/`, which the config's `stickers` transform points at the site's copy.
 - **Each page says where else it is:** the `ssqch docs` command that prints it (tested to print that page), "View as Markdown", and "Edit on GitHub" at its file.
 - **The reference** (`/docs/reference/`) is every name `ssqch docs` lists with its one line and the page that explains it, from `ssqch docs`'s own module (`src/_data/reference.js`), so the two can't disagree.
-- **Search** is Pagefind, pinned in `build.ts`, which indexes the built docs after ssqch's build (`SEARCH=0` skips it). The header's `<site-search>` (`src/elements/site-search.js`, by `elementsPlugin()`) loads Pagefind's script and index the first time someone opens it, with the button or <kbd>/</kbd>. Without JavaScript it's a link to the reference. If the Pagefind script fails to load, the dialog offers the same link. Run `node build.ts` in `site/` with search enabled to build the local index. A name typed as it is (`base`, `imagePlugin()`, `ssqch diff`) comes first, above Pagefind's results, with its one line and its page, from `/docs/names.json` (`src/docs-names.jinja`, the reference's names).
+- **Search** is Pagefind, pinned in `build.ts`, which indexes the home page, docs, blog and changelog after ssqch's build (`SEARCH=0` skips it). The header's `<site-search>` (`src/elements/site-search.js`, by `elementsPlugin()`) loads Pagefind's script and index the first time someone opens it, with the button or <kbd>/</kbd>. Without JavaScript it's a link to the reference. If the Pagefind script fails to load, the dialog offers the same link. Run `node build.ts` in `site/` with search enabled to build the local index. A name typed as it is (`base`, `imagePlugin()`, `ssqch diff`) comes first, above Pagefind's results, with its one line and its page, from `/docs/names.json` (`src/docs-names.jinja`, the reference's names).
 - **Tests** (`tests/docs.test.ts`): `nav.yml` lists every page once, each page's `ssqch docs` command prints it, `ssqch docs --from` prints each trailhead, every name `ssqch capabilities` lists is on the reference, and the README's links to the docs go to pages that exist.
+
+## The blog
+
+Add a Markdown file to `src/blog/`. Give it a title, a short description for the list and feed, the publication date and the author's name.
+
+```yaml
+---
+title: I Know What I Saw
+description: A ranger takes a second look at the photograph.
+date: 2026-12-19
+author: David Neal
+permalink: /blog/i-know-what-i-saw/
+---
+```
+
+Keep the permalink when you rename the file. For a post that ran elsewhere, put its original Atom entry ID in `feedId` and redirect the old page to the new one. You can also set `authorUrl`, a separate `metaDescription` for search engines and a `cover` with `coverAlt`. Put cover images and videos in `src/assets/blog/` and link to them under `/assets/blog/`.
+
+The list at `/blog/` and the Atom feed at `/blog/feed.xml` show the newest post first. Run `node build.ts` and check both, the post itself and its Markdown copy at `index.md`.
 
 ## The changelog
 
@@ -41,7 +59,7 @@ An entry's front matter is its `title`, `release` (the version it starts with), 
 
 ## What agents read
 
-`llmsPlugin()` (in `ssqch.config.js`) writes what agents read: each docs page as Markdown at `/docs/<page>/index.md` (llms.txt's v2 address for a page without a file name), `/llms.txt` and `/llms-full.txt`, in the sidebar's groups and order. A copy is the page's Markdown, its title as a heading and its links to docs pages pointing at their copies, with nothing of the page's chrome; the reference page is Markdown too (`src/docs-reference.md`, from `src/_data/reference.js`), so its copy is the same text. Each docs page's `<head>` links its copy (`markdownCopy(page.url)`) and `/llms.txt`, and "View as Markdown" is in the strip under its title. On Cloudflare, `worker.js` runs for `/docs` and `/docs/*` only and answers a request that asks for `text/markdown` (ranked at least as high as `text/html`) with the copy, and `Vary: Accept`. `tests/agents.test.ts` reads the built site: every docs page has its copy, `/llms.txt` lists exactly the docs pages, and each copy, rendered, has the same text as its page.
+`llmsPlugin()` (in `ssqch.config.js`) writes what agents read: each docs page as Markdown at `/docs/<page>/index.md` (llms.txt's v2 address for a page without a file name), `/llms.txt` and `/llms-full.txt`, in the sidebar's groups and order. A copy is the page's Markdown, its title as a heading and its links to docs pages pointing at their copies, with nothing of the page's chrome; the reference page is Markdown too (`src/docs-reference.md`, from `src/_data/reference.js`), so its copy is the same text. Each docs page's `<head>` links its copy (`markdownCopy(page.url)`) and `/llms.txt`, and "View as Markdown" is in the strip under its title. On Cloudflare, `worker.js` runs for the home page, docs, blog and changelog. It answers a request that asks for `text/markdown` (ranked at least as high as `text/html`) with the copy, and `Vary: Accept`. `tests/agents.test.ts` reads the built site: every docs page has its copy, `/llms.txt` lists every docs page, and each copy, rendered, has the same text as its page.
 
 ## The examples
 

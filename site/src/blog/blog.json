@@ -1,0 +1,6 @@
+{
+	"blogPost": true,
+	"layout": "post.jinja",
+	"tags": "posts",
+	"render": "md"
+}
