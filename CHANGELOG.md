@@ -9,6 +9,18 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## Unreleased
+
+### Fixed
+
+- `ssqch docs permalink` shows how to keep a page's address when you rename its source file.
+
+### Added
+
+- [The missing bookmark](https://sitesquatch.dev/field-reports/the-missing-bookmark/) shows how
+  a blog post can move even when every link on the site works. Try three edits, then use
+  `ssqch diff` to check a change on your own site.
+
 ## 0.23.0 - 2026-12-19
 
 ### Breaking
