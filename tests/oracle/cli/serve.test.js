@@ -103,7 +103,8 @@ test("serve_runs_companion_processes", unixOnly, async () => {
 // rebuilds, and the page links the plain file again.
 async function assertWatcherRecovery(quiet) {
 	const dir = tempDir("serve-companions-trampled");
-	const script = "#!/bin/sh\necho start >> \"$SSQCH_INPUT/../starts\"\nmkdir -p \"$SSQCH_OUTPUT/assets\"\necho 'body { color: pine; }' > \"$SSQCH_OUTPUT/assets/app.css\"\ncat > /dev/null\nwhile true; do sleep 0.2; done\n";
+	// Leave the file empty long enough for a waiting request to see it before the first write.
+	const script = "#!/bin/sh\necho start >> \"$SSQCH_INPUT/../starts\"\nmkdir -p \"$SSQCH_OUTPUT/assets\"\n{ sleep 0.25; echo 'body { color: pine; }'; } > \"$SSQCH_OUTPUT/assets/app.css\"\ncat > /dev/null\nwhile true; do sleep 0.2; done\n";
 	write(dir, { "bin/pinecss": script });
 	fs.chmodSync(path.join(dir, "bin/pinecss"), 0o755);
 	write(dir, {
