@@ -22,6 +22,13 @@ where that version matches.
   canonical link, or redirect that a group already shows isn't listed again. Comparing three or
   more builds does the same.
 
+### Changed
+
+- ssqch describes itself by what it does for you. `ssqch --help`, the npm package and the
+  Homebrew formula now open with "a website builder that shows what each edit changed: removed
+  pages, broken links, and other unexpected changes", where they said "a fast, pluggable static
+  site generator". The npm package has more keywords to be found by, too.
+
 ### Added
 
 - [The missing bookmark](https://sitesquatch.dev/field-reports/the-missing-bookmark/) shows how
