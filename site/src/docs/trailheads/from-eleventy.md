@@ -1,6 +1,7 @@
 ---
 title: "Trailhead: moving from Eleventy"
 navTitle: "From Eleventy"
+fullTitle: "Moving from Eleventy to SiteSquatch"
 description: "Move your Eleventy config, templates, and data files to ssqch with a draft from scout."
 ---
 SiteSquatch keeps many of the same ideas as Eleventy (a data cascade, collections, pagination, layouts) but isn't a drop-in replacement: the config is one object instead of method calls, and names are SiteSquatch's own. Nunjucks and Liquid templates render as they are, so the first build usually comes early, and what's left is the config and a few front-matter keys.
