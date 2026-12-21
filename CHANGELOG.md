@@ -14,6 +14,13 @@ where that version matches.
 ### Fixed
 
 - `ssqch docs permalink` shows how to keep a page's address when you rename its source file.
+- `ssqch diff` keeps the notes that say what a change costs when every changed line is in a
+  group. Rewording a heading that a post, its feed, and its Markdown copy all show used to list
+  two groups and nothing else, so `ids removed (links to them break)` went missing. A file left
+  with that note, or with a feed's `entries removed` or `entries added`, now appears under "And
+  what's left" with only those notes, and files with the same notes are one entry. A title,
+  canonical link, or redirect that a group already shows isn't listed again. Comparing three or
+  more builds does the same.
 
 ### Added
 

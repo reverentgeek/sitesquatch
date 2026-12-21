@@ -447,6 +447,87 @@ test("canonical_links_redirects_and_feed_entries_are_called_out", async () => {
 	assert.deepEqual(notes["/feed.xml"], ["feed entries removed (readers see them go): tag:a", "feed entries added (readers see them as new): tag:c"]);
 });
 
+// A heading reworded on a post, and again in the feed that carries the post's HTML (found
+// 2026-12-21 on the 0.23.0 starter blog): every hunk of the page is in a group with the feed's, and
+// the page's note that its id is gone, which a reader's links need, was dropped with them. A file
+// whose lines are all grouped is listed after the groups for the notes that say what a change
+// costs (ids gone, a feed's entries), and for those alone.
+test("a_file_whose_hunks_are_all_grouped_keeps_its_notes", async () => {
+	const post = (id: string, heading: string) => `<head><title>Post</title></head><main><h2 id="${id}">${heading}</h2><p>Words.</p></main>`;
+	const feed = (id: string, heading: string) => `<feed><entry><id>tag:post</id><content type="html">&lt;h2 id=&quot;${id}&quot;&gt;${heading}&lt;/h2&gt;</content></entry></feed>`;
+	const site = (id: string, heading: string, year: string) => build({ "posts/one/index.html": post(id, heading), "feed.xml": feed(id, heading), "dates/index.html": `<p>Updated ${year}</p>`, "dates.txt": `Updated ${year}` });
+	const before = site("correction", "The correction", "2025");
+	const after = site("fixed", "How we fixed it", "2026");
+	const report = await compare(before, after, options());
+	assert.equal(report.groups.length, 2);
+	const page = report.changed.find((f) => f.url === "/posts/one/")!;
+	assert.equal(page.ownLines, 0);
+	assert.deepEqual(page.notes, ["ids removed (links to them break): #correction"]);
+	const text = diffText(report, 10, false);
+	assert.ok(text.includes("  And what's left on 1 file:\n  ~ /posts/one/  (text and markup)\n      ids removed (links to them break): #correction\n\n2 of the 4 changed files differ only in dates"), text);
+	// The grouped lines are shown once, with their group; the dates stay in theirs.
+	assert.equal(text.split("- The correction").length, 2, text);
+	assert.ok(!text.includes("~ /dates/  ("), text);
+	assert.ok(!text.includes("only dates changed (2025"), text);
+	// The JSON had it all along, and --ungrouped lists the file with its lines and its note.
+	assert.deepEqual((diffJson(report, 0) as { changed: Array<{ url: string; notes: string[] }> }).changed.find((f) => f.url === "/posts/one/")!.notes, ["ids removed (links to them break): #correction"]);
+	assert.ok(diffText(await compare(before, after, options({ ungrouped: true })), 10, false).includes("  ~ /posts/one/  (text and markup)\n      ids removed (links to them break): #correction\n      - <h2 id=\"correction\">\n"));
+});
+
+// A canonical link or a title that changed on every page is what the group already shows: the
+// pages aren't listed again for the note that restates it (a site's new address, on 10,000 pages).
+// A page with a line of its own keeps every note.
+test("a_grouped_canonical_link_or_title_is_not_listed_again", async () => {
+	const page = (host: string, title: string, body = "") => `<head><title>${title}</title><link rel="canonical" href="https://${host}/x/"></head><main>${body}</main>`;
+	const before = build({ "a/index.html": page("example.com", "Pine"), "b/index.html": page("example.com", "Pine"), "c/index.html": page("example.com", "Pine", "<p>Old</p>") });
+	const after = build({ "a/index.html": page("trail.example", "Pine"), "b/index.html": page("trail.example", "Pine"), "c/index.html": page("trail.example", "Pine", "<p>New</p>") });
+	const report = await compare(before, after, options());
+	assert.deepEqual(report.groups.map((g) => g.urls), [["/a/", "/b/", "/c/"]]);
+	assert.deepEqual(report.changed.find((f) => f.url === "/a/")!.notes, ["canonical link: https://example.com/x/ -> https://trail.example/x/"]);
+	const text = diffText(report, 10, false);
+	assert.ok(!text.includes("~ /a/"), text);
+	assert.ok(!text.includes("~ /b/"), text);
+	// /c/ has a line of its own, and its note with it.
+	assert.ok(text.includes("  And what's left on 1 file:\n  ~ /c/  (text and markup)\n      canonical link: https://example.com/x/ -> https://trail.example/x/\n      - Old\n"), text);
+	// The notes are all in the JSON, as they were.
+	assert.deepEqual((diffJson(report, 0) as { changed: Array<{ url: string; notes: string[] }> }).changed.map((f) => f.notes.length), [1, 1, 1]);
+});
+
+// A heading id gone from a footer every page shares is one entry, in the form of a group's heading,
+// and not one for each page; a page that lost another id is its own.
+test("pages_that_lost_the_same_id_are_one_entry", async () => {
+	const page = (name: string, id: string, extra = "") => `<main><p>${name}</p>${extra}</main><footer><h2 id="${id}">Visit</h2></footer>`;
+	const before = build({ "a/index.html": page("A", "visit"), "b/index.html": page("B", "visit"), "c/index.html": page("C", "visit"), "d/index.html": page("D", "visit", '<h3 id="d-only">D</h3>'), "e/index.html": page("E", "visit") });
+	const after = build({ "a/index.html": page("A", "stop"), "b/index.html": page("B", "stop"), "c/index.html": page("C", "stop"), "d/index.html": page("D", "stop", '<h3 id="d-new">D</h3>'), "e/index.html": page("E", "stop") });
+	const report = await compare(before, after, options());
+	const text = diffText(report, 10, false);
+	assert.ok(text.includes("  ~ 4 pages: /a/, /b/, /c/ and 1 more\n      ids removed (links to them break): #visit\n"), text);
+	assert.equal(text.split("ids removed (links to them break): #visit").length, 2, text);
+	assert.ok(!text.includes("~ /a/  ("), text);
+	// What's left counts files: the four collapsed and the one with ids of its own.
+	assert.ok(text.includes("  And what's left on 5 files:\n"), text);
+	assert.ok(text.includes("  ~ /d/  (markup)\n      ids removed (links to them break): #d-only, #visit\n"), text);
+});
+
+// The same for builds made the same way: a file that varies by an id is listed with the note.
+test("a_varying_file_whose_hunks_are_all_grouped_keeps_its_notes", async () => {
+	const post = (id: string) => `<main><h2 id="${id}">Same words</h2></main>`;
+	const feed = (id: string) => `<feed><content>&lt;h2 id=&quot;${id}&quot;&gt;Same words&lt;/h2&gt;</content></feed>`;
+	const run = (id: string) => build({ "post/index.html": post(id), "feed.xml": feed(id) });
+	const report = await compareRuns([run("a1"), run("b2")], options());
+	assert.equal(report.groups.length, 1);
+	const text = runsText({ ...report, runs: ["ref-1", "ref-2"] }, 10, false);
+	assert.ok(text.includes("  And each file, with what's left:\n  ~ /post/  (2 versions: ref-1 agrees; ref-2 differs)\n      ids removed (links to them break): #a1\n"), text);
+});
+
+// A random id on every page, in builds made the same way: one entry, with what the builds did.
+test("varying_files_that_lost_the_same_id_are_one_entry", async () => {
+	const run = (id: string, extra = "") => build(Object.fromEntries(["a", "b", "c", "d"].map((n) => [`${n}/index.html`, `<main><p>${n}</p>${n === "d" ? extra : ""}</main><footer><h2 id="${id}">Visit</h2></footer>`])));
+	const report = await compareRuns([run("one"), run("two", "<h3 id=\"own\">D</h3>")], options());
+	const text = runsText({ ...report, runs: ["ref-1", "ref-2"] }, 10, false);
+	assert.ok(text.includes("  And each file, with what's left:\n  ~ 3 pages: /a/, /b/, /c/  (2 versions: ref-1 agrees; ref-2 differs)\n      ids removed (links to them break): #one\n  ~ /d/  (2 versions: ref-1 agrees; ref-2 differs)\n"), text);
+});
+
 // vuejs.org's two biggest groups were VitePress's client app and Shiki's colors on every page:
 // expected in a move, and said so.
 test("a_frameworks_client_app_and_shikis_colors_are_known_changes", () => {
