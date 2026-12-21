@@ -279,6 +279,10 @@ relative symlink to the corresponding skill folder, including its scripts and re
 Edit the originals in `.claude/skills/` and add a matching link for each new skill. If skill
 discovery or symlinks are unavailable, read the original `SKILL.md` directly.
 
+Both folders are gitignored: the skills are the owner's, on this machine, and not published
+(2026-12-21). Nothing committed links to a skill's file. If a skill isn't there, work from this
+file, which has the rules, and ask for the skill when you need its order of steps.
+
 - Use this repository's `write` skill (`.claude/skills/write/SKILL.md`) whenever you draft,
   revise, or review anything people read, including text added during code changes. Use it in
   preference to a personal skill of the same name. It covers the README, docs, website, starters,
@@ -289,6 +293,12 @@ discovery or symlinks are unavailable, read the original `SKILL.md` directly.
   "Conventions". `scripts/checks.mjs` lists the checks the changed files call for.
 - `fresh-run`: an agent that has never seen ssqch builds a new site or moves a real one, and how
   its findings are sorted into `research/TODO.md`. Its briefs are in `references/`.
+- `write-review`: a review of something people read before it ships. It runs the checks a build
+  can answer and the page's own examples, then reports on accuracy, gaps and the voice. It
+  suggests and doesn't rewrite.
+- `ai-review`: a review of how coding agents, LLMs and AI search find and quote a page: what
+  `ssqch docs` answers, what `ssqch patrol` reports, and headings that make sense lifted out of
+  the page. It suggests too, and leaves the voice to `write`.
 
 This file says why each rule is as it is; a skill is the order to do things in. When one changes,
 change the other.

@@ -17,3 +17,5 @@
 
 # macOS Finder
 .DS_Store
+.agents/
+.claude/
