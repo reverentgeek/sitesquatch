@@ -40,7 +40,7 @@ git clone https://github.com/reverentgeek/blog.git ../blog
 
 `pnpm test` builds the site and runs the blog's smoke tests. The first build encodes every image, so give it a few minutes; later builds reuse them. To see an example site, build it with `node packages/ssqch/bin/ssqch.ts build --root examples/sites/<name>`, or serve it with `serve` in place of `build`.
 
-Use the [SiteSquatch writing guide](.claude/skills/write/SKILL.md) for anything people read, including examples, help text, and comments. Messages follow the rules in [`AGENTS.md`](AGENTS.md#the-sasquatch-voice): the facts first, plain output for machines, nothing random, and nothing added to a site's pages. The lines more than one place uses are in `packages/ssqch/src/voice.ts`.
+Anything people read, including examples, help text, comments, and messages, follows the rules in [`AGENTS.md`](AGENTS.md#the-sasquatch-voice): the facts first, plain output for machines, nothing random, and nothing added to a site's pages. The lines more than one place uses are in `packages/ssqch/src/voice.ts`.
 
 Releases are built by a hand-written workflow (`.github/workflows/release.yml`) from a version tag: the npm package, with provenance, and the Homebrew formula that installs it. The steps are in [`AGENTS.md`](AGENTS.md#releasing).
 

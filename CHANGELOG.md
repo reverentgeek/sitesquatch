@@ -9,11 +9,25 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
-## Unreleased
+## 0.23.1 - 2026-12-21
 
 ### Fixed
 
 - `ssqch docs permalink` shows how to keep a page's address when you rename its source file.
+- `ssqch diff` keeps the notes that say what a change costs when every changed line is in a
+  group. Rewording a heading that a post, its feed, and its Markdown copy all show used to list
+  two groups and nothing else, so `ids removed (links to them break)` went missing. A file left
+  with that note, or with a feed's `entries removed` or `entries added`, now appears under "And
+  what's left" with only those notes, and files with the same notes are one entry. A title,
+  canonical link, or redirect that a group already shows isn't listed again. Comparing three or
+  more builds does the same.
+
+### Changed
+
+- ssqch describes itself by what it does for you. `ssqch --help`, the npm package and the
+  Homebrew formula now open with "a website builder that shows what each edit changed: removed
+  pages, broken links, and other unexpected changes", where they said "a fast, pluggable static
+  site generator". The npm package has more keywords to be found by, too.
 
 ### Added
 

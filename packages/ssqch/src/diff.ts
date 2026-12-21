@@ -82,7 +82,7 @@ export interface FileDiff {
 	allHunks?: Hunk[];
 	/** The groups (by their place in `groups`) that hold some of its changes. */
 	groups: number[];
-	/** Its changes no group holds, up to `lines` of them: what's left to show for it alone. */
+	/** Its changes no group holds, up to `lines` of them: what's left to show for it alone. A note that's about the file (not about its lines) is left to show too. */
 	ownHunks: Hunk[];
 	/** How many changed lines no group holds, all of them. */
 	ownLines: number;
@@ -763,6 +763,27 @@ interface Pair {
 	after: string;
 }
 
+const MOVED_NOTE = "the same lines, in another order";
+const DATES_NOTE = "only dates changed (";
+const IDS_NOTE = "ids removed (links to them break): ";
+const FEED_GONE_NOTE = "feed entries removed (readers see them go): ";
+const FEED_CAME_NOTE = "feed entries added (readers see them as new): ";
+
+/**
+ * The notes that say what a change costs, which the changed lines don't: ids that are gone (links
+ * to them break), a feed's entries that went or came (readers' apps track them). The others
+ * (a title, a canonical link, a redirect, dates, another order) restate a line, and a group that
+ * shows that line for every file it holds already says them.
+ */
+const isConsequence = (note: string) => note.startsWith(IDS_NOTE) || note.startsWith(FEED_GONE_NOTE) || note.startsWith(FEED_CAME_NOTE);
+const consequences = (f: FileDiff) => f.notes.filter(isConsequence);
+
+/** Whether a file has something to show after the groups: lines no group holds, or a note of consequence. */
+const hasLeft = (f: FileDiff) => f.ownLines > 0 || f.notes.some(isConsequence);
+
+/** What a file shows after the groups: all of its notes with lines of its own, only the notes of consequence without. */
+const notesAfterGroups = (f: FileDiff) => (f.ownLines > 0 ? f.notes : consequences(f));
+
 function comparePair(a: Buffer, b: Buffer, pair: Pair, options: DiffOptions): FileDiff | undefined {
 	if (a.equals(b)) return undefined;
 	const diff: FileDiff = {
@@ -798,14 +819,14 @@ function comparePair(a: Buffer, b: Buffer, pair: Pair, options: DiffOptions): Fi
 		if (old !== undefined && now !== undefined && old !== now) diff.notes.push(`title: ${quoted(old)} -> ${quoted(now)}`);
 		const kept = new Set(ids(tb));
 		const gone = ids(ta).filter((id) => !kept.has(id)).map((id) => `#${id}`);
-		if (gone.length) diff.notes.push(`ids removed (links to them break): ${gone.slice(0, 8).join(", ")}${gone.length > 8 ? ` and ${gone.length - 8} more` : ""}`);
+		if (gone.length) diff.notes.push(`${IDS_NOTE}${gone.slice(0, 8).join(", ")}${gone.length > 8 ? ` and ${gone.length - 8} more` : ""}`);
 		// Where search engines and readers end up: a changed canonical link or refresh is a page
 		// that moved, whatever else is the same.
 		const [wa, wb] = [wayfinding(ta), wayfinding(tb)];
 		if (wa.canonical !== wb.canonical) diff.notes.push(`canonical link: ${wa.canonical ?? "none"} -> ${wb.canonical ?? "none"}`);
 		if (wa.redirect !== wb.redirect) diff.notes.push(`redirects to: ${wa.redirect ?? "nowhere"} -> ${wb.redirect ?? "nowhere"}`);
 		diff.onlyDates = onlyDates(list);
-		if (diff.onlyDates) diff.notes.push(`only dates changed (${diff.onlyDates[0]} -> ${diff.onlyDates[1]})`);
+		if (diff.onlyDates) diff.notes.push(`${DATES_NOTE}${diff.onlyDates[0]} -> ${diff.onlyDates[1]})`);
 		found = list;
 	} else if (isXml(pair.key) && !options.exact) {
 		// Tags and text, as a page is compared, with the HTML a feed holds read as HTML.
@@ -819,12 +840,12 @@ function comparePair(a: Buffer, b: Buffer, pair: Pair, options: DiffOptions): Fi
 			const kept = new Set(eb), had = new Set(ea);
 			const gone = ea.filter((e) => !kept.has(e)), came = eb.filter((e) => !had.has(e));
 			const some = (list: string[]) => `${list.slice(0, 3).join(", ")}${list.length > 3 ? ` and ${list.length - 3} more` : ""}`;
-			if (gone.length) diff.notes.push(`feed entries removed (readers see them go): ${some(gone)}`);
-			if (came.length) diff.notes.push(`feed entries added (readers see them as new): ${some(came)}`);
+			if (gone.length) diff.notes.push(`${FEED_GONE_NOTE}${some(gone)}`);
+			if (came.length) diff.notes.push(`${FEED_CAME_NOTE}${some(came)}`);
 		}
 		// A sitemap's `<lastmod>` and a feed's `<updated>` follow the files' dates.
 		diff.onlyDates = onlyDates(found);
-		if (diff.onlyDates) diff.notes.push(`only dates changed (${diff.onlyDates[0]} -> ${diff.onlyDates[1]})`);
+		if (diff.onlyDates) diff.notes.push(`${DATES_NOTE}${diff.onlyDates[0]} -> ${diff.onlyDates[1]})`);
 	} else {
 		diff.kind = isPage(pair.key) ? "page" : "text";
 		const la = lines(before), lb = lines(after);
@@ -834,11 +855,11 @@ function comparePair(a: Buffer, b: Buffer, pair: Pair, options: DiffOptions): Fi
 		// A JSON file's `"updated"` follows the build's time too (the Rust blog's releases.json).
 		else if (!isPage(pair.key)) {
 			diff.onlyDates = onlyDates(found);
-			if (diff.onlyDates) diff.notes.push(`only dates changed (${diff.onlyDates[0]} -> ${diff.onlyDates[1]})`);
+			if (diff.onlyDates) diff.notes.push(`${DATES_NOTE}${diff.onlyDates[0]} -> ${diff.onlyDates[1]})`);
 		}
 	}
 	// A sitemap's or a list's entries in another order: every line that went is one that came.
-	if (!diff.onlyDates && sameLines(found)) diff.notes.push("the same lines, in another order");
+	if (!diff.onlyDates && sameLines(found)) diff.notes.push(MOVED_NOTE);
 	diff.allHunks = found;
 	diff.changedLines = found.reduce((sum, h) => sum + h.removed.length + h.added.length, 0);
 	diff.hunks = firstLines(found, options.lines);
@@ -1285,15 +1306,19 @@ export function knownChange(hunk: Hunk): string | undefined {
 	return undefined;
 }
 
+/** How many files, and the first three: `3 pages, the same dates in other text: /a/, /b/, /c/ and 2 more`. */
+function filesText(urls: string[], alike = ""): string {
+	const n = urls.length;
+	const what = urls.every(isPageUrl) ? (n === 1 ? "page" : "pages") : n === 1 ? "file" : "files";
+	return `${count(n)} ${what}${alike}: ${urls.slice(0, 3).join(", ")}${n > 3 ? ` and ${count(n - 3)} more` : ""}`;
+}
+
 /** The groups, the most files first: how many files, the first three, how alike, and the change. `what` is the heading's verb phrase. */
 function groupsText(groups: DiffGroup[], limit: number, paint: Paint, heading: string): string {
 	let out = `  ${heading}, the most files first (--ungrouped lists each file with all of it):\n`;
 	for (const group of groups) {
-		const n = group.urls.length;
-		const what = group.urls.every(isPageUrl) ? (n === 1 ? "page" : "pages") : n === 1 ? "file" : "files";
-		const some = group.urls.slice(0, 3).join(", ");
 		const alike = group.match === "lines" ? "" : group.match === "values" ? ", the same but for attribute values" : group.match === "dates" ? ", the same dates in other text" : ", the same tags with other attributes";
-		out += `  ~ ${count(n)} ${what}${alike}: ${some}${n > 3 ? ` and ${count(n - 3)} more` : ""}\n`;
+		out += `  ~ ${filesText(group.urls, alike)}\n`;
 		if (group.known) out += `      expected in a move: ${group.known}\n`;
 		out += linesText([group.hunk], group.hunk.removed.length + group.hunk.added.length, limit, paint);
 	}
@@ -1335,11 +1360,32 @@ export function diffText(report: DiffReport, limit: number, color: boolean): str
 	const grouped = report.groups.length > 0;
 	if (grouped) {
 		out += groupsText(report.groups, limit, paint, "The same change on more than one file");
-		const rest = report.changed.filter((f) => f.ownLines > 0);
+		const rest = report.changed.filter(hasLeft);
 		if (rest.length) out += `  And what's left on ${plural(rest.length, "file", "files")}:\n`;
 	}
+	// Files left only for a note of consequence, by the notes: the same id gone from every page's
+	// footer is one entry, not one for each page.
+	const sameNotes = new Map<string, FileDiff[]>();
+	if (grouped) {
+		for (const f of report.changed) {
+			if (f.ownLines > 0 || !hasLeft(f)) continue;
+			const key = JSON.stringify(consequences(f));
+			const same = sameNotes.get(key);
+			if (same) same.push(f);
+			else sameNotes.set(key, [f]);
+		}
+	}
 	for (const file of report.changed) {
-		if (grouped && file.ownLines === 0) continue;
+		if (grouped && !hasLeft(file)) continue;
+		if (grouped && file.ownLines === 0) {
+			const same = sameNotes.get(JSON.stringify(consequences(file)))!;
+			if (same[0] !== file) continue;
+			if (same.length > 1) {
+				out += `  ~ ${filesText(same.map((f) => f.url))}\n`;
+				for (const note of consequences(file)) out += `      ${note}\n`;
+				continue;
+			}
+		}
 		const about: string[] = [];
 		if (file.what.length) about.push(file.what.join(" and "));
 		if (file.renamed) {
@@ -1348,7 +1394,7 @@ export function diffText(report: DiffReport, limit: number, color: boolean): str
 		}
 		if (file.kind === "binary") about.push(`binary, ${bytes(file.sizeBefore)} -> ${bytes(file.sizeAfter)}`);
 		out += `  ~ ${file.url}${about.length ? `  (${about.join("; ")})` : ""}\n`;
-		for (const note of file.notes) out += `      ${note}\n`;
+		for (const note of grouped ? notesAfterGroups(file) : file.notes) out += `      ${note}\n`;
 		out += grouped ? linesText(file.ownHunks, file.ownLines, limit, paint) : linesText(file.hunks, file.changedLines, limit, paint);
 	}
 	const pages = [...report.added, ...report.removed].filter(pageUrl).length + report.changed.filter((f) => isPage(f.path)).length;
@@ -1533,20 +1579,44 @@ export function runsText(report: RunsReport, limit: number, color: boolean): str
 	const grouped = report.groups.length > 0;
 	if (grouped) {
 		out += groupsText(report.groups, limit, paint, "The same difference on more than one file");
-		const rest = report.varies.filter((f) => !f.sample || f.sample.ownLines > 0);
+		const rest = report.varies.filter((f) => !f.sample || hasLeft(f.sample));
 		if (rest.length) out += `  And each file, with what's left:\n`;
 	}
-	for (const file of report.varies) {
-		if (grouped && file.sample && file.sample.ownLines === 0) continue;
+	// What each file's builds did, in words.
+	const versionsText = (file: Varies) => {
 		const [most, ...rest] = file.versions;
 		// A file most builds lack is "only in" the ones that have it, when they all have the same one.
 		const onlyIn = most.missing && rest.length === 1;
 		const others = rest.map((v) => (v.missing ? `missing from ${named(report, v.runs)}` : onlyIn ? `only in ${named(report, v.runs)}` : `${named(report, v.runs)} differ${v.runs.length === 1 ? "s" : ""}`));
 		const agree = most.missing ? `missing from ${named(report, most.runs)}` : `${named(report, most.runs)} agree${most.runs.length === 1 ? "s" : ""}`;
-		out += `  ~ ${file.url}  (${file.versions.length} versions: ${agree}; ${others.join("; ")})\n`;
+		return `(${file.versions.length} versions: ${agree}; ${others.join("; ")})`;
+	};
+	// Files left only for a note of consequence, by the notes and what their builds did: a random id
+	// on every page is one entry.
+	const noteOnly = (file: Varies) => grouped && file.sample !== undefined && file.sample.ownLines === 0;
+	const sameNotes = new Map<string, Varies[]>();
+	for (const file of report.varies) {
+		if (!noteOnly(file) || !hasLeft(file.sample!)) continue;
+		const key = JSON.stringify([consequences(file.sample!), versionsText(file)]);
+		const same = sameNotes.get(key);
+		if (same) same.push(file);
+		else sameNotes.set(key, [file]);
+	}
+	for (const file of report.varies) {
+		if (grouped && file.sample && !hasLeft(file.sample)) continue;
 		const sample = file.sample;
+		if (sample && noteOnly(file)) {
+			const same = sameNotes.get(JSON.stringify([consequences(sample), versionsText(file)]))!;
+			if (same[0] !== file) continue;
+			if (same.length > 1) {
+				out += `  ~ ${filesText(same.map((f) => f.url))}  ${versionsText(file)}\n`;
+				for (const note of consequences(sample)) out += `      ${note}\n`;
+				continue;
+			}
+		}
+		out += `  ~ ${file.url}  ${versionsText(file)}\n`;
 		if (!sample) continue;
-		for (const note of sample.notes) out += `      ${note}\n`;
+		for (const note of grouped ? notesAfterGroups(sample) : sample.notes) out += `      ${note}\n`;
 		out += grouped ? linesText(sample.ownHunks, sample.ownLines, limit, paint) : linesText(sample.hunks, sample.changedLines, limit, paint);
 	}
 	out += `\n${voice.ACCOUNTS_DIFFER} ${plural(report.varies.length, "file varies", "files vary")} between builds made the same way; ${steady} are the same in all of them. Pin what changes (the build's time, random ids) before comparing another build with these, or leave it out with --ignore.\n`;

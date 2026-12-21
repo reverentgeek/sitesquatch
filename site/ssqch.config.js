@@ -60,7 +60,7 @@ export default defineConfig(({ env }) => ({
 		},
 		docs: {
 			files: "docs/**/*.md",
-			fields: { title: "string", "navTitle?": "string", "description?": "string", "command?": "string", "wordSearch?": "boolean" },
+			fields: { title: "string", "navTitle?": "string", "fullTitle?": "string", "description?": "string", "command?": "string", "wordSearch?": "boolean" },
 			unknown: "error",
 		},
 		changelog: {
@@ -94,7 +94,7 @@ export default defineConfig(({ env }) => ({
 		llmsPlugin({
 			url: "https://sitesquatch.dev",
 			title: "SiteSquatch",
-			description: "SiteSquatch (`ssqch`) is a static site generator for Node.js. It turns Markdown and templates into plain HTML, and checks its own work on every build: links, front matter against schemas, and what a change did to the output.",
+			description: "SiteSquatch (`ssqch`) is a website builder that shows what each edit changed: removed pages, broken links, and other unexpected changes. It's a static site generator for Node.js: it turns Markdown and templates into plain HTML, and checks its own work on every build: links, and front matter against schemas.",
 			details: [
 				"- If ssqch is installed, `ssqch docs <name>` (a command, a config option, a function or a heading's words) prints the documentation for the installed version, with no network. `ssqch docs` alone lists every name, and `--format json` gives the same as JSON.",
 				"- Every docs page here has a Markdown copy at its address with `index.md` on the end (https://sitesquatch.dev/docs/install/index.md), and a request for a docs page with `Accept: text/markdown` gets the copy.",

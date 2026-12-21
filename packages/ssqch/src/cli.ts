@@ -202,7 +202,7 @@ const CAPABILITY_ORDER = (() => {
 	return names;
 })();
 
-export const GRAMMAR: Grammar = { name: "ssqch", about: "SiteSquatch (ssqch): a fast, pluggable static site generator", version: VERSION, globals: GLOBALS, commands: COMMANDS };
+export const GRAMMAR: Grammar = { name: "ssqch", about: "SiteSquatch (ssqch) is a website builder that shows what each edit changed: removed pages, broken links, and other unexpected changes.", version: VERSION, globals: GLOBALS, commands: COMMANDS };
 
 /** The options that take a value, so it isn't taken for the command. */
 const VALUED = ["--root", "--output", "-o", "--base", "--env", "-d", "--destination", "--pathprefix", "--port", "-p", "--ready-file", "--format", "--title", "--date", "--blueprint", "--set", "--field", "--ignore", "--only", "--exclude", "--lines", "--top", "--starter", "--engine"];

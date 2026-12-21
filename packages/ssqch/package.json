@@ -1,8 +1,8 @@
 {
 	"name": "ssqch",
-	"version": "0.23.0",
+	"version": "0.23.1",
 	"private": true,
-	"description": "SiteSquatch (ssqch): a fast, pluggable static site generator",
+	"description": "SiteSquatch (ssqch) is a website builder that shows what each edit changed: removed pages, broken links, and other unexpected changes.",
 	"license": "MIT",
 	"type": "module",
 	"bin": {

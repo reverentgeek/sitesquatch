@@ -33,7 +33,7 @@ const sha256 = crypto.createHash("sha256").update(fs.readFileSync(tarball)).dige
 // builds a page with ssqch's own Markdown (a .wasm file), not only `--version`.
 fs.writeFileSync(path.join(out, "ssqch.rb"), `# Written by ${REPO}'s release workflow (scripts/release-files.mjs) for ${version}.
 class Ssqch < Formula
-  desc "Fast, pluggable static site generator, configured with JavaScript"
+  desc "Website builder that shows what each edit changed"
   homepage "https://github.com/${REPO}"
   url "https://registry.npmjs.org/ssqch/-/ssqch-${version}.tgz"
   sha256 "${sha256}"

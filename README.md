@@ -7,7 +7,9 @@
 
 <img align="right" src="docs/assets/stickers/sitesquatch-head-shoulders.svg" alt="SiteSquatch, a Sasquatch with a deadpan stare" width="180">
 
-SiteSquatch (`ssqch`) is a website builder for people who stick around after launch. Build a blog, a docs site, or a directory with Markdown, templates, and Node.js.
+**Build your site. Spot the surprises.**
+
+SiteSquatch (`ssqch`) is a website builder that shows what each edit changed: removed pages, broken links, and other unexpected changes. Build a blog, a docs site, or a directory with Markdown, templates, and Node.js.
 
 Write a post in Markdown. The starter blog gives it a page, lists it on the home page, and adds it to the feed. Correct the title in one file and the next build fixes it everywhere. This comes in handy when the photograph turns out to be a stump.
 
