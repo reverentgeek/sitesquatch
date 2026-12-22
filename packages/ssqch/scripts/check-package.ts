@@ -191,7 +191,7 @@ export const pine: Product = { sku: "pine", price: "free" };
 if (values.oracle) {
 	// The whole oracle, with this ssqch.
 	console.log("The oracle, with this ssqch:");
-	const r = spawnSync(process.execPath, ["--test", "--test-concurrency=4", "--test-reporter=dot"], { cwd: path.join(REPO, "tests/oracle"), stdio: "inherit", env: { ...process.env, SSQCH_BIN: bin, SSQCH_EXPECT_VERSION: version } });
+	const r = spawnSync(process.execPath, ["run.js"], { cwd: path.join(REPO, "tests/oracle"), stdio: "inherit", env: { ...process.env, SSQCH_BIN: bin, SSQCH_EXPECT_VERSION: version } });
 	if (r.status !== 0) failures++;
 }
 

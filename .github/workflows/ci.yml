@@ -72,17 +72,25 @@ jobs:
   # about 1,900 times, and a small build loads 156 modules from the source where the package
   # loads 32. On Ubuntu, 24's and 26's oracle steps went from 331 and 313 s from the source to
   # 225 to 283 s against the package, building and installing it included (PR #112). Run the
-  # oracle from the source locally (AGENTS.md, "Commands").
+  # oracle from the source locally (AGENTS.md, "Commands"). Windows usually finishes last.
+  # Give its unit tests their own runner so the oracle can start as soon as npm ci finishes.
+  # Both jobs belong to this matrix, so 'tested' still waits for every check.
   node:
-    name: node ${{ matrix.node }} (${{ matrix.os }})
+    name: node ${{ matrix.node }} (${{ matrix.target.os }})${{ matrix.target.only == 'unit' && ' unit tests' || '' }}
     needs: already-tested
     if: needs.already-tested.outputs.skip != 'true'
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.target.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        target:
+          - os: ubuntu-latest
+          - os: macos-latest
+          - os: windows-latest
+            only: oracle
+          - os: windows-latest
+            only: unit
         node: [24, 26]
     steps:
       - uses: actions/checkout@v7
@@ -96,6 +104,7 @@ jobs:
         working-directory: packages/ssqch
         run: npx tsc --noEmit
       - name: unit tests
+        if: matrix.target.only != 'oracle'
         working-directory: packages/ssqch
         run: node --test
       # A site's optional React dependencies live outside both ssqch and the packed install.
@@ -105,6 +114,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/react-site" --no-audit --no-fund react@19.3.1 react-dom@19.3.1 esbuild@0.28.2
           echo "SSQCH_REACT_MODULES=$RUNNER_TEMP/react-site/node_modules" >> "$GITHUB_ENV"
       - name: oracle, against the npm package
+        if: matrix.target.only != 'unit'
         working-directory: packages/ssqch
         run: node scripts/check-package.ts --oracle
 

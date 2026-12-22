@@ -891,8 +891,10 @@ test("serve_follows_template_content_through_another_page_in_either_order", asyn
 	const { server } = await serveSite(dir, [], { env: { SSQCH_CHECK_REBUILDS: "1" } });
 	try {
 		const log = path.join(dir, "serve.log");
+		// lastCheck waits for the log to go quiet after each edit, including the first.
+		await quietLog(log);
 		for (const text of ["Cedar", "Old growth"]) {
-			const from = await quietLog(log);
+			const from = readOr(log).length;
 			write(dir, { "src/cedar.jinja": post(text) });
 			assert.match(await lastCheck(log, from), JUDGED);
 			for (const page of ["archive", "digest", "first"]) assert.equal(readOr(path.join(dir, "dist", page, "index.html")), `Digest ${text}`);
