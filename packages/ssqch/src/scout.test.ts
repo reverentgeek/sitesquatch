@@ -1,5 +1,5 @@
 // From crates/ssqch/src/import.rs (0.7's importer, whose detectors scout's are).
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -490,11 +490,12 @@ test("the_reference_build_is_the_sites_own", () => {
 // The a11yproject.com run on 0.11: 29 to-dos before the move, 37 when the output was identical,
 // none done. What the ssqch config defines under the same name is done, and its own imports of
 // Eleventy's packages (an identical first build keeps them) aren't to-dos.
-test("scout_counts_what_an_eleventy_sites_config_defines_as_done", async () => {
-	const dir = site("eleventy-done", {
+test("scout_counts_what_an_eleventy_sites_config_defines_as_done", async (t) => {
+	const files = {
 		".eleventy.js": "const pluginRss = require(\"@11ty/eleventy-plugin-rss\");\nconst markdownIt = require(\"markdown-it\");\nconst slugify = require(\"./lib/slugify\");\nmodule.exports = (eleventyConfig) => {\n\televentyConfig.addPlugin(pluginRss);\n\televentyConfig.addFilter(\"slugify\", slugify);\n\televentyConfig.addCollection(\"posts\", (api) => api.getAll());\n\televentyConfig.addTransform(\"htmlmin\", minify);\n\televentyConfig.setLibrary(\"md\", markdownIt());\n\treturn { dir: { input: \"src\" } };\n};\n",
 		"src/feed.njk": "{{ site.url | absoluteUrl }} {{ posts | trailMix }}\n",
-	});
+	};
+	const dir = configSite(t, "eleventy-done", files);
 	const codes = (r: ReturnType<typeof scoutReport>) => r.todo.map((t) => t.what.split(" -> ")[0].split(":")[0]);
 	const before = scoutReport(eleventy(dir), dir, "eleventy", ".eleventy.js", await siteConfig(dir));
 	assert.equal(before.summary.done, 0);
@@ -509,8 +510,8 @@ test("scout_counts_what_an_eleventy_sites_config_defines_as_done", async () => {
 	assert.deepEqual([...new Set(after.done.map((d) => d.option))].sort(), ["collections.posts", "engines.md", "filters.absoluteUrl", "filters.slugify", "import \"@11ty/eleventy-plugin-rss\"", "ssqch/minify"]);
 	assert.ok(!after.todo.some((t) => t.at.startsWith("ssqch.config.js")), "the config's own imports aren't to-dos");
 	// ssqch's own way counts too: `rssPlugin()` has the RSS plugin's filters.
-	fs.writeFileSync(path.join(dir, "ssqch.config.js"), "export default { plugins: [{ name: \"ssqch/rss\" }] };\n");
-	const rss = scoutReport(eleventy(dir), dir, "eleventy", ".eleventy.js", await siteConfig(dir));
+	const rssDir = configSite(t, "eleventy-rss", files, `export default { plugins: [{ name: "ssqch/rss" }] };\n`);
+	const rss = scoutReport(eleventy(rssDir), rssDir, "eleventy", ".eleventy.js", await siteConfig(rssDir));
 	assert.ok(!codes(rss).some((c) => c.startsWith("`absoluteUrl`") || c.startsWith("addPlugin(pluginRss)") || c === "@11ty/eleventy-plugin-rss"), JSON.stringify(codes(rss)));
 	assert.match(scoutText(rss, { writeDraft: false }), /done already: ssqch\.config\.js has `ssqch\/rss`\./);
 });
@@ -664,6 +665,15 @@ function site(name: string, files: Record<string, string>): string {
 	return dir;
 }
 
+// Scout reads one config per process. These tests read several, so give each its own path.
+// Two writes to the same file can share a modification time and return the cached config.
+function configSite(t: TestContext, name: string, files: Record<string, string>, config?: string): string {
+	const dir = site(name, files);
+	t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+	if (config !== undefined) fs.writeFileSync(path.join(dir, "ssqch.config.js"), config);
+	return dir;
+}
+
 test("scout_finds_the_generator_from_its_files", () => {
 	assert.deepEqual(detect(site("eleventy", { "eleventy.config.js": "" })), [["eleventy", "eleventy.config.js"]]);
 	assert.deepEqual(detect(site("eleventy-pkg", { "package.json": "{\"devDependencies\":{\"@11ty/eleventy\":\"3\"}}" })), [["eleventy", "package.json (@11ty/eleventy)"]]);
@@ -814,11 +824,12 @@ test("scout_lists_what_docusaurus_astro_vitepress_and_hexo_sites_use", () => {
 	has(io, "site: package.json: hexo-renderer-stylus: Stylus runs as a `beforeBuild` command");
 });
 
-test("scout_counts_what_the_sites_config_sets_as_done", async () => {
-	const dir = site("mkdocs-done", {
+test("scout_counts_what_the_sites_config_sets_as_done", async (t) => {
+	const files = {
 		"mkdocs.yml": "site_name: Trail\nmarkdown_extensions:\n  - admonition\n  - pymdownx.tabbed\n",
 		"docs/index.md": "!!! note\n    Pack out what you pack in.\n\n=== \"Cedar\"\n    Shady.\n",
-	});
+	};
+	const dir = configSite(t, "mkdocs-done", files);
 	const before = scoutReport(mkdocs(dir), dir, "mkdocs", "mkdocs.yml", await siteConfig(dir));
 	assert.ok(before.todo.some((t) => t.code === "mkdocs-admonitions"));
 	assert.equal(before.summary.done, 0);
@@ -831,13 +842,13 @@ test("scout_counts_what_the_sites_config_sets_as_done", async () => {
 	assert.match(scoutText(after, { writeDraft: false }), /done already: ssqch\.config\.js has `markdown: \{ admonitions: "mkdocs" \}`/);
 	// A config that's a function of the build is read as a production build calls it (the
 	// Squatch Snacks rerun: 0.14.2 said its default export wasn't an object).
-	fs.writeFileSync(path.join(dir, "ssqch.config.js"), `export default ({ env }) => ({ markdown: { admonitions: env === "production" ? "mkdocs" : false } });\n`);
-	const called = await siteConfig(dir);
+	const functionDir = configSite(t, "mkdocs-function", files, `export default ({ env }) => ({ markdown: { admonitions: env === "production" ? "mkdocs" : false } });\n`);
+	const called = await siteConfig(functionDir);
 	assert.equal(called.error, undefined);
-	assert.ok(!scoutReport(mkdocs(dir), dir, "mkdocs", "mkdocs.yml", called).todo.some((t) => t.code === "mkdocs-admonitions"));
+	assert.ok(!scoutReport(mkdocs(functionDir), functionDir, "mkdocs", "mkdocs.yml", called).todo.some((t) => t.code === "mkdocs-admonitions"));
 	// A config that doesn't load counts nothing as done, and says why.
-	fs.writeFileSync(path.join(dir, "ssqch.config.js"), "export default {\n");
-	const broken = scoutReport(mkdocs(dir), dir, "mkdocs", "mkdocs.yml", await siteConfig(dir));
+	const brokenDir = configSite(t, "mkdocs-broken", files, "export default {\n");
+	const broken = scoutReport(mkdocs(brokenDir), brokenDir, "mkdocs", "mkdocs.yml", await siteConfig(brokenDir));
 	assert.equal(broken.done.length, 0);
 	assert.ok(broken.configError?.startsWith("ssqch.config.js: "), String(broken.configError));
 	// Values only: a plugin call or a list is for a person to check.
