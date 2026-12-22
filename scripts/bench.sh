@@ -12,7 +12,7 @@
 # writing to its own output folder. Results go to bench-results/<timestamp>/. Run it with
 # nothing else busy on the machine.
 #
-# Requires: macOS (/usr/bin/time -l, cp -c), Node 24 or newer, and pnpm (the blog's CSS and JS).
+# Requires: macOS (/usr/bin/time -l, cp -c), Node 24 or newer, and the blog's packages installed.
 set -euo pipefail
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
@@ -36,9 +36,29 @@ echo "Cloning blog..."
 cp -cR "$BLOG" "$WORK/blog" 2>/dev/null || cp -R "$BLOG" "$WORK/blog"
 B="$WORK/blog"
 rm -rf "$B/dist" "$B/.cache"
-# The blog builds its CSS and JavaScript before ssqch, and its beforeBuild hook checks for them.
+# The blog compiles its CSS and JavaScript in beforeBuild. Only site generation is timed, so
+# those commands run once here, and the clone's config is wrapped to leave the hook out.
 echo "Building the blog's CSS and JS..."
-(cd "$B" && NODE_ENV=production pnpm run --silent build:css >/dev/null && NODE_ENV=production pnpm run --silent build:js >/dev/null)
+mkdir -p "$B/dist"
+mv "$B/ssqch.config.js" "$B/blog.config.js"
+cat > "$B/ssqch.config.js" <<'JS'
+import { spawnSync } from "node:child_process";
+import blog from "./blog.config.js";
+export default async (context) => {
+	const config = typeof blog === "function" ? await blog(context) : blog;
+	// Run from here, because the blog's config imports JSON in a way only ssqch's loader takes.
+	if (process.env.BENCH_ASSETS) {
+		for (const { run } of [config.beforeBuild ?? []].flat()) {
+			if (run === undefined) throw new Error("bench.sh only knows beforeBuild hooks that are { run } commands");
+			if (spawnSync(run, { shell: true, stdio: ["ignore", "ignore", "inherit"] }).status !== 0) throw new Error(`beforeBuild failed: ${run}`);
+		}
+		process.exit(0);
+	}
+	return { ...config, beforeBuild: [] };
+};
+JS
+(cd "$B" && BENCH_ASSETS=1 NODE_ENV=production SSQCH_ENV=production SSQCH_OUTPUT="$B/dist" PATH="$B/node_modules/.bin:$PATH" node "$NODE_SSQCH" build --root "$B" --quiet)
+[ -d "$B/dist/assets" ] || { echo "The blog's beforeBuild commands wrote no dist/assets" >&2; exit 1; }
 
 RESULTS="$OUT/results.csv"
 LOG="$OUT/bench.log"
@@ -73,7 +93,7 @@ for tool in "${TOOLS[@]}"; do
 	esac
 	# Each tool gets its own image cache: the cold run starts without one.
 	rm -rf "$B/.cache"
-	mkdir -p "$B/out-$tool/assets" && cp -R "$B/dist/assets/." "$B/out-$tool/assets/"
+	mkdir -p "$B/out-$tool" && cp -R "$B/dist/." "$B/out-$tool/"
 	measure "$tool" cold "${cmd[@]}" build --root "$B" --output "$B/out-$tool" --quiet
 	for i in $(seq "$WARM_RUNS"); do
 		measure "$tool" "warm$i" "${cmd[@]}" build --root "$B" --output "$B/out-$tool" --quiet
