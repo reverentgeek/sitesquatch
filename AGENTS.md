@@ -133,21 +133,10 @@ Run from `packages/ssqch/` unless it says otherwise.
   0.72 s, on the machine those limits were set on (an Apple M-series laptop). Run it alone,
   with nothing compiling beside it. With `--baseline <another checkout's packages/ssqch>` it
   compares two builds instead, which is what CI does.
-- `node bench/serve.ts` times the dev server instead: from a save to the browser hearing of it,
-  step by step (the watcher, the debounce, the build and its phases, the output's comparison), on
-  a copy of the 10,000-page site or of `--site <folder> --edit <file>`. `--check` also runs
-  `SSQCH_CHECK_REBUILDS=1`, which builds each rebuild's files again in a new process and says
-  whether the rebuild wrote the same, byte for byte (`src/serve/check.ts`); a change that makes
-  rebuilds skip work runs under it. `SSQCH_SERVE_TIMELINE=<file>` is what the script reads
-  (`src/serve/timeline.ts`). Both are for ssqch's own measurements and tests, not the docs.
-  While serving, rebuilds keep templates and render only the pages an edit can reach (the dev
-  server's stage 3, `incremental` in `src/site.ts`; on by default since 2026-11-25, the owner's
-  call). `SSQCH_INCREMENTAL=0` renders every page, as before: the docs give it to builders for a
-  page that looks out of date. A change that lets rebuilds skip more runs `node bench/rebuilds.ts`
-  (a sequence of cross-page edits, each rebuild checked against a clean build) across the
-  examples, the starters' frozen sources and the frozen sites. Each step says how many pages it
-  rendered and, when it rendered all of them, why (a plugin, a hook, data it can't compare), so a
-  pass that skipped nothing is told apart from one that skipped pages.
+- `node bench/serve.ts` times the dev server instead, from a save to the browser hearing of it.
+  Run it with `--check` after a change that makes rebuilds skip work, and run
+  `node bench/rebuilds.ts` after one that lets them skip more. `packages/ssqch/bench/README.md`
+  says how both work: read it before changing the dev server's rebuilds.
 - `node scripts/build.ts` builds the npm package into `dist/` (bundled with esbuild; sharp is its
   one dependency), and `node scripts/check-package.ts` installs that tarball in an empty folder
   and builds every example with it. "Releasing" has the rest.
@@ -195,24 +184,12 @@ Run from `packages/ssqch/` unless it says otherwise.
   read the oracle; to run it, install it (`npm install --prefix <dir> ssqch@0.7.0`, then
   `<dir>/node_modules/@ssqch/<platform>/bin/ssqch`) and compare with `ssqch diff <0.7 output>
   <0.8 output>`.
-- CI (`.github/workflows/ci.yml`) runs the Node build's unit tests from the source, and builds
-  and checks the npm package and runs the whole oracle against it (`check-package.ts --oracle`,
-  see "Releasing"), on Linux, macOS and Windows on Node 24 and 26: a user runs the package,
-  and it starts faster than the source (the oracle starts ssqch about 1,900 times), so the
-  oracle from the source is run locally (above); runs `node-benchmark` (below); and runs the
-  Rust's tests and clippy, natively
-  and for `wasm32-wasip1` (`rust`). Keep clippy clean. A push
-  whose tree a pull request's CI already passed with (a merge commit, when the branch was up to
-  date) skips those jobs and passes (`already-tested`), and a change only to `site/` (and its
-  workflow) or the repository's prose (`CONTRIBUTING.md`, `AGENTS.md`, `CHANGELOG.md`, `docs/`)
-  or the agents' skills (`.claude/` and `.agents/skills/`) doesn't run CI at all. `site.yml` checks
-  and deploys the site. A change to a docs page (`site/src/docs/`) does run CI, since `ssqch docs` reads the
-  pages, and so does a change to the README, which is the npm package's README too
-  (`scripts/build.ts` rewrites its relative links to GitHub's, at the release's tag). When
-  something CI tests starts reading one of those files, take it out of `paths` in `ci.yml`. A
-  pull request that changes the
-  release's own files runs `release.yml` up to the release, unsigned. The Rust isn't formatted
-  with rustfmt (it uses long lines), so don't run `cargo fmt`.
+- CI: the comments in `.github/workflows/ci.yml` say what each job runs, and which changes skip
+  it. It runs the oracle against the npm package, so run the oracle from the source here (above).
+  Keep clippy clean. When something CI tests starts reading a file that `paths` leaves out, take
+  that file out of `paths`' exclusions. A pull request that changes the release's own files runs
+  `release.yml` up to the release, unsigned. The Rust isn't formatted with rustfmt (it uses long
+  lines), so don't run `cargo fmt`.
 
 ## Rules
 
@@ -383,18 +360,8 @@ and now and then something large walks through the log (`Fresh tracks in src/pos
   the thing does (`footprint`, `leaveNoTrace`, `_blueprints/`), a rename replaces the old
   name rather than keeping both (aliases are for words people bring from other generators),
   and the machine-facing parts stay plain (diagnostic codes, JSON keys, exit codes). Suggest the bigger renames before making them.
-- The palette is Ranger Station '76: pine `#233B2B`, burnt orange `#A23E20`, harvest gold
-  `#E8AF43`, avocado `#A9B66A` and map paper `#FFF3D6`. On pages (the starters, the dev
-  server's pages, sitesquatch.dev): soft white `#FAFAF7` in light mode and a slightly green
-  charcoal `#1B201D` in dark mode, with neutral body text (`#29332C`, `#E5E9E1`). Pine gives
-  headings and navigation their identity (`#D6E4C8` in dark mode), and the bright colors take
-  small areas: burnt orange for underlined links and selection markers (`#F0A17D` in dark
-  mode), avocado for selected navigation and code, harvest gold for callout borders. A narrow
-  four-color stripe (pine, burnt orange, gold, avocado, in equal widths) under the header
-  carries the retro theme in both modes. Navigation links are pine, not burnt orange. Gold and avocado are never text on a light page. Merchandise (stickers,
-  shirts) puts broad gold and avocado stripes behind the footprint, the trail patch. Small
-  sizes (the tab icon) use a map-paper footprint on a solid pine circle instead: the stripes
-  don't read at 16 pixels.
+- The palette is Ranger Station '76. Read `docs/palette.md` before choosing a color for a page,
+  a starter, a drawing or merchandise. Gold and avocado are never text on a light page.
 - Commands, hooks, plugin and option names, and summary labels take a themed name only when it
   describes the thing at least as well as the plain one (`leaveNoTrace` over `clean`,
   `footprint`); otherwise they stay literal.
