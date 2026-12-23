@@ -5,6 +5,7 @@ Black-box tests for ssqch: arguments in; files, standard output, standard error 
 ```sh
 cd tests/oracle && node --test                       # everything, with ssqch from its source (Node 24 or newer, no dependencies)
 node --test cli/init.test.js                         # one file
+node run.js                                         # CI's order and per-file times, with ssqch from source
 SSQCH_BIN=/path/to/node_modules/ssqch/bin/ssqch.js node --test   # another ssqch, such as an installed package
 ```
 
@@ -14,6 +15,7 @@ SSQCH_BIN=/path/to/node_modules/ssqch/bin/ssqch.js node --test   # another ssqch
 
 | Path | What it is |
 | --- | --- |
+| `run.js` | CI runs every `*.test.js` file four at a time, starting with `cli/serve.test.js` so its waits overlap the other tests. The log lists the slowest files first. |
 | `lib/ssqch.js` | Running ssqch (`ssqch`, `ssqchOk`, `ssqchFails`; `ssqchAsync` and `pool` for checks that don't depend on each other, run four at a time), temporary projects (`project`, `tempDir`, `write`, `read`), `expectedVersion()`, `hasCapability()` |
 | `lib/serve.js` | `ssqch serve` in the background (`start`, `serveSite`), `waitFor`, `changeAndWait`, raw HTTP (`httpGet`, `live`) |
 | `lib/sites.js` | The frozen sites: building in a copy, normalizing, snapshots |

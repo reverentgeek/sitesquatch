@@ -1,5 +1,5 @@
 // From crates/ssqch/tests/cli.rs.
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -485,578 +485,584 @@ test("serve_watches_includes_outside_the_input_and_linked_folders", async (t) =>
 	}
 });
 
-// While serving, an edit to one page's text renders that page
-// alone, and the image plugin asks for the other pages' pictures again (a replay of what they asked
-// when they last rendered), so prune and leaveNoTrace keep them, and the llms plugin its text. A
-// filter that notes each render
-// shows which pages rendered; the checked mode, that the output is what a clean build writes.
-test("serve_renders_only_the_page_whose_text_changed_and_keeps_the_others_pictures", async () => {
-	const dir = tempDir("serve-incremental");
-	const renders = path.join(tempDir("serve-incremental-renders"), "renders.log");
-	write(dir, {
-		"ssqch.config.js": `import fs from "node:fs";\nimport { imagePlugin } from "ssqch/image";\nimport { llmsPlugin } from "ssqch/llms";\nexport default { dirs: { input: "src", output: "dist" }, leaveNoTrace: true, templateFormats: ["njk"], filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } }, plugins: [imagePlugin({ formats: ["webp"], widths: [16], prune: true }), llmsPlugin({ full: true })] };\n`,
-		"src/cedar.njk": "---\ndate: 2026-01-01\n---\n<p>{{ \"cedar\" | noted }}</p><img src=\"/img/cedar.png\" alt=\"\">",
-		"src/stump.njk": "---\ndate: 2026-01-02\n---\n<p>{{ \"stump\" | noted }}</p><img src=\"/img/stump.svg\" alt=\"\">",
-		"src/img/stump.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><rect width=\"16\" height=\"16\"/></svg>",
-	});
-	fs.copyFileSync(path.join(FIXTURES, "cli/squatch.png"), path.join(dir, "src/img/cedar.png"));
-	const log = path.join(tempDir("serve-incremental-log"), "serve.log");
-	const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
-	try {
-		await waitFor(path.join(dir, "dist/stump/index.html"), "stump");
-		await waitFor(log, "Serving ");
-		const from = await quietLog(log);
-		const stumpCopies = () => fs.readdirSync(path.join(dir, "dist/img")).filter((name) => name.endsWith(".svg"));
-		assert.equal(stumpCopies().length, 1, fs.readdirSync(path.join(dir, "dist/img")).join(", "));
-		fs.writeFileSync(renders, "");
-		fs.appendFileSync(path.join(dir, "src/cedar.njk"), "<p>Four miles.</p>");
-		const said = await lastCheck(log, from);
-		assert.match(said, JUDGED);
-		// The clean build renders both pages too, in a process of its own: the rebuild's renders are
-		// the first process's lines.
-		const lines = fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" "));
-		const rebuilt = [...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, name]) => name))];
-		assert.deepEqual(rebuilt, ["cedar"], JSON.stringify(lines));
-		assert.equal(stumpCopies().length, 1, "the page not rendered kept its picture");
-		// And its text in llms-full.txt, which the llms plugin read from each page as it rendered.
-		assert.ok(fs.readFileSync(path.join(dir, "dist/llms-full.txt"), "utf8").includes("stump"));
-	} finally {
-		await server.stop();
-	}
-});
-
-// SSQCH_INCREMENTAL=0 turns it off: every rebuild renders every page, for a page that looks out of
-// date (right with it off, it's a bug in ssqch).
-test("serve_renders_every_page_with_SSQCH_INCREMENTAL_0", async () => {
-	const dir = tempDir("serve-incremental-off");
-	const renders = path.join(tempDir("serve-incremental-off-renders"), "renders.log");
-	write(dir, {
-		"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk"], filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } } };\n`,
-		"src/cedar.njk": "---\ndate: 2026-01-01\n---\n<p>{{ \"cedar\" | noted }}</p>",
-		"src/stump.njk": "---\ndate: 2026-01-02\n---\n<p>{{ \"stump\" | noted }}</p>",
-	});
-	const log = path.join(tempDir("serve-incremental-off-log"), "serve.log");
-	const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_INCREMENTAL: "0" } });
-	try {
-		await waitFor(log, "Serving ");
-		const from = await quietLog(log);
-		fs.writeFileSync(renders, "");
-		const said = readOr(log).length;
-		fs.appendFileSync(path.join(dir, "src/cedar.njk"), "<p>Four miles.</p>");
-		await waitFor(path.join(dir, "dist/cedar/index.html"), "Four miles.");
-		for (let i = 0; i < 200 && !/Serving /.test(readOr(log).slice(said)); i++) await sleep(25);
-		assert.deepEqual(fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" ")[1]).sort(), ["cedar", "stump"]);
-	} finally {
-		await server.stop();
-	}
-});
-
-// A page that reads collections renders again only when its last render read a changed page's
-// content (templateContent, an excerpt): a page that lists titles is taken as it was, and one that
-// prints the bodies, as a feed does, renders.
-test("serve_renders_again_only_the_collection_pages_that_read_the_changed_content", async () => {
-	const dir = tempDir("serve-incremental-reads");
-	const renders = path.join(tempDir("serve-incremental-reads-renders"), "renders.log");
-	write(dir, {
-		"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk"], filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } } };\n`,
-		"src/posts/posts.json": "{ \"tags\": \"posts\" }",
-		"src/posts/cedar.njk": "---\ntitle: Cedar Trail\ndate: 2026-01-01\n---\n<p>{{ \"cedar\" | noted }}</p>",
-		"src/posts/stump.njk": "---\ntitle: The stump\ndate: 2026-01-02\n---\n<p>{{ \"stump\" | noted }}</p>",
-		"src/titles.njk": "{{ \"titles\" | noted }}{% for p in collections.posts %}<li>{{ p.data.title }}</li>{% endfor %}",
-		"src/bodies.njk": "{{ \"bodies\" | noted }}{% for p in collections.posts %}<article>{{ p.templateContent | safe }}</article>{% endfor %}",
-	});
-	const log = path.join(tempDir("serve-incremental-reads-log"), "serve.log");
-	const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
-	try {
-		await waitFor(path.join(dir, "dist/bodies/index.html"), "stump");
-		await waitFor(log, "Serving ");
-		const from = await quietLog(log);
-		fs.writeFileSync(renders, "");
-		fs.appendFileSync(path.join(dir, "src/posts/cedar.njk"), "<p>Four miles.</p>");
-		const said = await lastCheck(log, from);
-		assert.match(said, JUDGED);
-		const lines = fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" "));
-		const rebuilt = [...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, name]) => name))];
-		assert.ok(rebuilt.includes("cedar") && rebuilt.includes("bodies") && !rebuilt.includes("titles"), JSON.stringify(rebuilt));
-		assert.ok(fs.readFileSync(path.join(dir, "dist/bodies/index.html"), "utf8").includes("Four miles."));
-	} finally {
-		await server.stop();
-	}
-});
-
-// A page with no date of its own takes its file's time, so an edit to its text alone moves its date:
-// a listing that shows it (or sorts by it) renders again, as it would for its front matter, and a
-// page that reads no collections doesn't.
-test("serve_renders_a_listing_again_when_an_undated_pages_text_moves_its_date", async () => {
-	const dir = tempDir("serve-incremental-undated");
-	const renders = path.join(tempDir("serve-incremental-undated-renders"), "renders.log");
-	write(dir, {
-		"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk"], filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } } };\n`,
-		"src/posts/posts.json": "{ \"tags\": \"posts\" }",
-		"src/posts/cedar.njk": "---\ntitle: Cedar Trail\n---\n<p>{{ \"cedar\" | noted }}</p>",
-		"src/titles.njk": "{{ \"titles\" | noted }}{% for p in collections.posts %}<li>{{ p.data.title }} {{ p.date.getTime() }}</li>{% endfor %}",
-		"src/about.njk": "---\ndate: 2026-01-01\n---\n<p>{{ \"about\" | noted }}</p>",
-	});
-	const old = new Date("2026-01-01T00:00:00Z");
-	fs.utimesSync(path.join(dir, "src/posts/cedar.njk"), old, old);
-	const log = path.join(tempDir("serve-incremental-undated-log"), "serve.log");
-	const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
-	try {
-		await waitFor(path.join(dir, "dist/titles/index.html"), String(old.getTime()));
-		await waitFor(log, "Serving ");
-		const from = await quietLog(log);
-		fs.writeFileSync(renders, "");
-		fs.appendFileSync(path.join(dir, "src/posts/cedar.njk"), "<p>Four miles.</p>");
-		const said = await lastCheck(log, from);
-		assert.match(said, JUDGED);
-		assert.ok(!fs.readFileSync(path.join(dir, "dist/titles/index.html"), "utf8").includes(String(old.getTime())));
-		const lines = fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" "));
-		const rebuilt = [...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, name]) => name))].sort();
-		assert.deepEqual(rebuilt, ["cedar", "titles"], JSON.stringify(lines));
-		// Its date was read while the listing rendered, so nothing more rendered: no note.
-		assert.doesNotMatch(readOr(log).slice(from), /has no date of its own/);
-	} finally {
-		await server.stop();
-	}
-});
-
-// A change to a page's front matter renders that page and every page whose last render read
-// collections, by anything: a listing's template, or a layout's filter of the site's own that reads
-// \`this.data.collections\`, which no template text names. A page that read none renders not at all.
-test("serve_renders_the_collection_readers_again_after_a_front_matter_edit", async () => {
-	const dir = tempDir("serve-incremental-front");
-	const renders = path.join(tempDir("serve-incremental-front-renders"), "renders.log");
-	write(dir, {
-		"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk"], filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; }, newest: function () { return this.data.collections.posts.at(-1).data.title; } } };\n`,
-		"src/_includes/side.njk": "<aside>{{ page.url | noted }} {{ \"\" | newest }}</aside>{{ content | safe }}",
-		"src/posts/posts.json": "{ \"tags\": \"posts\" }",
-		"src/posts/cedar.njk": "---\ntitle: Cedar Trail\ndate: 2026-01-02\n---\n<p>{{ \"cedar\" | noted }}</p>",
-		"src/posts/stump.njk": "---\ntitle: The stump\ndate: 2026-01-01\n---\n<p>{{ \"stump\" | noted }}</p>",
-		"src/titles.njk": "{{ \"titles\" | noted }}{% for p in collections.posts %}<li>{{ p.data.title }}</li>{% endfor %}",
-		"src/ranger.njk": "---\nlayout: side.njk\ndate: 2026-01-01\n---\n<p>Ranger station</p>",
-		"src/about.njk": "---\ndate: 2026-01-01\n---\n<p>{{ \"about\" | noted }}</p>",
-	});
-	const log = path.join(tempDir("serve-incremental-front-log"), "serve.log");
-	const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
-	try {
-		await waitFor(path.join(dir, "dist/ranger/index.html"), "Cedar Trail");
-		await waitFor(log, "Serving ");
-		const from = await quietLog(log);
-		fs.writeFileSync(renders, "");
-		const cedar = path.join(dir, "src/posts/cedar.njk");
-		fs.writeFileSync(cedar, fs.readFileSync(cedar, "utf8").replace("Cedar Trail", "Cedar Loop"));
-		const said = await lastCheck(log, from);
-		assert.match(said, JUDGED);
-		const lines = fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" "));
-		const rebuilt = [...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, name]) => name))].sort();
-		assert.deepEqual(rebuilt, ["/ranger/", "cedar", "titles"], JSON.stringify(lines));
-		assert.ok(fs.readFileSync(path.join(dir, "dist/ranger/index.html"), "utf8").includes("Cedar Loop"));
-	} finally {
-		await server.stop();
-	}
-});
-
-// A page that shows another page's body through a site's filter (\`this.data.collections\`, in a
-// layout, where no template text names collections) renders again when that body changes.
-test("serve_renders_a_page_whose_filter_read_the_changed_body", async () => {
-	const dir = tempDir("serve-incremental-filter-body");
-	write(dir, {
-		"ssqch.config.js": "export default { dirs: { input: \"src\", output: \"dist\" }, templateFormats: [\"njk\"], filters: { oldest: function () { return this.data.collections.posts[0].templateContent; } } };\n",
-		"src/_includes/side.njk": "<aside>{{ \"\" | oldest | safe }}</aside>{{ content | safe }}",
-		"src/posts/posts.json": "{ \"tags\": \"posts\" }",
-		"src/posts/stump.njk": "---\ntitle: The stump\ndate: 2026-01-01\n---\n<p>Stump</p>",
-		"src/ranger.njk": "---\nlayout: side.njk\ndate: 2026-01-01\n---\n<p>Ranger station</p>",
-	});
-	const log = path.join(tempDir("serve-incremental-filter-body-log"), "serve.log");
-	const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
-	try {
-		await waitFor(path.join(dir, "dist/ranger/index.html"), "Stump");
-		await waitFor(log, "Serving ");
-		const from = await quietLog(log);
-		fs.appendFileSync(path.join(dir, "src/posts/stump.njk"), "<p>Four miles.</p>");
-		const said = await lastCheck(log, from);
-		assert.match(said, JUDGED);
-		assert.ok(fs.readFileSync(path.join(dir, "dist/ranger/index.html"), "utf8").includes("Four miles."));
-	} finally {
-		await server.stop();
-	}
-});
-
-// A page a rebuild takes as it was says again what it said when it last rendered: its component
-// with no template is still warned about after an edit to another page, as a full rebuild would.
-test("serve_still_warns_about_a_page_it_took_as_it_was", async () => {
-	const dir = tempDir("serve-incremental-warned");
-	write(dir, {
-		"ssqch.config.js": "export default { dirs: { input: \"src\", output: \"dist\" }, templateFormats: [\"njk\"] };\n",
-		"src/cedar.njk": "---\ndate: 2026-01-01\n---\n<p>Cedar</p><TrailBadge>Open</TrailBadge>",
-		"src/stump.njk": "---\ndate: 2026-01-02\n---\n<p>Stump</p>",
-	});
-	const log = path.join(tempDir("serve-incremental-warned-log"), "serve.log");
-	const server = start(["serve", "--port", "0", "--root", dir], { logFile: log });
-	try {
-		await waitFor(log, "Serving ");
-		const from = await quietLog(log);
-		assert.match(readOr(log), /<TrailBadge>/);
-		const said = readOr(log).length;
-		fs.appendFileSync(path.join(dir, "src/stump.njk"), "<p>Four miles.</p>");
-		// The rebuild's lines, whichever file it names first (Windows names the folder too).
-		let after = "";
-		for (let i = 0; i < 400 && !/Fresh tracks in [\s\S]*Serving /.test(after); i++) {
-			await sleep(25);
-			after = readOr(log).slice(said);
-		}
-		assert.match(after, /<TrailBadge>` in (\.\/)?src\/cedar\.njk/);
-	} finally {
-		await server.stop();
-	}
-});
-
-// A page that includes a file from beside it (EJS's \`include("./part.ejs")\`, Liquid's
-// \`include_relative\`), when that file is a page too, renders again when the file's text changes.
-for (const [engine, files, part] of [
-	["ejs", { "src/a.ejs": "---\ndate: 2026-01-01\n---\n<p>A</p><%- include('./part.ejs') %>", "src/part.ejs": "---\ndate: 2026-01-01\n---\n<p>Part</p>" }, "src/part.ejs"],
-	["liquid", { "src/a.liquid": "---\ndate: 2026-01-01\n---\n<p>A</p>{% include_relative part.md %}", "src/part.md": "---\ndate: 2026-01-01\n---\nPart" }, "src/part.md"],
-]) {
-	test(`serve_renders_a_page_again_when_a_file_it_includes_from_beside_it_changes_${engine}`, async () => {
-		const dir = tempDir(`serve-incremental-beside-${engine}`);
-		write(dir, { "ssqch.config.js": "export default { dirs: { input: \"src\", output: \"dist\" }, templateFormats: [\"ejs\", \"liquid\", \"md\"] };\n", ...files });
-		const log = path.join(tempDir(`serve-incremental-beside-${engine}-log`), "serve.log");
+// Each test has its own site, port, and log. Run two at a time so their waits for file
+// changes overlap, including the three seconds of quiet Windows needs.
+describe("incremental rebuilds", { concurrency: 2 }, () => {
+	// While serving, an edit to one page's text renders that page
+	// alone, and the image plugin asks for the other pages' pictures again (a replay of what they asked
+	// when they last rendered), so prune and leaveNoTrace keep them, and the llms plugin its text. A
+	// filter that notes each render
+	// shows which pages rendered; the checked mode, that the output is what a clean build writes.
+	test("serve_renders_only_the_page_whose_text_changed_and_keeps_the_others_pictures", async () => {
+		const dir = tempDir("serve-incremental");
+		const renders = path.join(tempDir("serve-incremental-renders"), "renders.log");
+		write(dir, {
+			"ssqch.config.js": `import fs from "node:fs";\nimport { imagePlugin } from "ssqch/image";\nimport { llmsPlugin } from "ssqch/llms";\nexport default { dirs: { input: "src", output: "dist" }, leaveNoTrace: true, templateFormats: ["njk"], filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } }, plugins: [imagePlugin({ formats: ["webp"], widths: [16], prune: true }), llmsPlugin({ full: true })] };\n`,
+			"src/cedar.njk": "---\ndate: 2026-01-01\n---\n<p>{{ \"cedar\" | noted }}</p><img src=\"/img/cedar.png\" alt=\"\">",
+			"src/stump.njk": "---\ndate: 2026-01-02\n---\n<p>{{ \"stump\" | noted }}</p><img src=\"/img/stump.svg\" alt=\"\">",
+			"src/img/stump.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><rect width=\"16\" height=\"16\"/></svg>",
+		});
+		fs.copyFileSync(path.join(FIXTURES, "cli/squatch.png"), path.join(dir, "src/img/cedar.png"));
+		const log = path.join(tempDir("serve-incremental-log"), "serve.log");
 		const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
 		try {
+			await waitFor(path.join(dir, "dist/stump/index.html"), "stump");
 			await waitFor(log, "Serving ");
-		const from = await quietLog(log);
-			fs.appendFileSync(path.join(dir, part), "\n\nFour miles.\n");
+			const from = await quietLog(log);
+			const stumpCopies = () => fs.readdirSync(path.join(dir, "dist/img")).filter((name) => name.endsWith(".svg"));
+			assert.equal(stumpCopies().length, 1, fs.readdirSync(path.join(dir, "dist/img")).join(", "));
+			fs.writeFileSync(renders, "");
+			fs.appendFileSync(path.join(dir, "src/cedar.njk"), "<p>Four miles.</p>");
 			const said = await lastCheck(log, from);
 			assert.match(said, JUDGED);
-			assert.ok(fs.readFileSync(path.join(dir, "dist/a/index.html"), "utf8").includes("Four miles."));
+			// The clean build renders both pages too, in a process of its own: the rebuild's renders are
+			// the first process's lines.
+			const lines = fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" "));
+			const rebuilt = [...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, name]) => name))];
+			assert.deepEqual(rebuilt, ["cedar"], JSON.stringify(lines));
+			assert.equal(stumpCopies().length, 1, "the page not rendered kept its picture");
+			// And its text in llms-full.txt, which the llms plugin read from each page as it rendered.
+			assert.ok(fs.readFileSync(path.join(dir, "dist/llms-full.txt"), "utf8").includes("stump"));
 		} finally {
 			await server.stop();
 		}
 	});
-}
 
-// A page that shows another page's file through the site's own code (a filter that reads it with
-// `fs`, the dev server's decision 3) renders again when that file's text changes: the builder
-// hears the read (`src/serve/site-reads.ts`). By `fs`'s default export, a named import, and
-// `fs/promises` in an async filter.
-for (const [name, config] of [
-	["default_import", `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk", "md"], filters: { snippet: (file) => fs.readFileSync("src/snippets/" + file + ".md", "utf8") } };\n`],
-	["named_import", `import { readFileSync } from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk", "md"], filters: { snippet: (file) => readFileSync("src/snippets/" + file + ".md", "utf8") } };\n`],
-	["promises", `import { readFile } from "node:fs/promises";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk", "md"], filters: { snippet: async (file) => readFile("src/snippets/" + file + ".md", "utf8") } };\n`],
-]) {
-	test(`serve_renders_a_page_again_when_its_code_read_a_changed_page_${name}`, async () => {
-		const dir = tempDir(`serve-incremental-fs-${name}`);
+	// SSQCH_INCREMENTAL=0 turns it off: every rebuild renders every page, for a page that looks out of
+	// date (right with it off, it's a bug in ssqch).
+	test("serve_renders_every_page_with_SSQCH_INCREMENTAL_0", async () => {
+		const dir = tempDir("serve-incremental-off");
+		const renders = path.join(tempDir("serve-incremental-off-renders"), "renders.log");
 		write(dir, {
-			"ssqch.config.js": config,
-			"src/snippets/install.md": "---\ntitle: Install\ndate: 2026-01-01\n---\nPack the trail mix.\n",
-			"src/guide.njk": "---\ndate: 2026-01-01\n---\n<pre>{{ \"install\" | snippet }}</pre>",
-		});
-		const log = path.join(tempDir(`serve-incremental-fs-${name}-log`), "serve.log");
-		const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
-		try {
-			await waitFor(log, "Serving ");
-			const from = await quietLog(log);
-			fs.appendFileSync(path.join(dir, "src/snippets/install.md"), "Four miles.\n");
-			assert.match(await lastCheck(log, from), JUDGED);
-			assert.ok(fs.readFileSync(path.join(dir, "dist/guide/index.html"), "utf8").includes("Four miles."));
-		} finally {
-			await server.stop();
-		}
-	});
-}
-
-// A page whose code lists a folder (`readdirSync`) renders again when a page comes to that folder,
-// though it reads no collection.
-test("serve_renders_a_page_again_when_a_folder_its_code_listed_gains_a_page", async () => {
-	const dir = tempDir("serve-incremental-fs-listing");
-	write(dir, {
-		"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk", "md"], filters: { trails: () => fs.readdirSync("src/trails").sort().join(", ") } };\n`,
-		"src/trails/cedar.md": "---\ntitle: Cedar\ndate: 2026-01-01\n---\nCedar.\n",
-		"src/index.njk": "---\ndate: 2026-01-01\n---\n<p>{{ \"\" | trails }}</p>",
-	});
-	const log = path.join(tempDir("serve-incremental-fs-listing-log"), "serve.log");
-	const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
-	try {
-		await waitFor(log, "Serving ");
-		const from = await quietLog(log);
-		fs.writeFileSync(path.join(dir, "src/trails/old-growth.md"), "---\ntitle: Old Growth\ndate: 2026-01-02\n---\nOld Growth.\n");
-		assert.match(await lastCheck(log, from), JUDGED);
-		assert.ok(fs.readFileSync(path.join(dir, "dist/index.html"), "utf8").includes("old-growth.md"));
-	} finally {
-		await server.stop();
-	}
-});
-
-// A page added, or a page deleted, renders the new page and the pages that read collections, as
-// a front matter edit does: the others show nothing of it.
-test("serve_renders_only_the_collection_readers_for_a_page_added_or_deleted", async () => {
-	const dir = tempDir("serve-incremental-added");
-	const renders = path.join(tempDir("serve-incremental-added-renders"), "renders.log");
-	write(dir, {
-		"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk"], filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } } };\n`,
-		"src/posts/posts.json": "{ \"tags\": \"posts\" }",
-		"src/posts/cedar.njk": "---\ntitle: Cedar Trail\ndate: 2026-01-01\n---\n<p>{{ \"cedar\" | noted }}</p>",
-		"src/titles.njk": "{{ \"titles\" | noted }}{% for p in collections.posts %}<li>{{ p.data.title }}</li>{% endfor %}",
-		"src/about.njk": "---\ndate: 2026-01-01\n---\n<p>{{ \"about\" | noted }}</p>",
-	});
-	const log = path.join(tempDir("serve-incremental-added-log"), "serve.log");
-	const timeline = path.join(tempDir("serve-incremental-added-timeline"), "times.jsonl");
-	const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1", SSQCH_SERVE_TIMELINE: timeline } });
-	// What each rebuild rendered and why, and what the server said, for a failure's message.
-	const why = (from) => JSON.stringify(readOr(timeline).split("\n").filter(Boolean).flatMap((line) => { try { const t = JSON.parse(line); return t.kind === "rebuild" ? [[t.file, t.builder?.rendered]] : []; } catch { return []; } })) + "\n" + readOr(log).slice(from);
-	const rebuilt = () => {
-		const lines = fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" "));
-		return [...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, name]) => name))].sort();
-	};
-	try {
-		await waitFor(log, "Serving ");
-		const from = await quietLog(log);
-		fs.writeFileSync(renders, "");
-		let said = readOr(log).length;
-		fs.writeFileSync(path.join(dir, "src/posts/stump.njk"), "---\ntitle: The stump\ndate: 2026-01-02\n---\n<p>{{ \"stump\" | noted }}</p>");
-		assert.match(await lastCheck(log, said), JUDGED);
-		assert.deepEqual(rebuilt(), ["stump", "titles"], why(from));
-		assert.ok(fs.readFileSync(path.join(dir, "dist/titles/index.html"), "utf8").includes("The stump"));
-		await sleep(500);
-		fs.writeFileSync(renders, "");
-		said = readOr(log).length;
-		fs.rmSync(path.join(dir, "src/posts/stump.njk"));
-		assert.match(await lastCheck(log, said), JUDGED);
-		assert.deepEqual(rebuilt(), ["titles"], why(said));
-		assert.ok(!fs.readFileSync(path.join(dir, "dist/titles/index.html"), "utf8").includes("The stump"));
-	} finally {
-		await server.stop();
-	}
-});
-
-// Data with a function in it (a directory data file's \`computed\`) still lets a rebuild render only
-// the page whose text changed: the same function object is the same code.
-test("serve_renders_only_the_changed_page_when_the_data_has_a_function", async () => {
-	const dir = tempDir("serve-incremental-function");
-	const renders = path.join(tempDir("serve-incremental-function-renders"), "renders.log");
-	write(dir, {
-		"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk"], filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } } };\n`,
-		"src/trails/trails.data.js": "export default { computed: { shout: (data) => String(data.title).toUpperCase() } };\n",
-		"src/trails/cedar.njk": "---\ntitle: Cedar Trail\ndate: 2026-01-01\n---\n<p>{{ \"cedar\" | noted }} {{ shout }}</p>",
-		"src/trails/stump.njk": "---\ntitle: The stump\ndate: 2026-01-02\n---\n<p>{{ \"stump\" | noted }} {{ shout }}</p>",
-	});
-	const log = path.join(tempDir("serve-incremental-function-log"), "serve.log");
-	const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
-	try {
-		await waitFor(path.join(dir, "dist/trails/stump/index.html"), "THE STUMP");
-		await waitFor(log, "Serving ");
-		const from = await quietLog(log);
-		fs.writeFileSync(renders, "");
-		fs.appendFileSync(path.join(dir, "src/trails/cedar.njk"), "<p>Four miles.</p>");
-		const said = await lastCheck(log, from);
-		assert.match(said, JUDGED);
-		const lines = fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" "));
-		assert.deepEqual([...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, name]) => name))], ["cedar"], JSON.stringify(lines));
-	} finally {
-		await server.stop();
-	}
-});
-
-test("serve_hears_a_new_data_file_beside_a_kept_template", async () => {
-	const dir = tempDir("serve-new-page-data");
-	write(dir, {
-		"ssqch.config.js": 'export default { dirs: { input: "src", output: "dist" } };',
-		"src/index.jinja": '{{ snack | default("none") }}',
-	});
-	const { server } = await serveSite(dir, [], { env: { SSQCH_CHECK_REBUILDS: "1" } });
-	try {
-		const log = path.join(dir, "serve.log");
-		const page = path.join(dir, "dist/index.html");
-		assert.equal(readOr(page), "none");
-		const from = await quietLog(log);
-		write(dir, { "src/index.data.json": '{"snack":"Pine Cone Crunch"}' });
-		assert.match(await lastCheck(log, from), JUDGED);
-		assert.equal(readOr(page), "Pine Cone Crunch");
-	} finally {
-		await server.stop();
-	}
-});
-
-test("serve_follows_template_content_through_another_page_in_either_order", async () => {
-	const dir = tempDir("serve-read-chain");
-	const post = (text) => `---\ndate: 2026-01-01\ntags: [posts]\n---\n${text}`;
-	const list = "{{ collections.digest[0].templateContent | safe }}";
-	write(dir, {
-		"ssqch.config.js": 'export default { dirs: { input: "src", output: "dist" } };',
-		"src/cedar.jinja": post("Pine"),
-		"src/digest.jinja": "---\ntags: [digest]\n---\nDigest {{ collections.posts[0].templateContent | safe }}",
-		"src/first.jinja": list,
-		"src/archive.jinja": list,
-	});
-	const { server } = await serveSite(dir, [], { env: { SSQCH_CHECK_REBUILDS: "1" } });
-	try {
-		const log = path.join(dir, "serve.log");
-		for (const text of ["Cedar", "Old growth"]) {
-			const from = await quietLog(log);
-			write(dir, { "src/cedar.jinja": post(text) });
-			assert.match(await lastCheck(log, from), JUDGED);
-			for (const page of ["archive", "digest", "first"]) assert.equal(readOr(path.join(dir, "dist", page, "index.html")), `Digest ${text}`);
-		}
-	} finally {
-		await server.stop();
-	}
-});
-
-// A page with a data file of its own is made again every build; when it comes out with the same
-// bytes and data, it isn't rendered for an edit to another page.
-test("serve_takes_a_page_with_its_own_data_file_as_it_was", async () => {
-	const dir = tempDir("serve-incremental-own-data");
-	const renders = path.join(tempDir("serve-incremental-own-data-renders"), "renders.log");
-	write(dir, {
-		"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk"], filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } } };\n`,
-		"src/cedar.njk": "---\ndate: 2026-01-01\n---\n<p>{{ \"cedar\" | noted }} {{ miles }}</p>",
-		"src/cedar.data.js": "export default { miles: 4, computed: { trail: (data) => data.miles + \" miles\" } };\n",
-		"src/stump.njk": "---\ndate: 2026-01-02\n---\n<p>{{ \"stump\" | noted }}</p>",
-	});
-	const log = path.join(tempDir("serve-incremental-own-data-log"), "serve.log");
-	const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
-	try {
-		await waitFor(log, "Serving ");
-		const from = await quietLog(log);
-		fs.writeFileSync(renders, "");
-		fs.appendFileSync(path.join(dir, "src/stump.njk"), "<p>Four miles.</p>");
-		assert.match(await lastCheck(log, from), JUDGED);
-		const lines = fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" "));
-		assert.deepEqual([...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, name]) => name))], ["stump"], JSON.stringify(lines));
-	} finally {
-		await server.stop();
-	}
-});
-
-// An afterBuild hook of the site's own renders every page on every rebuild, unless it says it
-// reads only the output (\`{ run, reads: "output" }\`, a function or a command).
-for (const [name, hook, rendered] of [
-	["a bare hook", "() => {}", ["cedar", "stump"]],
-	["a function that reads only the output", "{ run: () => {}, reads: \"output\" }", ["cedar"]],
-	["a command that reads only the output", "{ run: \"node -e 0\", reads: \"output\" }", ["cedar"]],
-]) {
-	test(`serve_renders_${rendered.length > 1 ? "every_page" : "only_the_changed_page"}_with_${name.replace(/ /g, "_")}`, async () => {
-		const dir = tempDir("serve-incremental-hook");
-		const renders = path.join(tempDir("serve-incremental-hook-renders"), "renders.log");
-		write(dir, {
-			"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk"], afterBuild: ${hook}, filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } } };\n`,
+			"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk"], filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } } };\n`,
 			"src/cedar.njk": "---\ndate: 2026-01-01\n---\n<p>{{ \"cedar\" | noted }}</p>",
 			"src/stump.njk": "---\ndate: 2026-01-02\n---\n<p>{{ \"stump\" | noted }}</p>",
 		});
-		const log = path.join(tempDir("serve-incremental-hook-log"), "serve.log");
-		const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
+		const log = path.join(tempDir("serve-incremental-off-log"), "serve.log");
+		const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_INCREMENTAL: "0" } });
 		try {
 			await waitFor(log, "Serving ");
 			const from = await quietLog(log);
 			fs.writeFileSync(renders, "");
+			const said = readOr(log).length;
 			fs.appendFileSync(path.join(dir, "src/cedar.njk"), "<p>Four miles.</p>");
-			assert.match(await lastCheck(log, from), JUDGED);
-			const lines = fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" "));
-			assert.deepEqual([...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, n]) => n))].sort(), rendered, JSON.stringify(lines));
+			await waitFor(path.join(dir, "dist/cedar/index.html"), "Four miles.");
+			for (let i = 0; i < 200 && !/Serving /.test(readOr(log).slice(said)); i++) await sleep(25);
+			assert.deepEqual(fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" ")[1]).sort(), ["cedar", "stump"]);
 		} finally {
 			await server.stop();
 		}
 	});
-}
 
-// A page with no date of its own has its file's time, which a save moves. The pages that showed its
-// date render again, and a list of titles doesn't; a collection of the site's own that sorts by
-// dates read them before any page rendered, so every page that reads collections renders.
-for (const [name, config, listing, rendered] of [
-	["a list of titles", "", "{% for p in collections.posts %}<li>{{ p.data.title }}</li>{% endfor %}", ["cedar"]],
-	["a list of dates", "", "{% for p in collections.posts %}<li>{{ p.date.getTime() }}</li>{% endfor %}", ["cedar", "listing"]],
-	["a collection sorted by date", "collections: { newest: (pages) => pages.byTag(\"posts\").sort((a, b) => b.date - a.date) }, ", "{% for p in collections.newest %}<li>{{ p.data.title }}</li>{% endfor %}", ["cedar", "listing"]],
-]) {
-	test(`serve_renders_for_an_undated_pages_moved_date_${name.replace(/ /g, "_")}`, async () => {
-		const dir = tempDir("serve-incremental-dates");
-		const renders = path.join(tempDir("serve-incremental-dates-renders"), "renders.log");
+	// A page that reads collections renders again only when its last render read a changed page's
+	// content (templateContent, an excerpt): a page that lists titles is taken as it was, and one that
+	// prints the bodies, as a feed does, renders.
+	test("serve_renders_again_only_the_collection_pages_that_read_the_changed_content", async () => {
+		const dir = tempDir("serve-incremental-reads");
+		const renders = path.join(tempDir("serve-incremental-reads-renders"), "renders.log");
 		write(dir, {
-			"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk"], ${config}filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } } };\n`,
+			"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk"], filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } } };\n`,
 			"src/posts/posts.json": "{ \"tags\": \"posts\" }",
-			"src/posts/cedar.njk": "---\ntitle: Cedar Trail\n---\n<p>{{ \"cedar\" | noted }}</p>",
+			"src/posts/cedar.njk": "---\ntitle: Cedar Trail\ndate: 2026-01-01\n---\n<p>{{ \"cedar\" | noted }}</p>",
 			"src/posts/stump.njk": "---\ntitle: The stump\ndate: 2026-01-02\n---\n<p>{{ \"stump\" | noted }}</p>",
-			"src/listing.njk": `{{ "listing" | noted }}${listing}`,
+			"src/titles.njk": "{{ \"titles\" | noted }}{% for p in collections.posts %}<li>{{ p.data.title }}</li>{% endfor %}",
+			"src/bodies.njk": "{{ \"bodies\" | noted }}{% for p in collections.posts %}<article>{{ p.templateContent | safe }}</article>{% endfor %}",
 		});
-		const old = new Date("2026-01-01T00:00:00Z");
-		fs.utimesSync(path.join(dir, "src/posts/cedar.njk"), old, old);
-		const log = path.join(tempDir("serve-incremental-dates-log"), "serve.log");
+		const log = path.join(tempDir("serve-incremental-reads-log"), "serve.log");
 		const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
 		try {
+			await waitFor(path.join(dir, "dist/bodies/index.html"), "stump");
 			await waitFor(log, "Serving ");
 			const from = await quietLog(log);
 			fs.writeFileSync(renders, "");
 			fs.appendFileSync(path.join(dir, "src/posts/cedar.njk"), "<p>Four miles.</p>");
-			assert.match(await lastCheck(log, from), JUDGED);
+			const said = await lastCheck(log, from);
+			assert.match(said, JUDGED);
 			const lines = fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" "));
-			assert.deepEqual([...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, n]) => n))].sort(), rendered, JSON.stringify(lines));
-			// Only when the site's code read the date before the pages rendered does it cost every
-			// reader, and the server says so, with the option that stops it.
-			const note = /note: (\.\/)?src\/posts\/cedar\.njk has no date of its own, so its date is its file's time, which the save moved, and the site's code read it before the pages rendered \(a collection sorted by date, computed data\): the 1 page that read collections rendered again\. `dateFallback: "git"`/;
-			if (config) assert.match(readOr(log).slice(from), note);
-			else assert.doesNotMatch(readOr(log).slice(from), /has no date of its own/);
+			const rebuilt = [...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, name]) => name))];
+			assert.ok(rebuilt.includes("cedar") && rebuilt.includes("bodies") && !rebuilt.includes("titles"), JSON.stringify(rebuilt));
+			assert.ok(fs.readFileSync(path.join(dir, "dist/bodies/index.html"), "utf8").includes("Four miles."));
 		} finally {
 			await server.stop();
 		}
 	});
-}
 
-// A rebuild that failed renders nothing for the pages it was given, so the next rebuild doesn't take
-// them as the last build wrote them: a page broken in one save is still broken after a save to
-// another page, as a clean build would say.
-test("serve_keeps_failing_for_a_broken_page_after_an_edit_to_another", async () => {
-	const dir = tempDir("serve-incremental-failed");
-	write(dir, {
-		"ssqch.config.js": "export default { dirs: { input: \"src\", output: \"dist\" }, templateFormats: [\"njk\"] };\n",
-		"src/cedar.njk": "---\ndate: 2026-01-01\n---\n<p>Cedar</p>",
-		"src/stump.njk": "---\ndate: 2026-01-02\n---\n<p>Stump</p>",
-	});
-	const log = path.join(tempDir("serve-incremental-failed-log"), "serve.log");
-	const server = start(["serve", "--port", "0", "--root", dir], { logFile: log });
-	try {
-		await waitFor(log, "Serving ");
-		const from = await quietLog(log);
-		fs.appendFileSync(path.join(dir, "src/cedar.njk"), "{{ \"x\" | noSuchFilter }}");
-		await waitFor(log, "noSuchFilter");
-		const said = readOr(log).length;
-		fs.appendFileSync(path.join(dir, "src/stump.njk"), "<p>Four miles.</p>");
-		// The rebuild's outcome, whichever file it names first (Windows names the folder too): its
-		// error again, or a summary it shouldn't have.
-		let after = "";
-		for (let i = 0; i < 400 && !/Fresh tracks in [\s\S]*(Built in|noSuchFilter)/.test(after); i++) {
-			await sleep(25);
-			after = readOr(log).slice(said);
+	// A page with no date of its own takes its file's time, so an edit to its text alone moves its date:
+	// a listing that shows it (or sorts by it) renders again, as it would for its front matter, and a
+	// page that reads no collections doesn't.
+	test("serve_renders_a_listing_again_when_an_undated_pages_text_moves_its_date", async () => {
+		const dir = tempDir("serve-incremental-undated");
+		const renders = path.join(tempDir("serve-incremental-undated-renders"), "renders.log");
+		write(dir, {
+			"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk"], filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } } };\n`,
+			"src/posts/posts.json": "{ \"tags\": \"posts\" }",
+			"src/posts/cedar.njk": "---\ntitle: Cedar Trail\n---\n<p>{{ \"cedar\" | noted }}</p>",
+			"src/titles.njk": "{{ \"titles\" | noted }}{% for p in collections.posts %}<li>{{ p.data.title }} {{ p.date.getTime() }}</li>{% endfor %}",
+			"src/about.njk": "---\ndate: 2026-01-01\n---\n<p>{{ \"about\" | noted }}</p>",
+		});
+		const old = new Date("2026-01-01T00:00:00Z");
+		fs.utimesSync(path.join(dir, "src/posts/cedar.njk"), old, old);
+		const log = path.join(tempDir("serve-incremental-undated-log"), "serve.log");
+		const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
+		try {
+			await waitFor(path.join(dir, "dist/titles/index.html"), String(old.getTime()));
+			await waitFor(log, "Serving ");
+			const from = await quietLog(log);
+			fs.writeFileSync(renders, "");
+			fs.appendFileSync(path.join(dir, "src/posts/cedar.njk"), "<p>Four miles.</p>");
+			const said = await lastCheck(log, from);
+			assert.match(said, JUDGED);
+			assert.ok(!fs.readFileSync(path.join(dir, "dist/titles/index.html"), "utf8").includes(String(old.getTime())));
+			const lines = fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" "));
+			const rebuilt = [...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, name]) => name))].sort();
+			assert.deepEqual(rebuilt, ["cedar", "titles"], JSON.stringify(lines));
+			// Its date was read while the listing rendered, so nothing more rendered: no note.
+			assert.doesNotMatch(readOr(log).slice(from), /has no date of its own/);
+		} finally {
+			await server.stop();
 		}
-		assert.match(after, /noSuchFilter/);
-		assert.doesNotMatch(after, /Built in/);
-	} finally {
-		await server.stop();
-	}
-});
-
-test("serve_rechecks_a_data_schema_when_its_file_is_fixed", async () => {
-	const dir = tempDir("serve-data-schema");
-	const catalog = "src/_data/catalog.yml";
-	write(dir, {
-		"ssqch.config.js": "export default { dirs: { input: 'src', output: 'dist' }, schemas: { catalog: { data: 'catalog', fields: { price: 'number' } } } };\n",
-		[catalog]: "price: 3\n",
-		"src/index.jinja": "<p>{{ catalog.price }}</p>\n",
 	});
-	const log = path.join(tempDir("serve-data-schema-log"), "serve.log");
-	const server = start(["serve", "--port", "0", "--root", dir], { logFile: log });
-	try {
-		await waitFor(log, "Serving ");
-		const bad = await quietLog(log);
-		write(dir, { [catalog]: "price: sold out\n" });
-		const failure = await waitAfter(log, bad, "must be a number");
-		assert.match(failure, /src\/_data\/catalog\.yml/);
-		assert.match(readOr(path.join(dir, "dist/index.html")), /<p>3<\/p>/);
-		const fix = await quietLog(log);
-		write(dir, { [catalog]: "price: 4\n" });
-		await waitAfter(log, fix, "Built in");
-		assert.match(readOr(path.join(dir, "dist/index.html")), /<p>4<\/p>/);
-	} finally {
-		await server.stop();
+
+	// A change to a page's front matter renders that page and every page whose last render read
+	// collections, by anything: a listing's template, or a layout's filter of the site's own that reads
+	// \`this.data.collections\`, which no template text names. A page that read none renders not at all.
+	test("serve_renders_the_collection_readers_again_after_a_front_matter_edit", async () => {
+		const dir = tempDir("serve-incremental-front");
+		const renders = path.join(tempDir("serve-incremental-front-renders"), "renders.log");
+		write(dir, {
+			"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk"], filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; }, newest: function () { return this.data.collections.posts.at(-1).data.title; } } };\n`,
+			"src/_includes/side.njk": "<aside>{{ page.url | noted }} {{ \"\" | newest }}</aside>{{ content | safe }}",
+			"src/posts/posts.json": "{ \"tags\": \"posts\" }",
+			"src/posts/cedar.njk": "---\ntitle: Cedar Trail\ndate: 2026-01-02\n---\n<p>{{ \"cedar\" | noted }}</p>",
+			"src/posts/stump.njk": "---\ntitle: The stump\ndate: 2026-01-01\n---\n<p>{{ \"stump\" | noted }}</p>",
+			"src/titles.njk": "{{ \"titles\" | noted }}{% for p in collections.posts %}<li>{{ p.data.title }}</li>{% endfor %}",
+			"src/ranger.njk": "---\nlayout: side.njk\ndate: 2026-01-01\n---\n<p>Ranger station</p>",
+			"src/about.njk": "---\ndate: 2026-01-01\n---\n<p>{{ \"about\" | noted }}</p>",
+		});
+		const log = path.join(tempDir("serve-incremental-front-log"), "serve.log");
+		const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
+		try {
+			await waitFor(path.join(dir, "dist/ranger/index.html"), "Cedar Trail");
+			await waitFor(log, "Serving ");
+			const from = await quietLog(log);
+			fs.writeFileSync(renders, "");
+			const cedar = path.join(dir, "src/posts/cedar.njk");
+			fs.writeFileSync(cedar, fs.readFileSync(cedar, "utf8").replace("Cedar Trail", "Cedar Loop"));
+			const said = await lastCheck(log, from);
+			assert.match(said, JUDGED);
+			const lines = fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" "));
+			const rebuilt = [...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, name]) => name))].sort();
+			assert.deepEqual(rebuilt, ["/ranger/", "cedar", "titles"], JSON.stringify(lines));
+			assert.ok(fs.readFileSync(path.join(dir, "dist/ranger/index.html"), "utf8").includes("Cedar Loop"));
+		} finally {
+			await server.stop();
+		}
+	});
+
+	// A page that shows another page's body through a site's filter (\`this.data.collections\`, in a
+	// layout, where no template text names collections) renders again when that body changes.
+	test("serve_renders_a_page_whose_filter_read_the_changed_body", async () => {
+		const dir = tempDir("serve-incremental-filter-body");
+		write(dir, {
+			"ssqch.config.js": "export default { dirs: { input: \"src\", output: \"dist\" }, templateFormats: [\"njk\"], filters: { oldest: function () { return this.data.collections.posts[0].templateContent; } } };\n",
+			"src/_includes/side.njk": "<aside>{{ \"\" | oldest | safe }}</aside>{{ content | safe }}",
+			"src/posts/posts.json": "{ \"tags\": \"posts\" }",
+			"src/posts/stump.njk": "---\ntitle: The stump\ndate: 2026-01-01\n---\n<p>Stump</p>",
+			"src/ranger.njk": "---\nlayout: side.njk\ndate: 2026-01-01\n---\n<p>Ranger station</p>",
+		});
+		const log = path.join(tempDir("serve-incremental-filter-body-log"), "serve.log");
+		const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
+		try {
+			await waitFor(path.join(dir, "dist/ranger/index.html"), "Stump");
+			await waitFor(log, "Serving ");
+			const from = await quietLog(log);
+			fs.appendFileSync(path.join(dir, "src/posts/stump.njk"), "<p>Four miles.</p>");
+			const said = await lastCheck(log, from);
+			assert.match(said, JUDGED);
+			assert.ok(fs.readFileSync(path.join(dir, "dist/ranger/index.html"), "utf8").includes("Four miles."));
+		} finally {
+			await server.stop();
+		}
+	});
+
+	// A page a rebuild takes as it was says again what it said when it last rendered: its component
+	// with no template is still warned about after an edit to another page, as a full rebuild would.
+	test("serve_still_warns_about_a_page_it_took_as_it_was", async () => {
+		const dir = tempDir("serve-incremental-warned");
+		write(dir, {
+			"ssqch.config.js": "export default { dirs: { input: \"src\", output: \"dist\" }, templateFormats: [\"njk\"] };\n",
+			"src/cedar.njk": "---\ndate: 2026-01-01\n---\n<p>Cedar</p><TrailBadge>Open</TrailBadge>",
+			"src/stump.njk": "---\ndate: 2026-01-02\n---\n<p>Stump</p>",
+		});
+		const log = path.join(tempDir("serve-incremental-warned-log"), "serve.log");
+		const server = start(["serve", "--port", "0", "--root", dir], { logFile: log });
+		try {
+			await waitFor(log, "Serving ");
+			const from = await quietLog(log);
+			assert.match(readOr(log), /<TrailBadge>/);
+			const said = readOr(log).length;
+			fs.appendFileSync(path.join(dir, "src/stump.njk"), "<p>Four miles.</p>");
+			// The rebuild's lines, whichever file it names first (Windows names the folder too).
+			let after = "";
+			for (let i = 0; i < 400 && !/Fresh tracks in [\s\S]*Serving /.test(after); i++) {
+				await sleep(25);
+				after = readOr(log).slice(said);
+			}
+			assert.match(after, /<TrailBadge>` in (\.\/)?src\/cedar\.njk/);
+		} finally {
+			await server.stop();
+		}
+	});
+
+	// A page that includes a file from beside it (EJS's \`include("./part.ejs")\`, Liquid's
+	// \`include_relative\`), when that file is a page too, renders again when the file's text changes.
+	for (const [engine, files, part] of [
+		["ejs", { "src/a.ejs": "---\ndate: 2026-01-01\n---\n<p>A</p><%- include('./part.ejs') %>", "src/part.ejs": "---\ndate: 2026-01-01\n---\n<p>Part</p>" }, "src/part.ejs"],
+		["liquid", { "src/a.liquid": "---\ndate: 2026-01-01\n---\n<p>A</p>{% include_relative part.md %}", "src/part.md": "---\ndate: 2026-01-01\n---\nPart" }, "src/part.md"],
+	]) {
+		test(`serve_renders_a_page_again_when_a_file_it_includes_from_beside_it_changes_${engine}`, async () => {
+			const dir = tempDir(`serve-incremental-beside-${engine}`);
+			write(dir, { "ssqch.config.js": "export default { dirs: { input: \"src\", output: \"dist\" }, templateFormats: [\"ejs\", \"liquid\", \"md\"] };\n", ...files });
+			const log = path.join(tempDir(`serve-incremental-beside-${engine}-log`), "serve.log");
+			const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
+			try {
+				await waitFor(log, "Serving ");
+			const from = await quietLog(log);
+				fs.appendFileSync(path.join(dir, part), "\n\nFour miles.\n");
+				const said = await lastCheck(log, from);
+				assert.match(said, JUDGED);
+				assert.ok(fs.readFileSync(path.join(dir, "dist/a/index.html"), "utf8").includes("Four miles."));
+			} finally {
+				await server.stop();
+			}
+		});
 	}
+
+	// A page that shows another page's file through the site's own code (a filter that reads it with
+	// `fs`, the dev server's decision 3) renders again when that file's text changes: the builder
+	// hears the read (`src/serve/site-reads.ts`). By `fs`'s default export, a named import, and
+	// `fs/promises` in an async filter.
+	for (const [name, config] of [
+		["default_import", `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk", "md"], filters: { snippet: (file) => fs.readFileSync("src/snippets/" + file + ".md", "utf8") } };\n`],
+		["named_import", `import { readFileSync } from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk", "md"], filters: { snippet: (file) => readFileSync("src/snippets/" + file + ".md", "utf8") } };\n`],
+		["promises", `import { readFile } from "node:fs/promises";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk", "md"], filters: { snippet: async (file) => readFile("src/snippets/" + file + ".md", "utf8") } };\n`],
+	]) {
+		test(`serve_renders_a_page_again_when_its_code_read_a_changed_page_${name}`, async () => {
+			const dir = tempDir(`serve-incremental-fs-${name}`);
+			write(dir, {
+				"ssqch.config.js": config,
+				"src/snippets/install.md": "---\ntitle: Install\ndate: 2026-01-01\n---\nPack the trail mix.\n",
+				"src/guide.njk": "---\ndate: 2026-01-01\n---\n<pre>{{ \"install\" | snippet }}</pre>",
+			});
+			const log = path.join(tempDir(`serve-incremental-fs-${name}-log`), "serve.log");
+			const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
+			try {
+				await waitFor(log, "Serving ");
+				const from = await quietLog(log);
+				fs.appendFileSync(path.join(dir, "src/snippets/install.md"), "Four miles.\n");
+				assert.match(await lastCheck(log, from), JUDGED);
+				assert.ok(fs.readFileSync(path.join(dir, "dist/guide/index.html"), "utf8").includes("Four miles."));
+			} finally {
+				await server.stop();
+			}
+		});
+	}
+
+	// A page whose code lists a folder (`readdirSync`) renders again when a page comes to that folder,
+	// though it reads no collection.
+	test("serve_renders_a_page_again_when_a_folder_its_code_listed_gains_a_page", async () => {
+		const dir = tempDir("serve-incremental-fs-listing");
+		write(dir, {
+			"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk", "md"], filters: { trails: () => fs.readdirSync("src/trails").sort().join(", ") } };\n`,
+			"src/trails/cedar.md": "---\ntitle: Cedar\ndate: 2026-01-01\n---\nCedar.\n",
+			"src/index.njk": "---\ndate: 2026-01-01\n---\n<p>{{ \"\" | trails }}</p>",
+		});
+		const log = path.join(tempDir("serve-incremental-fs-listing-log"), "serve.log");
+		const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
+		try {
+			await waitFor(log, "Serving ");
+			const from = await quietLog(log);
+			fs.writeFileSync(path.join(dir, "src/trails/old-growth.md"), "---\ntitle: Old Growth\ndate: 2026-01-02\n---\nOld Growth.\n");
+			assert.match(await lastCheck(log, from), JUDGED);
+			assert.ok(fs.readFileSync(path.join(dir, "dist/index.html"), "utf8").includes("old-growth.md"));
+		} finally {
+			await server.stop();
+		}
+	});
+
+	// A page added, or a page deleted, renders the new page and the pages that read collections, as
+	// a front matter edit does: the others show nothing of it.
+	test("serve_renders_only_the_collection_readers_for_a_page_added_or_deleted", async () => {
+		const dir = tempDir("serve-incremental-added");
+		const renders = path.join(tempDir("serve-incremental-added-renders"), "renders.log");
+		write(dir, {
+			"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk"], filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } } };\n`,
+			"src/posts/posts.json": "{ \"tags\": \"posts\" }",
+			"src/posts/cedar.njk": "---\ntitle: Cedar Trail\ndate: 2026-01-01\n---\n<p>{{ \"cedar\" | noted }}</p>",
+			"src/titles.njk": "{{ \"titles\" | noted }}{% for p in collections.posts %}<li>{{ p.data.title }}</li>{% endfor %}",
+			"src/about.njk": "---\ndate: 2026-01-01\n---\n<p>{{ \"about\" | noted }}</p>",
+		});
+		const log = path.join(tempDir("serve-incremental-added-log"), "serve.log");
+		const timeline = path.join(tempDir("serve-incremental-added-timeline"), "times.jsonl");
+		const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1", SSQCH_SERVE_TIMELINE: timeline } });
+		// What each rebuild rendered and why, and what the server said, for a failure's message.
+		const why = (from) => JSON.stringify(readOr(timeline).split("\n").filter(Boolean).flatMap((line) => { try { const t = JSON.parse(line); return t.kind === "rebuild" ? [[t.file, t.builder?.rendered]] : []; } catch { return []; } })) + "\n" + readOr(log).slice(from);
+		const rebuilt = () => {
+			const lines = fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" "));
+			return [...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, name]) => name))].sort();
+		};
+		try {
+			await waitFor(log, "Serving ");
+			const from = await quietLog(log);
+			fs.writeFileSync(renders, "");
+			let said = readOr(log).length;
+			fs.writeFileSync(path.join(dir, "src/posts/stump.njk"), "---\ntitle: The stump\ndate: 2026-01-02\n---\n<p>{{ \"stump\" | noted }}</p>");
+			assert.match(await lastCheck(log, said), JUDGED);
+			assert.deepEqual(rebuilt(), ["stump", "titles"], why(from));
+			assert.ok(fs.readFileSync(path.join(dir, "dist/titles/index.html"), "utf8").includes("The stump"));
+			await sleep(500);
+			fs.writeFileSync(renders, "");
+			said = readOr(log).length;
+			fs.rmSync(path.join(dir, "src/posts/stump.njk"));
+			assert.match(await lastCheck(log, said), JUDGED);
+			assert.deepEqual(rebuilt(), ["titles"], why(said));
+			assert.ok(!fs.readFileSync(path.join(dir, "dist/titles/index.html"), "utf8").includes("The stump"));
+		} finally {
+			await server.stop();
+		}
+	});
+
+	// Data with a function in it (a directory data file's \`computed\`) still lets a rebuild render only
+	// the page whose text changed: the same function object is the same code.
+	test("serve_renders_only_the_changed_page_when_the_data_has_a_function", async () => {
+		const dir = tempDir("serve-incremental-function");
+		const renders = path.join(tempDir("serve-incremental-function-renders"), "renders.log");
+		write(dir, {
+			"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk"], filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } } };\n`,
+			"src/trails/trails.data.js": "export default { computed: { shout: (data) => String(data.title).toUpperCase() } };\n",
+			"src/trails/cedar.njk": "---\ntitle: Cedar Trail\ndate: 2026-01-01\n---\n<p>{{ \"cedar\" | noted }} {{ shout }}</p>",
+			"src/trails/stump.njk": "---\ntitle: The stump\ndate: 2026-01-02\n---\n<p>{{ \"stump\" | noted }} {{ shout }}</p>",
+		});
+		const log = path.join(tempDir("serve-incremental-function-log"), "serve.log");
+		const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
+		try {
+			await waitFor(path.join(dir, "dist/trails/stump/index.html"), "THE STUMP");
+			await waitFor(log, "Serving ");
+			const from = await quietLog(log);
+			fs.writeFileSync(renders, "");
+			fs.appendFileSync(path.join(dir, "src/trails/cedar.njk"), "<p>Four miles.</p>");
+			const said = await lastCheck(log, from);
+			assert.match(said, JUDGED);
+			const lines = fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" "));
+			assert.deepEqual([...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, name]) => name))], ["cedar"], JSON.stringify(lines));
+		} finally {
+			await server.stop();
+		}
+	});
+
+	test("serve_hears_a_new_data_file_beside_a_kept_template", async () => {
+		const dir = tempDir("serve-new-page-data");
+		write(dir, {
+			"ssqch.config.js": 'export default { dirs: { input: "src", output: "dist" } };',
+			"src/index.jinja": '{{ snack | default("none") }}',
+		});
+		const { server } = await serveSite(dir, [], { env: { SSQCH_CHECK_REBUILDS: "1" } });
+		try {
+			const log = path.join(dir, "serve.log");
+			const page = path.join(dir, "dist/index.html");
+			assert.equal(readOr(page), "none");
+			const from = await quietLog(log);
+			write(dir, { "src/index.data.json": '{"snack":"Pine Cone Crunch"}' });
+			assert.match(await lastCheck(log, from), JUDGED);
+			assert.equal(readOr(page), "Pine Cone Crunch");
+		} finally {
+			await server.stop();
+		}
+	});
+
+	test("serve_follows_template_content_through_another_page_in_either_order", async () => {
+		const dir = tempDir("serve-read-chain");
+		const post = (text) => `---\ndate: 2026-01-01\ntags: [posts]\n---\n${text}`;
+		const list = "{{ collections.digest[0].templateContent | safe }}";
+		write(dir, {
+			"ssqch.config.js": 'export default { dirs: { input: "src", output: "dist" } };',
+			"src/cedar.jinja": post("Pine"),
+			"src/digest.jinja": "---\ntags: [digest]\n---\nDigest {{ collections.posts[0].templateContent | safe }}",
+			"src/first.jinja": list,
+			"src/archive.jinja": list,
+		});
+		const { server } = await serveSite(dir, [], { env: { SSQCH_CHECK_REBUILDS: "1" } });
+		try {
+			const log = path.join(dir, "serve.log");
+			// lastCheck waits for the log to go quiet after each edit, including the first.
+			await quietLog(log);
+			for (const text of ["Cedar", "Old growth"]) {
+				const from = readOr(log).length;
+				write(dir, { "src/cedar.jinja": post(text) });
+				assert.match(await lastCheck(log, from), JUDGED);
+				for (const page of ["archive", "digest", "first"]) assert.equal(readOr(path.join(dir, "dist", page, "index.html")), `Digest ${text}`);
+			}
+		} finally {
+			await server.stop();
+		}
+	});
+
+	// A page with a data file of its own is made again every build; when it comes out with the same
+	// bytes and data, it isn't rendered for an edit to another page.
+	test("serve_takes_a_page_with_its_own_data_file_as_it_was", async () => {
+		const dir = tempDir("serve-incremental-own-data");
+		const renders = path.join(tempDir("serve-incremental-own-data-renders"), "renders.log");
+		write(dir, {
+			"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk"], filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } } };\n`,
+			"src/cedar.njk": "---\ndate: 2026-01-01\n---\n<p>{{ \"cedar\" | noted }} {{ miles }}</p>",
+			"src/cedar.data.js": "export default { miles: 4, computed: { trail: (data) => data.miles + \" miles\" } };\n",
+			"src/stump.njk": "---\ndate: 2026-01-02\n---\n<p>{{ \"stump\" | noted }}</p>",
+		});
+		const log = path.join(tempDir("serve-incremental-own-data-log"), "serve.log");
+		const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
+		try {
+			await waitFor(log, "Serving ");
+			const from = await quietLog(log);
+			fs.writeFileSync(renders, "");
+			fs.appendFileSync(path.join(dir, "src/stump.njk"), "<p>Four miles.</p>");
+			assert.match(await lastCheck(log, from), JUDGED);
+			const lines = fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" "));
+			assert.deepEqual([...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, name]) => name))], ["stump"], JSON.stringify(lines));
+		} finally {
+			await server.stop();
+		}
+	});
+
+	// An afterBuild hook of the site's own renders every page on every rebuild, unless it says it
+	// reads only the output (\`{ run, reads: "output" }\`, a function or a command).
+	for (const [name, hook, rendered] of [
+		["a bare hook", "() => {}", ["cedar", "stump"]],
+		["a function that reads only the output", "{ run: () => {}, reads: \"output\" }", ["cedar"]],
+		["a command that reads only the output", "{ run: \"node -e 0\", reads: \"output\" }", ["cedar"]],
+	]) {
+		test(`serve_renders_${rendered.length > 1 ? "every_page" : "only_the_changed_page"}_with_${name.replace(/ /g, "_")}`, async () => {
+			const dir = tempDir("serve-incremental-hook");
+			const renders = path.join(tempDir("serve-incremental-hook-renders"), "renders.log");
+			write(dir, {
+				"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk"], afterBuild: ${hook}, filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } } };\n`,
+				"src/cedar.njk": "---\ndate: 2026-01-01\n---\n<p>{{ \"cedar\" | noted }}</p>",
+				"src/stump.njk": "---\ndate: 2026-01-02\n---\n<p>{{ \"stump\" | noted }}</p>",
+			});
+			const log = path.join(tempDir("serve-incremental-hook-log"), "serve.log");
+			const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
+			try {
+				await waitFor(log, "Serving ");
+				const from = await quietLog(log);
+				fs.writeFileSync(renders, "");
+				fs.appendFileSync(path.join(dir, "src/cedar.njk"), "<p>Four miles.</p>");
+				assert.match(await lastCheck(log, from), JUDGED);
+				const lines = fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" "));
+				assert.deepEqual([...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, n]) => n))].sort(), rendered, JSON.stringify(lines));
+			} finally {
+				await server.stop();
+			}
+		});
+	}
+
+	// A page with no date of its own has its file's time, which a save moves. The pages that showed its
+	// date render again, and a list of titles doesn't; a collection of the site's own that sorts by
+	// dates read them before any page rendered, so every page that reads collections renders.
+	for (const [name, config, listing, rendered] of [
+		["a list of titles", "", "{% for p in collections.posts %}<li>{{ p.data.title }}</li>{% endfor %}", ["cedar"]],
+		["a list of dates", "", "{% for p in collections.posts %}<li>{{ p.date.getTime() }}</li>{% endfor %}", ["cedar", "listing"]],
+		["a collection sorted by date", "collections: { newest: (pages) => pages.byTag(\"posts\").sort((a, b) => b.date - a.date) }, ", "{% for p in collections.newest %}<li>{{ p.data.title }}</li>{% endfor %}", ["cedar", "listing"]],
+	]) {
+		test(`serve_renders_for_an_undated_pages_moved_date_${name.replace(/ /g, "_")}`, async () => {
+			const dir = tempDir("serve-incremental-dates");
+			const renders = path.join(tempDir("serve-incremental-dates-renders"), "renders.log");
+			write(dir, {
+				"ssqch.config.js": `import fs from "node:fs";\nexport default { dirs: { input: "src", output: "dist" }, templateFormats: ["njk"], ${config}filters: { noted: (name) => { fs.appendFileSync(${JSON.stringify(renders)}, process.pid + " " + name + "\\n"); return name; } } };\n`,
+				"src/posts/posts.json": "{ \"tags\": \"posts\" }",
+				"src/posts/cedar.njk": "---\ntitle: Cedar Trail\n---\n<p>{{ \"cedar\" | noted }}</p>",
+				"src/posts/stump.njk": "---\ntitle: The stump\ndate: 2026-01-02\n---\n<p>{{ \"stump\" | noted }}</p>",
+				"src/listing.njk": `{{ "listing" | noted }}${listing}`,
+			});
+			const old = new Date("2026-01-01T00:00:00Z");
+			fs.utimesSync(path.join(dir, "src/posts/cedar.njk"), old, old);
+			const log = path.join(tempDir("serve-incremental-dates-log"), "serve.log");
+			const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
+			try {
+				await waitFor(log, "Serving ");
+				const from = await quietLog(log);
+				fs.writeFileSync(renders, "");
+				fs.appendFileSync(path.join(dir, "src/posts/cedar.njk"), "<p>Four miles.</p>");
+				assert.match(await lastCheck(log, from), JUDGED);
+				const lines = fs.readFileSync(renders, "utf8").split("\n").filter(Boolean).map((line) => line.split(" "));
+				assert.deepEqual([...new Set(lines.filter(([pid]) => pid === lines[0][0]).map(([, n]) => n))].sort(), rendered, JSON.stringify(lines));
+				// Only when the site's code read the date before the pages rendered does it cost every
+				// reader, and the server says so, with the option that stops it.
+				const note = /note: (\.\/)?src\/posts\/cedar\.njk has no date of its own, so its date is its file's time, which the save moved, and the site's code read it before the pages rendered \(a collection sorted by date, computed data\): the 1 page that read collections rendered again\. `dateFallback: "git"`/;
+				if (config) assert.match(readOr(log).slice(from), note);
+				else assert.doesNotMatch(readOr(log).slice(from), /has no date of its own/);
+			} finally {
+				await server.stop();
+			}
+		});
+	}
+
+	// A rebuild that failed renders nothing for the pages it was given, so the next rebuild doesn't take
+	// them as the last build wrote them: a page broken in one save is still broken after a save to
+	// another page, as a clean build would say.
+	test("serve_keeps_failing_for_a_broken_page_after_an_edit_to_another", async () => {
+		const dir = tempDir("serve-incremental-failed");
+		write(dir, {
+			"ssqch.config.js": "export default { dirs: { input: \"src\", output: \"dist\" }, templateFormats: [\"njk\"] };\n",
+			"src/cedar.njk": "---\ndate: 2026-01-01\n---\n<p>Cedar</p>",
+			"src/stump.njk": "---\ndate: 2026-01-02\n---\n<p>Stump</p>",
+		});
+		const log = path.join(tempDir("serve-incremental-failed-log"), "serve.log");
+		const server = start(["serve", "--port", "0", "--root", dir], { logFile: log });
+		try {
+			await waitFor(log, "Serving ");
+			const from = await quietLog(log);
+			fs.appendFileSync(path.join(dir, "src/cedar.njk"), "{{ \"x\" | noSuchFilter }}");
+			await waitFor(log, "noSuchFilter");
+			const said = readOr(log).length;
+			fs.appendFileSync(path.join(dir, "src/stump.njk"), "<p>Four miles.</p>");
+			// The rebuild's outcome, whichever file it names first (Windows names the folder too): its
+			// error again, or a summary it shouldn't have.
+			let after = "";
+			for (let i = 0; i < 400 && !/Fresh tracks in [\s\S]*(Built in|noSuchFilter)/.test(after); i++) {
+				await sleep(25);
+				after = readOr(log).slice(said);
+			}
+			assert.match(after, /noSuchFilter/);
+			assert.doesNotMatch(after, /Built in/);
+		} finally {
+			await server.stop();
+		}
+	});
+
+	test("serve_rechecks_a_data_schema_when_its_file_is_fixed", async () => {
+		const dir = tempDir("serve-data-schema");
+		const catalog = "src/_data/catalog.yml";
+		write(dir, {
+			"ssqch.config.js": "export default { dirs: { input: 'src', output: 'dist' }, schemas: { catalog: { data: 'catalog', fields: { price: 'number' } } } };\n",
+			[catalog]: "price: 3\n",
+			"src/index.jinja": "<p>{{ catalog.price }}</p>\n",
+		});
+		const log = path.join(tempDir("serve-data-schema-log"), "serve.log");
+		const server = start(["serve", "--port", "0", "--root", dir], { logFile: log });
+		try {
+			await waitFor(log, "Serving ");
+			const bad = await quietLog(log);
+			write(dir, { [catalog]: "price: sold out\n" });
+			const failure = await waitAfter(log, bad, "must be a number");
+			assert.match(failure, /src\/_data\/catalog\.yml/);
+			assert.match(readOr(path.join(dir, "dist/index.html")), /<p>3<\/p>/);
+			const fix = await quietLog(log);
+			write(dir, { [catalog]: "price: 4\n" });
+			await waitAfter(log, fix, "Built in");
+			assert.match(readOr(path.join(dir, "dist/index.html")), /<p>4<\/p>/);
+		} finally {
+			await server.stop();
+		}
+	});
 });
 
 // While serving, the link checker scans again only the pages whose files changed, and checks every

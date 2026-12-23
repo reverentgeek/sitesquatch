@@ -16,7 +16,7 @@
 //   builds to the source's bytes, so ssqch's own .wasm files and a plugin's run the same;
 // - Node finds every module in its `exports` map, and the types beside it.
 // - TypeScript checks generated schema types alongside the installed declarations.
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -32,20 +32,21 @@ const windows = process.platform === "win32";
 const { values } = parseArgs({ options: { tarball: { type: "string" }, oracle: { type: "boolean" }, keep: { type: "boolean" } } });
 const version: string = JSON.parse(fs.readFileSync(path.join(PACKAGE, "package.json"), "utf8")).version;
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "ssqch-check-"));
+const childOptions = { cwd: work, env: { ...process.env, NO_COLOR: "1" }, maxBuffer: 1 << 28 };
 let failures = 0;
 
 function run(command: string, args: string[], options: { cwd?: string } = {}): { ok: boolean; out: string } {
 	// npm is a .cmd file on Windows, which only a shell runs.
 	const shell = windows && command === "npm";
-	const r = spawnSync(shell ? `npm ${args.map((a) => `"${a}"`).join(" ")}` : command, shell ? [] : args, { cwd: options.cwd ?? work, encoding: "utf8", shell, env: { ...process.env, NO_COLOR: "1" }, maxBuffer: 1 << 28 });
+	const r = spawnSync(shell ? `npm ${args.map((a) => `"${a}"`).join(" ")}` : command, shell ? [] : args, { ...childOptions, ...options, encoding: "utf8", shell });
 	if (r.error) throw r.error;
 	return { ok: r.status === 0, out: `${r.stdout ?? ""}${r.stderr ?? ""}` };
 }
 
-function check(name: string, fn: () => void): void {
+async function check(name: string, fn: () => void | Promise<void>): Promise<void> {
 	const started = performance.now();
 	try {
-		fn();
+		await fn();
 		console.log(`ok    ${name} (${((performance.now() - started) / 1000).toFixed(1)} s)`);
 	} catch (e) {
 		failures++;
@@ -75,22 +76,30 @@ console.log(`Installed ${path.basename(tarball)} (${(tarballSize / 1e6).toFixed(
 const bin = path.join(modules, "ssqch/bin/ssqch.js");
 
 const ssqch = (args: string[], cwd = work) => run(process.execPath, [bin, ...args], { cwd });
-const source = (args: string[], cwd = work) => run(process.execPath, [SOURCE_BIN, ...args], { cwd });
 
-check(`ssqch --version is ${version}`, () => {
+await check(`ssqch --version is ${version}`, () => {
 	const r = ssqch(["--version"]);
 	if (!r.ok || r.out.trim() !== `ssqch ${version}`) throw new Error(`said: ${r.out.trim()}`);
 });
 
+function build(cli: string, dir: string, label: string): Promise<void> {
+	return new Promise((resolve, reject) => {
+		execFile(process.execPath, [cli, "build", "--quiet", "--root", dir], childOptions, (error, stdout, stderr) => {
+			if (error) reject(new Error(`${label} failed:\n${stdout + stderr || error.message}`));
+			else resolve();
+		});
+	});
+}
+
 /** Copies `from` to `name` twice, builds one copy with the candidate and one from source, and compares their output. */
-function sameAsSource(name: string, from: string, output = "dist"): void {
+async function sameAsSource(name: string, from: string, output = "dist"): Promise<void> {
 	const mine = path.join(work, "candidate", name);
 	const theirs = path.join(work, "source", name);
 	for (const dir of [mine, theirs]) fs.cpSync(from, dir, { recursive: true, preserveTimestamps: true, filter: (f) => !/[\\/](dist|\.cache|node_modules)$/.test(f) });
-	const built = ssqch(["build", "--quiet", "--root", mine]);
-	if (!built.ok) throw new Error(`ssqch build failed:\n${built.out}`);
-	const reference = source(["build", "--quiet", "--root", theirs]);
-	if (!reference.ok) throw new Error(`the source's build failed:\n${reference.out}`);
+	// Wait for both copies even if one fails, so we report both errors and leave no build running.
+	const builds = await Promise.allSettled([build(bin, mine, "ssqch build"), build(SOURCE_BIN, theirs, "the source's build")]);
+	const errors = builds.filter((r) => r.status === "rejected").map((r) => r.reason.message);
+	if (errors.length) throw new Error(errors.join("\n"));
 	const a = tree(path.join(mine, output));
 	const b = tree(path.join(theirs, output));
 	if (a.size === 0) throw new Error(`nothing in ${output}/`);
@@ -101,10 +110,10 @@ function sameAsSource(name: string, from: string, output = "dist"): void {
 for (const site of fs.readdirSync(path.join(REPO, "examples/sites")).sort()) {
 	const dir = path.join(REPO, "examples/sites", site);
 	if (!fs.existsSync(path.join(dir, "ssqch.config.js"))) continue;
-	check(`examples/sites/${site} builds as from source`, () => sameAsSource(site, dir));
+	await check(`examples/sites/${site} builds as from source`, () => sameAsSource(site, dir));
 }
 
-check("ssqch init makes a starter that builds", () => {
+await check("ssqch init makes a starter that builds", () => {
 	const dir = path.join(work, "starter");
 	const made = ssqch(["init", "--quiet", dir]);
 	if (!made.ok) throw new Error(`ssqch init failed:\n${made.out}`);
@@ -113,7 +122,7 @@ check("ssqch init makes a starter that builds", () => {
 	if (!fs.existsSync(path.join(dir, "dist/index.html"))) throw new Error("no dist/index.html");
 });
 
-check("images, Markdown, minify, Sass and a Rust plugin build as from source", () => {
+await check("images, Markdown, minify, Sass and a Rust plugin build as from source", async () => {
 	const dir = path.join(work, "smoke-site");
 	fs.mkdirSync(path.join(dir, "src/img"), { recursive: true });
 	fs.mkdirSync(path.join(dir, "src/scss"), { recursive: true });
@@ -138,7 +147,7 @@ check("images, Markdown, minify, Sass and a Rust plugin build as from source", (
 	fs.writeFileSync(path.join(dir, "src/notes.md"), "---\ntitle: Field notes\n---\n# Field notes\n\nTracks by the *Cedar Trail*.\n\n```js\nconst pineCones = 3;\n```\n");
 	fs.writeFileSync(path.join(dir, "src/cedar.trail"), "---\ntitle: Cedar Trail\n---\n0.0 Ranger station\n1.2 Old Growth junction | Fork left.\n");
 	fs.writeFileSync(path.join(dir, "src/scss/site.scss"), "$pine: #233b2b;\nbody { color: $pine; h1 { font-weight: bold; } }\n");
-	sameAsSource("smoke-site", dir);
+	await sameAsSource("smoke-site", dir);
 	const html = fs.readFileSync(path.join(work, "candidate/smoke-site/dist/index.html"), "utf8");
 	for (const want of ["<h1>SMOKE TEST</h1>", "<picture>", "Howdy, Sasquatch"]) if (!html.includes(want)) throw new Error(`dist/index.html has no ${want}:\n${html}`);
 	const img = fs.readdirSync(path.join(work, "candidate/smoke-site/dist/img"));
@@ -146,7 +155,7 @@ check("images, Markdown, minify, Sass and a Rust plugin build as from source", (
 	if (!fs.existsSync(path.join(work, "candidate/smoke-site/dist/css/site.css"))) throw new Error("no dist/css/site.css");
 });
 
-check("Node finds every module in the exports map, and its types", () => {
+await check("Node finds every module in the exports map, and its types", () => {
 	const pkg = JSON.parse(fs.readFileSync(path.join(installed, "node_modules/ssqch/package.json"), "utf8"));
 	const names = Object.keys(pkg.exports).filter((k) => k !== "./package.json").map((k) => (k === "." ? "ssqch" : `ssqch/${k.slice(2)}`));
 	const script = `for (const name of ${JSON.stringify(names)}) { await import(name); import.meta.resolve(name); }\nconst fs = await import("node:fs");\nfor (const entry of Object.values(${JSON.stringify(pkg.exports)})) if (entry.types && !fs.existsSync(new URL("./node_modules/ssqch/" + entry.types, ${JSON.stringify(pathToFileURL(installed + path.sep).href)}))) throw new Error("no " + entry.types);\nconsole.log("ok");`;
@@ -155,7 +164,7 @@ check("Node finds every module in the exports map, and its types", () => {
 	if (!r.ok) throw new Error(r.out);
 });
 
-check("TypeScript checks generated data schemas with the installed package", () => {
+await check("TypeScript checks generated data schemas with the installed package", () => {
 	fs.writeFileSync(path.join(installed, "ssqch.config.js"), `export default {
 	schemas: { products: { data: "catalog.products", fields: { sku: "string", price: "number" } } },
 };
@@ -191,7 +200,7 @@ export const pine: Product = { sku: "pine", price: "free" };
 if (values.oracle) {
 	// The whole oracle, with this ssqch.
 	console.log("The oracle, with this ssqch:");
-	const r = spawnSync(process.execPath, ["--test", "--test-concurrency=4", "--test-reporter=dot"], { cwd: path.join(REPO, "tests/oracle"), stdio: "inherit", env: { ...process.env, SSQCH_BIN: bin, SSQCH_EXPECT_VERSION: version } });
+	const r = spawnSync(process.execPath, ["run.js"], { cwd: path.join(REPO, "tests/oracle"), stdio: "inherit", env: { ...process.env, SSQCH_BIN: bin, SSQCH_EXPECT_VERSION: version } });
 	if (r.status !== 0) failures++;
 }
 
