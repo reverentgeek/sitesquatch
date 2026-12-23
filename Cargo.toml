@@ -17,6 +17,13 @@ indexmap = "2"
 regex = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 
+# Development builds and tests. Cargo never removes old build files, and `target/` once reached
+# 106 GB, so these leave out the biggest ones: incremental data, and debug info beyond the file and
+# line a backtrace shows. `cargo clean` removes what's left.
+[profile.dev]
+incremental = false
+debug = "line-tables-only"
+
 [profile.release]
 lto = "thin"
 codegen-units = 4
