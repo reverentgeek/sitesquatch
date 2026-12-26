@@ -362,6 +362,8 @@ and now and then something large walks through the log (`Fresh tracks in src/pos
   and the machine-facing parts stay plain (diagnostic codes, JSON keys, exit codes). Suggest the bigger renames before making them.
 - The palette is Ranger Station '76. Read `docs/palette.md` before choosing a color for a page,
   a starter, a drawing or merchandise. Gold and avocado are never text on a light page.
+- `docs/design-system.md` has the site's sizes, parts and a checklist for a new screen. Read it
+  before adding to or restyling sitesquatch.dev or the dev server's pages.
 - Commands, hooks, plugin and option names, and summary labels take a themed name only when it
   describes the thing at least as well as the plain one (`leaveNoTrace` over `clean`,
   `footprint`); otherwise they stay literal.

@@ -4,6 +4,8 @@
 # `site.*.css` doesn't match the plain `site.css` the build also leaves beside it.
 /assets/site.*.css
   Cache-Control: public, max-age=31536000, immutable
+/assets/field-report.*.css
+  Cache-Control: public, max-age=31536000, immutable
 /assets/theme.*.js
   Cache-Control: public, max-age=31536000, immutable
 

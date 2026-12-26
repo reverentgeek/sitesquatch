@@ -1,7 +1,7 @@
 // The tab icon (src/favicon.svg): the header's patch as an SVG of its own, the illustrated
 // footprint (docs/assets/footprint.svg) in map paper on a pine circle. A tab icon can't mask with
 // another file the way the header's CSS does, so the drawing's paths go into the icon, placed as
-// the patch places them (`.patch::before` in src/assets/site.css: a box 58% wide and 72% tall,
+// the patch places them (`.patch::before` in src/styles/site.scss: a box 58% wide and 72% tall,
 // the drawing contained in it, turned 8 degrees). tests/favicon.test.ts checks the committed
 // icon is what this makes, so after editing the drawing, run `node lib/favicon.ts` from site/.
 import { readFileSync, writeFileSync } from "node:fs";

@@ -6,7 +6,7 @@ From this folder, with `npm ci` already run in `packages/ssqch`:
 
 - `node build.ts` builds it for production into `dist/`, and fails on any warning as well as any error: a broken link, or a file over its budget (`budgets` in `ssqch.config.js`: no page gets JavaScript it doesn't need).
 - `node ../packages/ssqch/bin/ssqch.ts serve --root .` serves it with live reload.
-- `node --test "tests/*.test.ts"` checks it: every pair of text and background in both modes has enough contrast (`tests/contrast.test.ts`, from the tokens in `src/assets/site.css`), the docs back every number on the landing page (`tests/numbers.test.ts`), every font size, gap, and corner comes from the stylesheet's short lists (`tests/scale.test.ts`), and the docs pages are all in `nav.yml` and answer `ssqch docs` (`tests/docs.test.ts`, below).
+- `node --test "tests/*.test.ts"` checks it: every pair of text and background in both modes has enough contrast (`tests/contrast.test.ts`, from the tokens in `src/styles/site.scss`), the docs back every number on the landing page (`tests/numbers.test.ts`), every font size, gap, and corner comes from the stylesheet's short lists (`tests/scale.test.ts`), and the docs pages are all in `nav.yml` and answer `ssqch docs` (`tests/docs.test.ts`, below).
 - `../packages/ssqch/node_modules/.bin/tsc -p tsconfig.json` type-checks the build script and the tests.
 
 `.github/workflows/site.yml` runs all four on every pull request and push to `main`, and deploys what it built.
@@ -74,9 +74,12 @@ An entry's front matter is its `title`, `release` (the version it starts with), 
 
 ## The look
 
-- **The scales** are at the top of `src/assets/site.css`: `--space-1` to `--space-16` for gaps, `--radius-sm`, `--radius-md`, and `--radius-lg` for corners, and `--control` (44px) for the least height of anything you press or type in. Use a step from the list. If none fits, add one there and in `tests/scale.test.ts`, which fails on any other value.
+[docs/design-system.md](../docs/design-system.md) has the rules: which part to use, how to name one, and a checklist for a new screen.
+
+- **The scales** are at the top of `src/styles/site.scss`: `--space-1` to `--space-16` for gaps, `--radius-sm`, `--radius-md`, and `--radius-lg` for corners, and `--control` (44px) for the least height of anything you press or type in. Use a step from the list. If none fits, add one there and in `tests/scale.test.ts`, which fails on any other value.
+- **The stylesheets** are plain CSS in `src/styles/`, with the `.scss` ending so `sassPlugin()` compresses them in production.
 - **Icons** are the SVG files in `src/assets/icons/`, on a 24px grid. The stylesheet uses each as a mask, so an icon takes the color of the text beside it. To add one, save the file there and give it a rule beside `.icon-search`.
-- **`src/assets/field-report.css`** has the styles only the field report uses. A page asks for a stylesheet of its own with `stylesheet:` in its front matter. The production build warns when a stylesheet passes 40 KB, and `site.css` is close to it.
+- **`src/styles/field-report.scss`** has the styles only the field report uses. A page asks for a stylesheet of its own with `stylesheet:` in its front matter. The production build compresses both, and warns when one passes 40 KB.
 
 ## The fonts
 

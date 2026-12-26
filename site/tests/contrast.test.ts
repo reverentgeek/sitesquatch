@@ -1,12 +1,12 @@
 // Every pair of text (or a control's edge) and the background it sits on, in both modes, from the
-// tokens in src/assets/site.css: WCAG 2's contrast ratio, 4.5:1 for text, 3:1 for large text (the
+// tokens in src/styles/site.scss: WCAG 2's contrast ratio, 4.5:1 for text, 3:1 for large text (the
 // display headings and the mileage boards' figures) and for what isn't text (a focus ring, a
-// button's border, the mile markers). A new color in site.css goes in a pair here.
+// button's border, the mile markers). A new color in site.scss goes in a pair here.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const css = readFileSync(new URL("../src/assets/site.css", import.meta.url), "utf8");
+const css = readFileSync(new URL("../src/styles/site.scss", import.meta.url), "utf8");
 const root = /:root\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
 
 /** Each token's color in light and dark mode: `light-dark(a, b)`, a plain color, or `var(--other)`. */
@@ -97,8 +97,8 @@ for (const mode of ["light", "dark"] as const) {
 		for (const [fg, bg, minimum, where] of pairs) {
 			const a = tokens.get(fg);
 			const b = tokens.get(bg);
-			assert.ok(a, `site.css has no --${fg}`);
-			assert.ok(b, `site.css has no --${bg}`);
+			assert.ok(a, `site.scss has no --${fg}`);
+			assert.ok(b, `site.scss has no --${bg}`);
 			const r = ratio(a[mode], b[mode]);
 			if (r < minimum) failures.push(`${where}: --${fg} ${a[mode]} on --${bg} ${b[mode]} is ${r.toFixed(2)}:1, under ${minimum}:1`);
 		}
@@ -106,6 +106,6 @@ for (const mode of ["light", "dark"] as const) {
 	});
 }
 
-test("every token a pair names is in site.css", () => {
-	assert.ok(tokens.size > 20, `read only ${tokens.size} tokens from site.css's :root`);
+test("every token a pair names is in site.scss", () => {
+	assert.ok(tokens.size > 20, `read only ${tokens.size} tokens from site.scss's :root`);
 });
