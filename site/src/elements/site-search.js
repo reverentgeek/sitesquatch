@@ -10,7 +10,7 @@ const load = () => (ready ??= Promise.all([new Promise((resolve, reject) => {
 	const css = Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/pagefind/pagefind-ui.css" });
 	const script = Object.assign(document.createElement("script"), { src: "/pagefind/pagefind-ui.js" });
 	script.onload = () => {
-		new window.PagefindUI({ element: "#search-box", showSubResults: true, showImages: false, autofocus: true });
+		new window.PagefindUI({ element: "#search-box", showSubResults: true, showImages: false, autofocus: true, translations: { zero_results: "No pages match “[SEARCH_TERM]”. Try a shorter word." } });
 		resolve();
 	};
 	script.onerror = reject;

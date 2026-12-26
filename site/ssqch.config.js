@@ -9,8 +9,10 @@ import { llmsPlugin } from "ssqch/llms";
 import { minifyPlugin } from "ssqch/minify";
 import { robotsPlugin } from "ssqch/robots";
 import { rssPlugin } from "ssqch/rss";
+import { sassPlugin } from "ssqch/sass";
 import { sitemapPlugin } from "ssqch/sitemap";
 import { pages } from "./lib/docs.ts";
+import { labelCells } from "./lib/tables.ts";
 
 /** Each docs page's sidebar group and place, by URL (src/docs/nav.yml), read once a build. */
 let order;
@@ -79,6 +81,7 @@ export default defineConfig(({ env }) => ({
 	// the site serves those drawings from /assets/drawings/ (passthrough, above).
 	transforms: {
 		stickers: (content, page) => (page.outputPath?.endsWith(".html") ? content.replace(/(<img\b[^>]*\bsrc=")(?:\.\.\/)+docs\/assets\//g, "$1/assets/drawings/") : content),
+		tables: (content, page) => (page.outputPath?.endsWith(".html") && page.url?.startsWith("/docs/") ? labelCells(content) : content),
 	},
 
 	plugins: [
@@ -105,6 +108,8 @@ export default defineConfig(({ env }) => ({
 			section: (page) => docsOrder().get(page.url)?.group,
 			sort: (a, b) => (docsOrder().get(a.url)?.at ?? Infinity) - (docsOrder().get(b.url)?.at ?? Infinity),
 		}),
+		// Plain CSS, but for the ending: Sass leaves out the comments and line breaks in production.
+		sassPlugin({ files: { "src/styles": "/assets" }, style: env === "production" ? "compressed" : "expanded" }),
 		assetsPlugin({ files: ["/assets/site.css", "/assets/field-report.css", "/assets/theme.js"] }),
 		env === "production" && minifyPlugin(),
 	],
