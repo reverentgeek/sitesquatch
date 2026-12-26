@@ -1,6 +1,6 @@
 {
 	"name": "ssqch",
-	"version": "0.23.1",
+	"version": "0.23.2",
 	"private": true,
 	"description": "SiteSquatch (ssqch) is a website builder that shows what each edit changed: removed pages, broken links, and other unexpected changes.",
 	"license": "MIT",
