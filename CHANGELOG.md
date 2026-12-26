@@ -9,6 +9,15 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## Unreleased
+
+### Changed
+
+- The build error `ssqch serve` shows in the browser is easier to read and act on. The error is in
+  larger type, and **Copy diagnostic** is the main button, at a size you can press on a phone. The
+  sizes no longer depend on the site's own root font size, which could shrink them. The note about
+  files missing from the output and the dev server's 404 page match it.
+
 ## 0.23.1 - 2026-12-21
 
 ### Fixed
