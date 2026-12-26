@@ -2,7 +2,8 @@
 
 How sitesquatch.dev looks, and how to add to it without asking anybody. The values are in
 `site/src/styles/site.scss`, the colors' reasons are in [palette.md](palette.md), and this page has
-the rules.
+the rules. The dev server's own pages (`packages/ssqch/src/serve/overlay.css` and `not-found.html`)
+follow them too, with their own small stylesheets, because they appear on other people's sites.
 
 ## On one page
 
