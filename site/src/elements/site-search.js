@@ -28,9 +28,10 @@ customElements.define("site-search", class extends HTMLElement {
 		const dialog = document.createElement("dialog");
 		dialog.className = "search-dialog";
 		dialog.setAttribute("aria-label", "Search the site");
-		dialog.innerHTML = `<form method="dialog"><button class="close">Close</button></form><div class="search-exact" aria-live="polite"></div><div id="search-box"></div>`;
+		dialog.innerHTML = `<form method="dialog"><button class="close"><span class="icon icon-close"></span>Close</button></form><div class="search-exact" aria-live="polite"></div><div id="search-box"></div>`;
 		const button = Object.assign(document.createElement("button"), { type: "button", className: "search-link" });
-		button.innerHTML = "<span>Search the site</span> <kbd>/</kbd>";
+		button.setAttribute("aria-label", "Search the site");
+		button.innerHTML = `<i class="icon icon-search"></i><span>Search</span><kbd>/</kbd>`;
 		this.replaceChildren(button, dialog);
 		const exact = dialog.querySelector(".search-exact");
 		const open = () => {

@@ -6,7 +6,7 @@ From this folder, with `npm ci` already run in `packages/ssqch`:
 
 - `node build.ts` builds it for production into `dist/`, and fails on any warning as well as any error: a broken link, or a file over its budget (`budgets` in `ssqch.config.js`: no page gets JavaScript it doesn't need).
 - `node ../packages/ssqch/bin/ssqch.ts serve --root .` serves it with live reload.
-- `node --test "tests/*.test.ts"` checks it: every pair of text and background in both modes has enough contrast (`tests/contrast.test.ts`, from the tokens in `src/assets/site.css`), the docs back every number on the landing page (`tests/numbers.test.ts`), and the docs pages are all in `nav.yml` and answer `ssqch docs` (`tests/docs.test.ts`, below).
+- `node --test "tests/*.test.ts"` checks it: every pair of text and background in both modes has enough contrast (`tests/contrast.test.ts`, from the tokens in `src/assets/site.css`), the docs back every number on the landing page (`tests/numbers.test.ts`), every font size, gap, and corner comes from the stylesheet's short lists (`tests/scale.test.ts`), and the docs pages are all in `nav.yml` and answer `ssqch docs` (`tests/docs.test.ts`, below).
 - `../packages/ssqch/node_modules/.bin/tsc -p tsconfig.json` type-checks the build script and the tests.
 
 `.github/workflows/site.yml` runs all four on every pull request and push to `main`, and deploys what it built.
@@ -71,6 +71,12 @@ An entry's front matter is its `title`, `release` (the version it starts with), 
 - `src/_data/` holds what the pages list, so a list has one source: `examples.yml` (the example sites, and `seeIt.js` from it: which examples show which docs page), `trailheads.yml`, `benchmarks.js` (the mileage boards, each with the docs' words for it), `links.yml` (where the landing page's links to the docs go), `latest.js` (the latest release and the Node it needs, from `packages/ssqch/package.json`) and `drawings.js` (each drawing's size, from its viewBox).
 - The drawings aren't copied in: `passthrough` takes them from `docs/assets/`, where the README's are.
 - Every terminal on the landing page is ssqch's own output from a real run, with `...` where lines were left out. The `init` and `serve` samples are a run of the starter with ssqch 0.9.0; the schema error and the "No differences" line are the docs'.
+
+## The look
+
+- **The scales** are at the top of `src/assets/site.css`: `--space-1` to `--space-16` for gaps, `--radius-sm`, `--radius-md`, and `--radius-lg` for corners, and `--control` (44px) for the least height of anything you press or type in. Use a step from the list. If none fits, add one there and in `tests/scale.test.ts`, which fails on any other value.
+- **Icons** are the SVG files in `src/assets/icons/`, on a 24px grid. The stylesheet uses each as a mask, so an icon takes the color of the text beside it. To add one, save the file there and give it a rule beside `.icon-search`.
+- **`src/assets/field-report.css`** has the styles only the field report uses. A page asks for a stylesheet of its own with `stylesheet:` in its front matter. The production build warns when a stylesheet passes 40 KB, and `site.css` is close to it.
 
 ## The fonts
 

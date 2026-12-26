@@ -55,10 +55,10 @@ description: Build a blog, a docs site, or a directory with SiteSquatch. See whi
 			<h2 id="first-minute">Two commands, and you've got a website</h2>
 			<p>The starter gives you a working blog, including seven posts with tag pages and a feed. Run <code>npx ssqch serve</code> to preview it on your computer. Edit the title of <em>I Know What I Saw</em> and save. Check the home page to see what else changed.</p>
 			<p><a href="{{ links.fieldGuide }}">Try the title change step by step</a></p>
-			<div class="permit">
-				<span class="permit-label">Add to an existing project</span>
-				<code>npm install --save-dev ssqch</code>
-			</div>
+			<copy-prompt class="permit" ssqch:load="idle">
+				<span class="permit-label">Add to an existing project</span><span role="status"></span>
+				<code>npm install --save-dev ssqch</code><button class="button quiet compact" type="button" hidden><span class="icon icon-copy"></span>Copy</button>
+			</copy-prompt>
 			<p class="permit-note">Needs Node.js {{ latest.node }} or newer. Also on Homebrew: <code>brew install reverentgeek/tap/ssqch</code></p>
 		</div>
 		<figure class="terminal">
@@ -120,7 +120,7 @@ Built in 30.0 ms (development)
 			<h3>Find a missing photo or a typo</h3>
 			<p>Say every post needs a description and a photo. Those rules make up a <em>schema</em>. Here's what happens when a writer types <code>descripton</code> and the photo has moved.</p>
 			<figure class="terminal">
-				<figcaption class="terminal-bar">ssqch build</figcaption>
+				<figcaption class="terminal-bar command">ssqch build</figcaption>
 <pre><span class="e">error:</span> 3 content errors:
   - src/posts/cedar.md: `status` must be "draft" or "published", not "drfat" (schema `posts`)
   - src/posts/cedar.md: `hero.src` is "cedar.jpg", but there's no such file next to the page (looked for src/posts/cedar.jpg) (schema `posts`)
@@ -139,7 +139,7 @@ Built in 30.0 ms (development)
 			<h3>See what changed before you publish</h3>
 			<p>Did a move break a reader's bookmark? <a href="{{ links.bookmark }}#compare">Compare two builds of your own site</a>. Both can come from the tool you use today.</p>
 			<figure class="terminal">
-				<figcaption class="terminal-bar">ssqch diff before after</figcaption>
+				<figcaption class="terminal-bar command">ssqch diff before after</figcaption>
 <pre><span class="c">...</span>
 Added (1)
   <span class="a">+ /trails/cedar/</span>

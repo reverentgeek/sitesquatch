@@ -8,7 +8,8 @@
 // first time it opens, so a page that's only read makes none.
 customElements.define("site-menu", class extends HTMLElement {
 	connectedCallback() {
-		const button = Object.assign(document.createElement("button"), { type: "button", className: "menu-link", textContent: "Menu" });
+		const button = Object.assign(document.createElement("button"), { type: "button", className: "menu-link", innerHTML: `<span class="icon icon-menu"></span>` });
+		button.setAttribute("aria-label", "Menu");
 		button.setAttribute("aria-haspopup", "dialog");
 		button.setAttribute("aria-expanded", "false");
 		const dialog = document.createElement("dialog");
@@ -17,7 +18,7 @@ customElements.define("site-menu", class extends HTMLElement {
 		this.replaceChildren(button, dialog);
 
 		const fill = () => {
-			const head = `<div class="menu-head"><span>Menu</span><form method="dialog"><button class="close">Close</button></form></div>`;
+			const head = `<div class="menu-head"><span>Menu</span><form method="dialog"><button class="close"><span class="icon icon-close"></span>Close</button></form></div>`;
 			const site = document.querySelector(".site-nav")?.cloneNode(true);
 			const docs = document.querySelector("#sidebar .sidebar-inner")?.cloneNode(true);
 			dialog.innerHTML = head;

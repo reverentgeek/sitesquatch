@@ -1,6 +1,7 @@
 ---
 layout: base.jinja
 title: The missing bookmark
+stylesheet: /assets/field-report.css
 cover: /assets/blog/the-missing-bookmark.png
 coverAlt: "SiteSquatch reports 222 links checked and zero broken. So why did the bookmark break?"
 description: "All 222 links passed. A reader's bookmark still broke. Try three edits to a blog post, then compare two builds of your own site."
@@ -19,9 +20,9 @@ description: "All 222 links passed. A reader's bookmark still broke. Try three e
 		<div class="edits with-terminal">
 			<fieldset>
 				<legend>I Know What I <em>Probably</em> Saw</legend>
-				<label><input type="radio" name="edit" value="title"> Change the title only</label>
-				<label><input type="radio" name="edit" value="rename" checked> Rename the file, too</label>
-				<label><input type="radio" name="edit" value="keep"> Rename it and keep the old URL</label>
+				<label class="choice"><input type="radio" name="edit" value="title"> Change the title only</label>
+				<label class="choice"><input type="radio" name="edit" value="rename" checked> Rename the file, too</label>
+				<label class="choice"><input type="radio" name="edit" value="keep"> Rename it and keep the old URL</label>
 			</fieldset>
 			<div class="evidence" aria-live="polite" aria-atomic="true">
 				<p class="kicker">222 links checked · 0 broken</p>
@@ -33,8 +34,10 @@ description: "All 222 links passed. A reader's bookmark still broke. Try three e
 				<section class="renamed">
 					<h2>The bookmark broke.</h2>
 					<p>The starter uses the filename for the address. Every link on the site followed the move. The reader’s bookmark didn’t. The feed dropped the old entry and added a new one.</p>
-					<pre><span>− /posts/i-know-what-i-saw/</span>
-+ /posts/i-know-what-i-probably-saw/</pre>
+					<ul class="changes">
+						<li><span class="tag removed"><span class="icon icon-page-removed"></span>Removed</span> <code>/posts/i-know-what-i-saw/</code></li>
+						<li><span class="tag added"><span class="icon icon-page-added"></span>Added</span> <code>/posts/i-know-what-i-probably-saw/</code></li>
+					</ul>
 				</section>
 				<section class="kept">
 					<h2>New filename. Same address.</h2>
@@ -47,7 +50,10 @@ description: "All 222 links passed. A reader's bookmark still broke. Try three e
 
 		<h2 id="compare">Try it on your own site</h2>
 		<p>Use the tool you already build with. Save the published version in a fresh folder called <code>before</code> and the proposed version in another called <code>after</code>. With <a href="{{ links.install }}">Node.js {{ latest.node }} or newer</a>, run this command from their parent folder.</p>
-		<div class="permit"><code>npx ssqch diff before after</code></div>
+		<copy-prompt class="permit" ssqch:load="idle">
+			<span class="permit-label">From the parent folder</span><span role="status"></span>
+			<code>npx ssqch diff before after</code><button class="button quiet compact" type="button" hidden><span class="icon icon-copy"></span>Copy</button>
+		</copy-prompt>
 		<p>Look for removed pages, lost heading IDs, and changes to feed entries. A difference gives exit code 1, a match gives 0, and an error gives 2. The <a href="/docs/comparing-builds/">comparison</a> reads local files. Check redirects on your host separately.</p>
 
 		<h2>Repeat the experiment</h2>
@@ -71,7 +77,7 @@ npx ssqch@0.23.0 diff ../title ../fixed --exact</pre></div>
 			<summary>Give the same job to your coding agent</summary>
 			<copy-prompt ssqch:load="eager">
 				<p>In a new empty folder, run npx ssqch@0.23.0 init field-notes and read the project’s AGENTS.md. Use ssqch 0.23.0 throughout. Save a production build before editing. Change “I Know What I Saw” to “I Know What I Probably Saw” in src/posts/i-know-what-i-saw.md. Then rename the file to i-know-what-i-probably-saw.md. Finally, keep the new filename and set a permalink that preserves the original address. Build into a separate fresh folder after each step. Use ssqch diff to compare each build with the original. Show me the post URL and feed entry ID at each step. Compare the title-only and final builds with --exact. Keep everything local.</p>
-				<button class="button" type="button" hidden>Copy prompt</button>
+				<button class="button" type="button" hidden><span class="icon icon-copy"></span>Copy prompt</button>
 				<span role="status"></span>
 			</copy-prompt>
 		</details>

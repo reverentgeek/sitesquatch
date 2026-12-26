@@ -33,6 +33,7 @@
 	<link rel="preload" href="/assets/fonts/caprasimo-latin.woff2" as="font" type="font/woff2" crossorigin>
 	{% if docs or blogPost %}<link rel="stylesheet" href="/highlight.css">{% endif %}
 	<link rel="stylesheet" href="/assets/site.css">
+	{% if stylesheet %}<link rel="stylesheet" href="{{ stylesheet }}">{% endif %}
 	<script src="/assets/theme.js" defer></script>
 	{#- Before the page is drawn, so a reader who picked a mode doesn't see the other one first. #}
 	<script>try { const theme = localStorage.getItem("theme"); if (theme === "dark" || theme === "light") document.documentElement.dataset.theme = theme; } catch {}</script>
@@ -58,7 +59,7 @@
 				    narrow screen. Without JavaScript, it's a link to the sidebar or the footer. #}
 				<site-menu ssqch:load="idle"><a class="menu-link" href="{% if docs %}#sidebar{% else %}#footer{% endif %}">Menu</a></site-menu>
 				{#- theme.js shows it. Without JavaScript, the mode follows the system. #}
-				<button class="theme-switch" type="button" hidden>Dark</button>
+				<button class="theme-switch" type="button" aria-label="Switch to dark mode" hidden><span class="icon icon-moon"></span></button>
 			</div>
 		</div>
 	</header>

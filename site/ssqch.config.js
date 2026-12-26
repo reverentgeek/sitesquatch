@@ -105,7 +105,7 @@ export default defineConfig(({ env }) => ({
 			section: (page) => docsOrder().get(page.url)?.group,
 			sort: (a, b) => (docsOrder().get(a.url)?.at ?? Infinity) - (docsOrder().get(b.url)?.at ?? Infinity),
 		}),
-		assetsPlugin({ files: ["/assets/site.css", "/assets/theme.js"] }),
+		assetsPlugin({ files: ["/assets/site.css", "/assets/field-report.css", "/assets/theme.js"] }),
 		env === "production" && minifyPlugin(),
 	],
 }));
