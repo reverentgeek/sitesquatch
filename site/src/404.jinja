@@ -1,6 +1,6 @@
 ---
 layout: base.jinja
-title: The trail went cold
+title: Page not found
 permalink: /404.html
 noindex: true
 sitemap: false
@@ -8,16 +8,14 @@ sitemap: false
 {%- from "drawing.jinja" import drawing with context -%}
 <section class="lost">
 	<div class="wrap">
-		{{ drawing("stickers/sitesquatch-side", 180, eager=true) }}
+		{{ drawing("stickers/footprint", 130, eager=true) }}
 		<div>
-			<p class="kicker">404 · Page not found</p>
-			<h1>The trail went cold</h1>
-			<p class="lead">We couldn't find a page at this address.</p>
-			<ul class="signpost">
-				<li><a class="sign" href="/">Home</a></li>
-				<li><a class="sign" href="{{ links.readme }}">Docs</a></li>
-				<li><a class="sign" href="/examples/">Examples</a></li>
-			</ul>
+			<h1>Page not found</h1>
+			<p class="lead">The trail goes cold at this address. We have several eyewitness accounts of this page, but no page.</p>
+			<div class="actions">
+				<a class="button" href="/">Go to the home page</a>
+				<a class="button quiet" href="{{ links.readme }}">Read the docs</a>
+			</div>
 			<p class="fine">Did a link on this site bring you here? <a href="{{ links.issues }}">Report a broken link</a>.</p>
 		</div>
 	</div>

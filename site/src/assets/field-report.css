@@ -1,0 +1,38 @@
+/* The field report's own styles, after site.css: one page has them, so only that page loads them.
+   Its tokens are site.css's. */
+
+/* The field report compares three recorded builds, even with scripts turned off. */
+.field-report { overflow-wrap: anywhere; }
+.field-report .stop-head { position: relative; }
+.field-report .wrap > p { max-width: 48rem; }
+.edits { align-items: stretch; border: 2px solid var(--heading); border-radius: var(--radius-lg); background: var(--chrome); gap: 0; }
+.edits fieldset { margin: 0; padding: var(--space-5); border: 0; min-width: 0; }
+.edits legend { float: left; margin-bottom: var(--space-3); font: 1.625rem/1.2 var(--display); color: var(--heading); }
+.choice { clear: both; display: flex; align-items: center; gap: var(--space-3); min-height: var(--control); margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--background); line-height: 1.4; cursor: pointer; }
+.choice:hover { border-color: var(--muted); }
+.choice:has(:checked) { border-color: var(--heading); background: var(--selected); }
+.choice:has(:focus-visible) { outline: 3px solid var(--marker); outline-offset: 2px; }
+.choice input { flex: none; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; margin: 0; border: 2px solid var(--muted); border-radius: 50%; background: var(--background); appearance: none; cursor: inherit; }
+.choice input:focus-visible { outline: 0; }
+.choice input:checked { border: 3px solid var(--heading); }
+.choice input:checked::before { content: ""; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--marker); }
+/* What happened to a page: the word and the icon say it, and the color agrees. */
+.icon-page-added { --i: url("/assets/icons/page-added.svg"); }
+.icon-page-removed { --i: url("/assets/icons/page-removed.svg"); }
+.changes { margin: 0; padding: 0; list-style: none; }
+.changes li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--border); }
+.tag { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); border: 1px solid; border-radius: var(--radius-sm); font: 700 0.875rem/1.4 var(--label); }
+.tag.added { background: var(--tip-bg); color: var(--tip); }
+.tag.removed { background: var(--caution-bg); color: var(--caution); }
+.edits:has([value=title]:checked) section:not(.title-only),
+.edits:has([value=rename]:checked) section:not(.renamed),
+.edits:has([value=keep]:checked) section:not(.kept) { display: none; }
+.evidence { background: var(--surface); border-radius: var(--radius-lg); padding: var(--space-5); min-width: 0; }
+.evidence h2 { margin: 0 0 var(--space-2); }
+.renamed h2 { color: var(--marker); }
+.evidence pre { margin: 0; background: var(--background); padding: var(--space-3); border-radius: var(--radius-sm); font-size: 0.9375rem; white-space: pre-wrap; }
+.field-report details { border-top: 1px solid var(--border); padding: var(--space-4) 0; max-width: 48rem; }
+.field-report summary { cursor: pointer; color: var(--link); font: 700 1.0625rem/1.4 var(--label); text-decoration: underline; text-underline-offset: 0.18em; }
+@media (max-width: 54rem) {
+	.field-report .stop-art { display: none; }
+}

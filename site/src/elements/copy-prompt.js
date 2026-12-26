@@ -1,18 +1,20 @@
-// The assignment stays on the page even when the browser won't let us copy it.
+// A Copy button for a prompt or a command. The text stays on the page even when the browser won't
+// let us copy it, and the button is hidden without JavaScript.
 customElements.define("copy-prompt", class extends HTMLElement {
 	connectedCallback() {
 		const button = this.querySelector("button");
-		const prompt = this.querySelector("p");
-		const status = this.querySelector("span");
+		const text = this.querySelector("p, code");
+		const status = this.querySelector("[role=status]");
+		const say = (words) => { status.textContent = button.lastChild.textContent = words; };
 		if (!navigator.clipboard?.writeText) return;
 		button.hidden = false;
 		button.onclick = async () => {
 			try {
-				await navigator.clipboard.writeText(prompt.textContent.trim());
-				status.textContent = "Prompt copied.";
+				await navigator.clipboard.writeText(text.textContent.trim());
+				say("Copied");
 			} catch {
-				window.getSelection()?.selectAllChildren(prompt);
-				status.textContent = "Use your browser’s Copy command.";
+				window.getSelection()?.selectAllChildren(text);
+				say("Selected");
 			}
 		};
 	}
