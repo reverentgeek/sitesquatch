@@ -3,7 +3,7 @@ title: "Out of the woods: deploying"
 navTitle: "Deploy your site"
 description: "Deploy the build folder, keep the image cache between builds, and serve a site under a path."
 ---
-<img align="right" src="../../../docs/assets/stickers/canoe.svg" alt="" width="96">
+<img align="right" src="../../../docs/assets/stickers/canoe.svg" alt="" width="110">
 
 
 The preview on your computer is for you. To let someone else read the site, run `ssqch build` from your project folder and publish the contents of `dist/` (or your configured output folder). The build gives you a fresh production copy, even if the last thing you ran was `ssqch serve`.

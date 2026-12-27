@@ -2,7 +2,7 @@
 title: "Find a missing page"
 description: "Use ssqch trace to find out why a page was skipped or why readers can't find it in your blog or docs."
 ---
-<img align="right" src="../../../docs/assets/stickers/axe-stump.svg" alt="" width="96">
+<img align="right" src="../../../docs/assets/stickers/axe-stump.svg" alt="" width="110">
 
 Can you open the page if you type its address?
 

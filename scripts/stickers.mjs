@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Writes a sticker of each drawing in docs/assets/: the drawing on a white shape that follows its
 // outline, insides filled, with a white border around it, so the same file reads on a light page
-// and a dark one (black line art on a transparent background disappears on a dark one).
+// and a dark one (dark line art on a transparent background disappears on a dark one).
 //
 //   node scripts/stickers.mjs [--border 8] [--at 160] [drawing.svg ...]
 //
@@ -33,6 +33,9 @@ const RASTER = 2000;
 
 /** Drawings whose outline is open (the mountain has no line along its foot): their sticker is the convex hull of the drawing, so the inside is filled too. */
 const HULL = new Set(["mountain"]);
+
+/** Drawings that are black, whose sticker is the other drawings' pine. The footprint itself stays black: the tab icon and the header's patch are made from it. */
+const PINE = new Set(["footprint"]);
 
 const files = positionals.length ? positionals.map((f) => path.resolve(f)) : fs.readdirSync(ASSETS).filter((f) => f.endsWith(".svg")).sort().map((f) => path.join(ASSETS, f));
 fs.mkdirSync(OUT, { recursive: true });
@@ -80,7 +83,7 @@ async function stickerOf(svg, name) {
 	const n = (v) => +v.toFixed(2);
 	return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg"${namespaces} version="1.1" width="${n(sw)}" height="${n(sh)}" viewBox="${n(sx)} ${n(sy)} ${n(sw)} ${n(sh)}">\n` +
 		`  <!-- A sticker of ${name}, written by scripts/stickers.mjs: edit the drawing, then run it again. -->\n` +
-		`  <path fill="#ffffff" d="${d}"/>\n  <g${kept}>\n${body.trim()}\n  </g>\n</svg>\n`;
+		`  <path fill="#ffffff" d="${d}"/>\n  <g${kept}${PINE.has(name.replace(/\.svg$/, "")) ? ' fill="#233b2b"' : ""}>\n${body.trim()}\n  </g>\n</svg>\n`;
 }
 
 /** The mask with every pixel a flood from the canvas's edges can't reach set: the inside of the outline. */

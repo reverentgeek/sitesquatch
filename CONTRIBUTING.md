@@ -2,7 +2,7 @@
 
 Thanks for helping out! This is how the repository fits together, how to run ssqch from its source, and how to check a change. [`AGENTS.md`](AGENTS.md) has the full rules, for people and coding agents alike.
 
-<img align="right" src="docs/assets/stickers/axe-stump.svg" alt="" width="96">
+<img align="right" src="docs/assets/stickers/axe-stump.svg" alt="" width="110">
 
 ```text
 packages/ssqch          ssqch itself: TypeScript on Node (src/, bin/, scripts/, bundled/ and wasm/)

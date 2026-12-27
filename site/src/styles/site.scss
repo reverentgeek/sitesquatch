@@ -322,12 +322,13 @@ sighting-demo:not([data-corrected]) .photo .stump, sighting-demo[data-corrected]
 .stop-head > div { flex: 1; min-width: 0; }
 .stop-head h2 { margin: 0 0 var(--space-2); font-size: var(--headline); }
 .stop-head p { max-width: 42rem; margin: 0; }
-.stop-art { flex: none; width: 6.5rem; }
+/* The drawings are square. The footprint is tall, and the height keeps it from towering over them. */
+.stop-art { flex: none; width: 7.5rem; max-height: 9.65rem; object-fit: contain; }
 .also { margin: var(--space-5) 0 0; color: var(--muted); }
 
 .pack { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
-.pack li { display: grid; grid-template-columns: 3.6rem minmax(0, 1fr); gap: var(--space-4); padding: var(--space-4); }
-.pack img { width: 3.6rem; }
+.pack li { display: grid; grid-template-columns: 4.15rem minmax(0, 1fr); gap: var(--space-4); padding: var(--space-4); }
+.pack img { width: 4.15rem; }
 .pack h3 { margin: 0 0 var(--space-1); font-size: 1.1875rem; }
 .pack p { margin: 0; font-size: 0.9375rem; line-height: 1.5; }
 
@@ -357,7 +358,7 @@ sighting-demo:not([data-corrected]) .photo .stump, sighting-demo[data-corrected]
 .gaps li::marker { color: var(--marker); }
 
 .camp { margin-top: var(--space-8); border-top: 1px solid var(--border); background: var(--chrome); }
-.camp .wrap { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: var(--space-8); align-items: center; padding-top: var(--space-12); padding-bottom: var(--space-12); }
+.camp .wrap { display: grid; grid-template-columns: 9.2rem minmax(0, 1fr); gap: var(--space-8); align-items: center; padding-top: var(--space-12); padding-bottom: var(--space-12); }
 .camp h2 { margin: 0 0 var(--space-2); font-size: var(--headline); }
 .camp p { max-width: 40rem; margin: 0 0 var(--space-5); }
 
@@ -403,7 +404,7 @@ sighting-demo:not([data-corrected]) .photo .stump, sighting-demo[data-corrected]
 .doc th { border-bottom: 0; background: var(--chrome); }
 .doc blockquote, .entry-body blockquote { margin-inline: 0; padding-left: var(--space-4); border-left: 4px solid var(--border); color: var(--muted); }
 /* The README's stickers, floated beside a section as GitHub shows them. */
-.doc img[align="right"] { float: right; width: 6rem; margin: 0 0 var(--space-4) var(--space-6); }
+.doc img[align="right"] { float: right; width: 6.9rem; max-height: 8.9rem; object-fit: contain; margin: 0 0 var(--space-4) var(--space-6); }
 .doc h2, .doc h3, .pager { clear: both; }
 .markdown-alert { --i: url("/assets/icons/note.svg"); --accent: var(--note); --bar: var(--note-bar); --tint: var(--note-bg); margin: var(--space-6) 0; padding: var(--space-2) var(--space-5); border-left: 5px solid var(--bar); background: var(--tint); }
 .markdown-alert-tip { --accent: var(--tip); --bar: var(--tip-bar); --tint: var(--tip-bg); }
@@ -543,11 +544,11 @@ kbd { padding: 0 var(--space-1); border: 1px solid var(--border); border-radius:
 	.stop::before { display: none; }
 	.mile { position: static; width: 2.6rem; height: 2.6rem; margin-bottom: var(--space-3); font-size: 1.0625rem; }
 	/* The drawing goes up beside the marker, so the text below keeps the whole width. */
-	.stop-art { position: absolute; top: 1.6rem; right: 0; width: 3.8rem; }
+	.stop-art { position: absolute; top: 1.6rem; right: 0; width: 4.4rem; max-height: 5.65rem; }
 	.stop-head { display: block; }
 	.pack, .boards, .sites, .campsites { grid-template-columns: minmax(0, 1fr); }
 	.camp .wrap { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); padding-top: var(--space-8); padding-bottom: var(--space-8); }
-	.camp img { width: 5rem; }
+	.camp img { width: 5.75rem; }
 	.site-footer .wrap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.site-footer .wrap > div:first-child { grid-column: 1 / -1; }
 
@@ -561,7 +562,7 @@ kbd { padding: 0 var(--space-1); border: 1px solid var(--border); border-radius:
 	/* Once the Menu opens a panel with it, the sidebar needn't follow the page as well. */
 	html:has(site-menu:defined) .docs > .sidebar { display: none; }
 	.page-tools .cli { width: 100%; margin-right: 0; overflow-x: auto; }
-	.doc img[align="right"] { width: 4.5rem; margin-left: var(--space-4); }
+	.doc img[align="right"] { width: 5.2rem; max-height: 6.7rem; margin-left: var(--space-4); }
 	.pager { flex-direction: column; }
 	.pager div:last-child { text-align: left; }
 	.lost img { width: 5rem; }

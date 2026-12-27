@@ -168,12 +168,12 @@ Run from `packages/ssqch/` unless it says otherwise.
   request, and production from `main`, so the site can be ahead of npm. Documentation for a feature
   that's merged and not released starts with `> [!NOTE]` and `> **Not released yet.** This ships
   with the next version of ssqch.`, until the release (step 2 of "Releasing").
-- `docs/assets/` holds the drawings (black line art, SVG) for the README, the docs, examples and
+- `docs/assets/` holds the drawings (pine line art, SVG) for the README, the docs, examples and
   website, and `docs/assets/stickers/` a sticker of each: the drawing on a white shape with a
   border, so it reads on a light page and a dark one. After adding or editing a drawing, run
   `node scripts/stickers.mjs` from the repository root (or name the drawings to make); `HULL` in it
   lists drawings whose outline is open, like the mountain. The README and the docs pages float a
-  sticker beside a section with `<img align="right" ... alt="" width="96">` on a line of its own
+  sticker beside a section with `<img align="right" ... alt="" width="110">` on a line of its own
   (a docs page's `src` is relative, `../../../docs/assets/stickers/...`, which the site points at
   its copy), which `ssqch docs` leaves out.
 - Plugins written in Rust are `.wasm` files built with `crates/ssqch-plugin` (ABI v1, its

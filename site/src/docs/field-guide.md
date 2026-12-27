@@ -3,7 +3,7 @@ title: "Field guide: build your first site"
 navTitle: "Build your first site"
 description: "Change one title and see it update in three places. Then build a small blog from scratch."
 ---
-<img align="right" src="../../../docs/assets/stickers/compass.svg" alt="" width="96">
+<img align="right" src="../../../docs/assets/stickers/compass.svg" alt="" width="110">
 
 Start with a working blog. You'll change a post's title once and see it update in three places. You'll need [Node.js 24 or newer](install.md) and a text editor.
 

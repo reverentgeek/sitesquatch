@@ -3,7 +3,7 @@ title: "Gear up: install"
 navTitle: "Install"
 description: "Try SiteSquatch with npx or install it in an existing project."
 ---
-<img align="right" src="../../../docs/assets/stickers/backpack.svg" alt="" width="96">
+<img align="right" src="../../../docs/assets/stickers/backpack.svg" alt="" width="110">
 
 You'll need [Node.js](https://nodejs.org) 24 or newer. If you're trying SiteSquatch for the first time, [start a blog with `npx`](field-guide.md). It comes with npm and can run SiteSquatch without a separate installation.
 

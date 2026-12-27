@@ -3,7 +3,7 @@ title: "Uncharted territory: known gaps"
 navTitle: "Known gaps"
 description: "Check current limits and workarounds before moving your site."
 ---
-<img align="right" src="../../../docs/assets/stickers/direction-sign.svg" alt="" width="96">
+<img align="right" src="../../../docs/assets/stickers/direction-sign.svg" alt="" width="110">
 
 Before you build or move a site, check the limits of the current release and the workarounds below.
 

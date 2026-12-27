@@ -2,7 +2,7 @@
 title: "Themes"
 description: "Share layouts and styles between sites and replace just the parts you need."
 ---
-<img align="right" src="../../../docs/assets/stickers/tent.svg" alt="" width="96">
+<img align="right" src="../../../docs/assets/stickers/tent.svg" alt="" width="110">
 
 Like the theme but want your own footer? Save your version as `src/_includes/footer.jinja`. It takes the place of the theme's file at the same path.
 

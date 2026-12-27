@@ -2,7 +2,7 @@
 title: "Content schemas"
 description: "Catch missing fields, invalid dates, and broken image paths before you publish."
 ---
-<img align="right" src="../../../docs/assets/stickers/ranger-mary.svg" alt="" width="96">
+<img align="right" src="../../../docs/assets/stickers/ranger-mary.svg" alt="" width="110">
 
 A post can look fine in your editor even when its cover photo is missing. A **schema** lists the rules for the fields at the top of each post (its front matter). SiteSquatch checks those rules when you build and points to the file and line that need fixing.
 
