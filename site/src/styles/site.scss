@@ -406,7 +406,7 @@ sighting-demo:not([data-corrected]) .photo .stump, sighting-demo[data-corrected]
 .doc img[align="right"] { float: right; width: 6rem; margin: 0 0 var(--space-4) var(--space-6); }
 .doc h2, .doc h3, .pager { clear: both; }
 .markdown-alert { --i: url("/assets/icons/note.svg"); --accent: var(--note); --bar: var(--note-bar); --tint: var(--note-bg); margin: var(--space-6) 0; padding: var(--space-2) var(--space-5); border-left: 5px solid var(--bar); background: var(--tint); }
-.markdown-alert-tip { --i: url("/assets/icons/tip.svg"); --accent: var(--tip); --bar: var(--tip-bar); --tint: var(--tip-bg); }
+.markdown-alert-tip { --accent: var(--tip); --bar: var(--tip-bar); --tint: var(--tip-bg); }
 .markdown-alert-warning, .markdown-alert-important { --i: url("/assets/icons/warning.svg"); --accent: var(--warning); --bar: var(--warning-bar); --tint: var(--warning-bg); }
 .markdown-alert-caution { --i: url("/assets/icons/caution.svg"); --accent: var(--caution); --bar: var(--caution-bar); --tint: var(--caution-bg); }
 .markdown-alert-title { margin: var(--space-1) 0; font-family: var(--label); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; font-size: 0.875rem; color: var(--accent); }
