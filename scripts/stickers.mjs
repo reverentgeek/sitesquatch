@@ -37,7 +37,10 @@ const HULL = new Set(["mountain"]);
 /** Drawings that are black, whose sticker is the other drawings' pine. The footprint itself stays black: the tab icon and the header's patch are made from it. */
 const PINE = new Set(["footprint"]);
 
-const files = positionals.length ? positionals.map((f) => path.resolve(f)) : fs.readdirSync(ASSETS).filter((f) => f.endsWith(".svg")).sort().map((f) => path.join(ASSETS, f));
+/** Stickers that weren't made here, left alone unless they're named: the color Sasquatch's, which this would make too big for the site's images budget. */
+const KEEP = new Set(["sitesquatch-head-shoulders"]);
+
+const files = positionals.length ? positionals.map((f) => path.resolve(f)) : fs.readdirSync(ASSETS).filter((f) => f.endsWith(".svg") && !KEEP.has(f.replace(/\.svg$/, ""))).sort().map((f) => path.join(ASSETS, f));
 fs.mkdirSync(OUT, { recursive: true });
 for (const file of files) {
 	const svg = fs.readFileSync(file, "utf8");

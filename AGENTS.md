@@ -172,7 +172,8 @@ Run from `packages/ssqch/` unless it says otherwise.
   website, and `docs/assets/stickers/` a sticker of each: the drawing on a white shape with a
   border, so it reads on a light page and a dark one. After adding or editing a drawing, run
   `node scripts/stickers.mjs` from the repository root (or name the drawings to make); `HULL` in it
-  lists drawings whose outline is open, like the mountain. The README and the docs pages float a
+  lists drawings whose outline is open, like the mountain, and `KEEP` the color Sasquatch, whose
+  sticker it leaves alone unless you name it. The README and the docs pages float a
   sticker beside a section with `<img align="right" ... alt="" width="110">` on a line of its own
   (a docs page's `src` is relative, `../../../docs/assets/stickers/...`, which the site points at
   its copy), which `ssqch docs` leaves out.
