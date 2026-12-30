@@ -15,10 +15,12 @@ import { pathToFileURL } from "node:url";
 import { BUILTINS } from "../config.ts";
 import type { Config, GeneratedFile } from "../config.ts";
 import { headings } from "../content.ts";
-import { BuildError, bail } from "../diagnostics.ts";
+import { BuildError, bail, warn, warning } from "../diagnostics.ts";
 import { isInside } from "../paths.ts";
 import { startReading } from "../plugin-files.ts";
 import { Options } from "./options.ts";
+import { isOutput } from "../dirs.ts";
+import { unreadMarkdown, useVitepressMarkdown, vitepressConfigFile, vitepressFolderOf } from "./vitepress-config.ts";
 import { debugString } from "./plugin-util.ts";
 import { parseFrontMatter, readText, shownAsUtc } from "../data.ts";
 import { highlightCss } from "../engines/markdown.ts";
@@ -152,7 +154,8 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 	// inside VitePress's app: they get a stand-in with the page's front matter, its route and the
 	// site's `themeConfig`, `@theme/` is its theme's folder, and `./x.data` imports run its data
 	// loaders. On with fromVitepress() (ssqch/from-vitepress), which can be listed before or after.
-	const vitepressFolder = [".vitepress", "docs/.vitepress"].map((f) => path.join(config.root, f)).find((f) => fs.existsSync(f));
+	const vitepressFolder = vitepressFolderOf(config.root);
+	config.vitepressRead = true;
 
 	const cache = path.join(config.root, ".cache", "ssqch", "vue");
 	// `theme: true`: `<VitePressTheme>` in a layout is the site's theme around the page, and the default
@@ -211,7 +214,7 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 			for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
 				if (e.name.startsWith(".") || e.name === "node_modules" || e.name === "_site") continue;
 				const full = path.join(dir, e.name);
-				if (e.isDirectory()) { if (path.resolve(full) !== path.resolve(config.root, config.output)) walk(full); continue; }
+				if (e.isDirectory()) { if (!isOutput(config, full)) walk(full); continue; }
 				if (!/\.md$/i.test(e.name)) continue;
 				const found = setupImports(fs.readFileSync(full, "utf8"));
 				const files: Record<string, string> = {};
@@ -248,7 +251,7 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 		const codeChanged = changed === undefined || changed.some((f) => /\.(?:vue|[cm]?[jt]sx?|css|scss)$/.test(f) || inputs.has(path.resolve(config.root, f)));
 		// What Vite reads for them, wherever it is (a theme in `.vitepress/`): an edit to one rebuilds.
 		const read = startReading(config, "ssqch/vue");
-		if (render && key === builtFrom && !codeChanged) { for (const f of inputs) read.add(f); return; }
+		if ((render || !files.length) && key === builtFrom && !codeChanged) { for (const f of inputs) read.add(f); return; }
 		// A build that fails still watches what the last one read, so the edit that fixes it is seen.
 		const readBefore = inputs;
 		for (const f of readBefore) read.add(f);
@@ -262,16 +265,6 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 			inputs.add(file);
 			read.add(file);
 		};
-		if (!files.length) { render = undefined; builtFrom = key; return; }
-		const [vite, vuePluginModule] = await Promise.all([fromSite(config.root, "vite"), fromSite(config.root, "@vitejs/plugin-vue")]);
-		const vue = (vuePluginModule.default ?? vuePluginModule) as () => unknown;
-		fs.rmSync(cache, { recursive: true, force: true });
-		fs.mkdirSync(cache, { recursive: true });
-		const vitepress = config.vitepress;
-		if (theme && !vitepress) bail("theme: true needs fromVitepress() from \"ssqch/from-vitepress\" in plugins: it reads the pages as VitePress does");
-		const shim = path.join(cache, "vitepress.js");
-		const quiet = { logLevel: config.quiet ? "silent" : "warn" };
-		const root = path.resolve(config.root, rootGiven ?? config.input);
 		// `__dirname` and `__filename` in the site's own modules (loaders, helpers), as VitePress gives them when it bundles them.
 		const dirname = {
 			name: "ssqch:dirname",
@@ -281,6 +274,51 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 				return code.replace(/\b__dirname\b/g, JSON.stringify(path.dirname(file))).replace(/\b__filename\b/g, JSON.stringify(file));
 			},
 		};
+		/** The site's `.vitepress/config`, as VitePress reads it, with its Markdown settings put to use. */
+		const vitepressConfig = async (vite: any): Promise<Record<string, any>> => {
+			let siteConfig: Record<string, any> = {};
+			const file = vitepressFolder && vitepressConfigFile(vitepressFolder);
+			if (file) {
+				const reader = await vite.createServer({ root: config.root, configFile: false, plugins: [dirname], logLevel: "silent", server: { middlewareMode: true, hmr: false, watch: null }, appType: "custom", optimizeDeps: { noDiscovery: true, include: [] } });
+				try {
+					const given = (await reader.ssrLoadModule(file)).default;
+					siteConfig = (typeof given === "function" ? await given({ command: "build", mode: config.env }) : given) ?? {};
+				} catch (e) {
+					// A config that only runs inside VitePress: the components get an empty one. A theme without its nav and sidebar would be a page that's silently wrong.
+					const why = `${path.relative(config.root, file)} didn't load`, message = e instanceof Error ? e.message : String(e);
+					if (theme) throw new BuildError(`vuePlugin(): ${why}, and the theme needs its \`themeConfig\`: ${message}`);
+					const unread = unreadMarkdown(config, vitepressFolder);
+					if (unread) warn(warning("vitepress-markdown", `vuePlugin(): ${why}, so ${unread}: ${message}`));
+				} finally {
+					reads(file);
+					for (const id of reader.moduleGraph.idToModuleMap.keys()) reads(id);
+					await reader.close();
+				}
+			}
+			useVitepressMarkdown(config, siteConfig.markdown);
+			return siteConfig;
+		};
+		if (!files.length) {
+			// No components: the config is read only when its Markdown settings change the pages.
+			const unread = config.vitepress ? unreadMarkdown(config, vitepressFolder) : undefined;
+			if (unread) {
+				// Such a site built without Vite before, so one that hasn't got it still does.
+				let vite: unknown;
+				try { vite = await fromSite(config.root, "vite"); } catch (e) { warn(warning("vitepress-markdown", `vuePlugin(): the VitePress config wasn't read, so ${unread}: ${e instanceof Error ? e.message : String(e)}`)); }
+				if (vite) await vitepressConfig(vite);
+			}
+			builtFrom = key;
+			return;
+		}
+		const [vite, vuePluginModule] = await Promise.all([fromSite(config.root, "vite"), fromSite(config.root, "@vitejs/plugin-vue")]);
+		const vue = (vuePluginModule.default ?? vuePluginModule) as () => unknown;
+		fs.rmSync(cache, { recursive: true, force: true });
+		fs.mkdirSync(cache, { recursive: true });
+		const vitepress = config.vitepress;
+		if (theme && !vitepress) bail("theme: true needs fromVitepress() from \"ssqch/from-vitepress\" in plugins: it reads the pages as VitePress does");
+		const shim = path.join(cache, "vitepress.js");
+		const quiet = { logLevel: config.quiet ? "silent" : "warn" };
+		const root = path.resolve(config.root, rootGiven ?? config.input);
 		const watched = { name: "ssqch:read", moduleParsed: (info: { id: string }) => reads(info.id) };
 		// A file in the site's `public/`, named from the site's root in a component (`<img src="/logo.svg">`):
 		// its address, as with Vite's own `publicDir`. The file is the site's to copy.
@@ -350,22 +388,7 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 		};
 		// The stand-in for "vitepress", with the site's config (its `themeConfig`) as VitePress read it.
 		if (vitepress) {
-			let siteConfig: Record<string, any> = {};
-			const file = vitepressFolder && ["config", "config/index"].flatMap((f) => ["ts", "mts", "js", "mjs"].map((ext) => path.join(vitepressFolder, `${f}.${ext}`))).find((f) => fs.existsSync(f));
-			if (file) {
-				const reader = await vite.createServer({ root: config.root, configFile: false, plugins: [dirname], logLevel: "silent", server: { middlewareMode: true, hmr: false, watch: null }, appType: "custom", optimizeDeps: { noDiscovery: true, include: [] } });
-				try {
-					const given = (await reader.ssrLoadModule(file)).default;
-					siteConfig = (typeof given === "function" ? await given({ command: "build", mode: config.env }) : given) ?? {};
-				} catch (e) {
-					// A config that only runs inside VitePress: the components get an empty one. A theme without its nav and sidebar would be a page that's silently wrong.
-					if (theme) throw new BuildError(`vuePlugin(): ${path.relative(config.root, file)} didn't load, and the theme needs its \`themeConfig\`: ${e instanceof Error ? e.message : String(e)}`);
-				} finally {
-					reads(file);
-					for (const id of reader.moduleGraph.idToModuleMap.keys()) reads(id);
-					await reader.close();
-				}
-			}
+			const siteConfig = await vitepressConfig(vite);
 			// The theme writes links to pages as `cleanUrls` says, and here `urls` decides where the pages are.
 			site = { ...siteData(siteConfig, config.base || "/"), cleanUrls: config.urls !== "html" };
 			lastUpdated = Boolean(siteConfig.lastUpdated);

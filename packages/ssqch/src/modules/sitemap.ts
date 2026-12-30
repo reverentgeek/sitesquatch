@@ -1,6 +1,6 @@
 // `ssqch/sitemap`: after the pages are written, `sitemap.xml` lists every HTML page with its
 // absolute URL and, by default, its `page.lastModified` (or its date) as `<lastmod>`. Left out: pages with `sitemap: false`
-// in their data, 404 pages (`/404.html`, `/404/`), pages after the first of a list split into
+// in their data, 404 pages (`/404.html`, `/404/`, `/fr/404.html`), pages after the first of a list split into
 // pages (unless `paginated`), and URLs matching an `exclude` glob (`/drafts/**`). Ported from
 // `plugins/sitemap`. A site's `alternates` callback can give its own hreflang links.
 import path from "node:path";
@@ -11,7 +11,7 @@ import { bail } from "../diagnostics.ts";
 import { globSet } from "../glob.ts";
 import { compareText } from "../paths.ts";
 import { Options } from "./options.ts";
-import { debugString, escapeHtml, isoDay } from "./plugin-util.ts";
+import { debugString, escapeHtml, isNotFoundPage, isoDay } from "./plugin-util.ts";
 
 export function sitemapPlugin(options: Record<string, unknown> = {}) {
 	return { name: "ssqch/sitemap", builtin: "ssqch/sitemap", options };
@@ -62,7 +62,7 @@ BUILTINS.set("ssqch/sitemap", (config: Config, given) => {
 		const eligible = (p: PageSummary) => path.extname(p.outputPath) === ".html"
 			&& p.data.sitemap !== false
 			&& (paginated || !isLaterPage(p.data))
-			&& p.url !== "/404.html" && p.url !== "/404/"
+			&& !isNotFoundPage(p.url, p.data.lang, config.locales)
 			&& !excluded(p.url);
 		const included = config.locales && !alternates ? pages.filter(eligible) : undefined;
 		const includedUrls = included && new Set(included.map((p) => p.url));

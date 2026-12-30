@@ -25,7 +25,7 @@ import { Options } from "./options.ts";
 import { percentDecode } from "../serve/http.ts";
 import { currentProcessor } from "../image/processor.ts";
 import type { ImageProcessor } from "../image/processor.ts";
-import { debugString } from "./plugin-util.ts";
+import { debugString, isNotFoundPage } from "./plugin-util.ts";
 
 export function llmsPlugin(options: Record<string, unknown> = {}) {
 	return { name: "ssqch/llms", builtin: "ssqch/llms", options };
@@ -293,7 +293,7 @@ BUILTINS.set("ssqch/llms", (config: Config, given) => {
 	const coveringFile = (pageUrl: string) => paths.find((f) => pageUrl.startsWith(f.path))?.path ?? "/";
 
 	/** Whether a page at `pageUrl` gets a copy: written as HTML, not excluded, not a 404. Its front matter's `llms: false` is checked where the data is. */
-	const listedUrl = (pageUrl: string) => isPageUrl(pageUrl) && !excluded(pageUrl) && pageUrl !== "/404.html" && pageUrl !== "/404/";
+	const listedUrl = (pageUrl: string) => isPageUrl(pageUrl) && !excluded(pageUrl) && !isNotFoundPage(pageUrl, undefined, config.locales);
 	const listed = (p: PageSummary) => p.outputPath.endsWith(".html") && listedUrl(p.url) && p.data.llms !== false;
 
 	// Each Markdown page's text as its Markdown engine got it (src/build.ts keeps it while this

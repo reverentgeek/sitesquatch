@@ -26,6 +26,8 @@ import { isPlainObject, parseDate, parseFrontMatter, parseYaml, readToml, tomlRe
 import type { Data } from "./data.ts";
 import { printJsonFailure, red } from "./diagnostics.ts";
 import { TABLE } from "./equivalents.ts";
+import { VITEPRESS_IDS } from "./engines/vitepress-dialect.ts";
+import { installFetch } from "./fetch.ts";
 import { jinjaFilters } from "./engines/jinja.ts";
 import { readMkdocsYaml as readMkdocsData } from "./mkdocs.ts";
 import { importFile } from "./modules.ts";
@@ -322,6 +324,8 @@ export async function siteConfig(dir: string): Promise<SiteConfig> {
 	// scouting `website/` from the repository's root failed there (redux.js.org's move).
 	const was = { ...api.site };
 	Object.assign(api.site, { root: path.resolve(dir), input: null, base: "", markdown: null });
+	// ssqch's `fetch`, with its `cache` option: Node's refuses `{ cache: "30d" }`, and the config didn't load.
+	installFetch(path.resolve(dir));
 	try {
 		let value = (await importFile(file)).default;
 		// A config can be a function of the build (`({ env, serving }) => ({...})`), as `ssqch build`
@@ -3513,6 +3517,8 @@ export function vitepress(dir: string): Plan {
 			const tags = (body.match(/\[\s*["'`](?:meta|link|script|style)["'`]/g) ?? []).length;
 			if (tags) plan.byHand.push([configFile, `\`head\` (${tags} ${tags === 1 ? "tag" : "tags"}${/["'`]script["'`]/.test(body) ? ", scripts among them" : ""}): VitePress writes them into every page's \`<head>\`; put them in the layout`, { code: "vitepress-head", status: "site", count: tags, defines: [`reads:${includes}:<head`] }]);
 		}
+		if (VITEPRESS_IDS.slugify.test(configText)) plan.byHand.push([configFile, "`markdown.anchor.slugify`, the site's own heading ids: `vuePlugin()` with `fromVitepress()` (both in the draft) uses it from here", { code: "vitepress-slugify", status: "ssqch", defines: ["plugin:ssqch/vue", "markdown.headingIds"] }]);
+		if (VITEPRESS_IDS.attrs.test(configText)) plan.byHand.push([configFile, "`markdown.attrs`, the site's own delimiters for attributes: `vuePlugin()` with `fromVitepress()` (both in the draft) reads them on headings; anywhere else they print as text", { code: "vitepress-attrs", status: "ssqch", defines: ["plugin:ssqch/vue"] }]);
 		for (const m of configText.matchAll(/\bmd\.use\(\s*([\w$]+)/g)) plan.byHand.push([configFile, `\`md.use(${m[1]})\`: a markdown-it plugin of the site's (or a package's). In ssqch, what it writes is a render hook, a container, or \`markdown.preprocess\``, { code: "vitepress-markdown-plugin", status: "site", defines: [`file:${includes}/hooks/heading.*`, `file:${includes}/hooks/link.*`, `file:${includes}/hooks/fence.*`, "markdown.preprocess"] }]);
 		if (/\bthemeConfig\b[\s\S]*\b(?:sidebar|nav)\s*:/.test(configText)) plan.byHand.push([configFile, "`themeConfig`'s `nav` and `sidebar`: the theme reads them from here (`vuePlugin({ theme: true })`). For a layout of your own they're data: move them to a `_data/*.js` file that the VitePress config imports too, so both read one list; `navTree` marks the page you're on (a sidebar keyed by path picks the longest key that the page's URL starts with)", { code: "vitepress-sidebar", status: "site", docs: "navTree", defines: [`reads:${includes}:<VitePressTheme`] }]);
 	}

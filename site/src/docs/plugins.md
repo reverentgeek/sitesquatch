@@ -218,7 +218,7 @@ export default {
 | `description` | none | A `>` line under it. |
 | `details` | none | Markdown after that, in both files: what a model should know first. |
 | `url` | none: links are from the site's root | The site's address, for whole links. |
-| `exclude` | none | URL globs, like `["/drafts/**"]`; 404 pages are always left out. |
+| `exclude` | none | URL globs, like `["/drafts/**"]`; 404 pages are always left out, a language's own (`/fr/404.html`) too. |
 | `copies` | `true` | The Markdown copies; `false` links `llms.txt` to the pages instead. |
 | `full` | `true` | `/llms-full.txt`. |
 | `section` | the page's top folder | A function that gets each listed page and returns its section's name, or nothing for the default. Sections come in the order of their first page, with "Optional" last. |

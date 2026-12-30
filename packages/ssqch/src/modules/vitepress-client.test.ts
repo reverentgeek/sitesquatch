@@ -2,6 +2,7 @@
 // oracle (`cli/vue.test.js`, with SSQCH_VUE_MODULES).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { vitepressAttributes } from "../engines/vitepress-dialect.ts";
 import { codeColors, iconStyles, literal, localeOf, sectionsOf, siteData, standIn } from "./vitepress-client.ts";
 
 test("site_data_has_vitepress_defaults", () => {
@@ -61,4 +62,15 @@ test("the_default_themes_code_gets_ssqchs_colors", () => {
 test("the_stand_in_exports_what_the_default_theme_imports", () => {
 	const text = standIn(siteData({}, "/"), "", ".html");
 	for (const name of ["useData", "useRoute", "useRouter", "withBase", "onContentUpdated", "getScrollOffset", "dataSymbol", "inBrowser", "Content", "ClientOnly", "defineClientComponent", "defineConfig", "defineLoader"]) assert.match(text, new RegExp(`export const ${name}\\b`), name);
+});
+
+test("a_headings_attributes_take_the_configs_delimiters", () => {
+	const read = (source: string) => vitepressAttributes(source, ["%{", "}%"]);
+	assert.equal(read("## Moss %{#soft-moss}%"), "## Moss {#soft-moss}");
+	assert.equal(read("### `a()` %{#a .api}% ###"), "### `a()` {#a .api} ###");
+	assert.equal(read("Moss %{#soft}%\n---"), "Moss {#soft}\n---");
+	// Plain braces are text there, and only a heading's attributes are read.
+	assert.equal(read("## Parks {returns}"), "## Parks &#123;returns}");
+	assert.equal(read("Pack %{#water}%"), "Pack %{#water}%");
+	assert.equal(read("```md\n## Moss %{#moss}%\n```\n## Fog %{#fog}%"), "```md\n## Moss %{#moss}%\n```\n## Fog {#fog}");
 });

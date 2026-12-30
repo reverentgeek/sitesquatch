@@ -53,6 +53,7 @@ export default {
 | `::: tip`, `info`, `warning`, `danger`, `details`, `raw`, `code-group` | `fromVitepress()` writes VitePress's markup, default titles and all. A template in `_includes/containers/tip.*` replaces one. |
 | A closing `:::` indented under a list (Prettier writes them) | The same: it closes its container |
 | Heading anchors, `tabindex`, VitePress's ids | `fromVitepress()`'s heading, with `headingIds: "vitepress"` (`What's Vue?` is `what-s-vue`) |
+| `markdown.anchor.slugify` and `markdown.attrs` in the config | Used as they are, with `vuePlugin()` ([below](#your-own-heading-ids)) |
 | Links to `.md` files, external links in a new tab | `fromVitepress()`'s links: `.html` with `urls: "html"`, `./` in front of a relative one, `target="_blank" rel="noreferrer"` on an external one |
 | Code blocks, `[title]`, `vue-html`, `-vue` fences | `fromVitepress()`'s wrapper, copy button and label; `highlight: true` for colors, with ssqch's classes rather than Shiki's |
 | `[[toc]]` | The same, in any case |
@@ -69,6 +70,26 @@ export default {
 | A page with no date of its own | Its file's time in ssqch, which a checkout or a save moves: dates and the order of lists change from one build to the next, and on each save `ssqch serve` renders the pages that show it (every page that reads collections, when the site's code sorts by dates). `dateFallback: "git"` gives it its last commit's date (`ssqch scout` counts the pages that have none) |
 | `markdown.config(md)` plugins | A render hook, a container, or `markdown.preprocess` |
 | `vitepress-plugin-llms` | `llmsPlugin()` from `ssqch/llms`: `llms.txt`, a Markdown copy of each page and `llms-full.txt` |
+
+## Your own heading ids
+
+A VitePress config can change how heading ids are made, and links to your sections depend on them. With `fromVitepress()` and `vuePlugin()` both in `plugins`, ssqch reads two settings from `.vitepress/config`:
+
+- **`markdown.anchor.slugify`:** your function makes the ids.
+- **`markdown.attrs`:** your `leftDelimiter` and `rightDelimiter` mark a heading's attributes, so `## Moss %{#soft-moss}%` gets the id `soft-moss`, and plain braces in a heading are text. `disable: true` turns attributes off. Attributes anywhere but on a heading print as text.
+
+`markdown: { headingIds }` or `markdown: { headingAttributes }` in `ssqch.config.js` wins over the VitePress config. Only `vuePlugin()` can read that config, because it uses your site's Vite. Without it, or when the config doesn't load, the build warns that heading ids differ from VitePress's. To fix that without `vuePlugin()`, pass the same function yourself:
+
+```js
+// ssqch.config.js
+import { fromVitepress } from "ssqch/from-vitepress";
+import { slugify } from "./.vitepress/slugify.js";
+
+export default {
+	markdown: { headingIds: slugify },
+	plugins: [fromVitepress()],
+};
+```
 
 ## Keeping your VitePress theme
 

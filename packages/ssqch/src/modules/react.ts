@@ -30,6 +30,7 @@ import { startReading } from "../plugin-files.ts";
 import { realPath } from "../paths.ts";
 import { closest } from "../suggest.ts";
 import { Options } from "./options.ts";
+import { isOutput } from "../dirs.ts";
 import { debugString } from "./plugin-util.ts";
 import { packageEntry } from "./vue.ts";
 
@@ -268,7 +269,7 @@ BUILTINS.set("ssqch/react", (config: Config, given) => {
 			for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
 				if (e.name.startsWith(".") || e.name === "node_modules") continue;
 				const full = path.join(dir, e.name);
-				if (e.isDirectory()) { if (path.resolve(full) !== path.resolve(config.root, config.output)) walk(full); continue; }
+				if (e.isDirectory()) { if (!isOutput(config, full)) walk(full); continue; }
 				if (!/\.(?:md|markdown)$/i.test(e.name)) continue;
 				const found = pageImports(fs.readFileSync(full, "utf8")).components;
 				const own: Record<string, Entry> = {};

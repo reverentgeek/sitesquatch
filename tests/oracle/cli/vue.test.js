@@ -97,6 +97,7 @@ test("serve_rebuilds_when_the_vitepress_theme_changes", needsVitepress, async ()
 		for (const [file, from, to] of [
 			["src/guide/cedar.md", "Fog.", "Fog and bears."],
 			[".vitepress/config.ts", "text: \"Guide\"", "text: \"Field Guide\""],
+			[".vitepress/config.ts", "themeConfig: {", "markdown: { anchor: { slugify: (text) => `trail-${text}` } }, themeConfig: {"],
 		]) {
 			const at = said().length;
 			fs.writeFileSync(path.join(dir, file), read(dir, file).replace(from, to));
@@ -105,8 +106,55 @@ test("serve_rebuilds_when_the_vitepress_theme_changes", needsVitepress, async ()
 			await sleep(1000);
 		}
 		assert.ok(read(dir, "_site/guide/cedar.html").includes("Fog and bears.") && read(dir, "_site/guide/cedar.html").includes("Field Guide"));
+		assert.ok(read(dir, "_site/guide/cedar.html").includes("id=\"trail-Summit\""));
 		assert.ok(fs.existsSync(path.join(dir, "_site/assets/vue/islands.js")));
 	} finally {
 		await server.stop();
 	}
+});
+
+// pinia.vuejs.org's config has both, and its move lost 978 of 1,187 heading ids without a word.
+const IDS = "markdown: { attrs: { leftDelimiter: \"%{\", rightDelimiter: \"}%\" }, anchor: { slugify: (text) => text.replace(/ /g, \"_\") } }, themeConfig: {";
+const HEADINGS = "# Old Growth\n\n## Soft Moss\n\n## Fog %{#low-fog}%\n\n## Parks {returns}\n";
+const idsOf = (html) => [...html.matchAll(/<h[12] id="([^"]*)"/g)].map((m) => m[1]);
+
+test("the_vitepress_configs_heading_ids_are_used", needsVitepress, () => {
+	const dir = vitepressSite("vitepress-ids", { ".vitepress/config.ts": FILES[".vitepress/config.ts"].replace("themeConfig: {", IDS), "src/guide/old-growth.md": HEADINGS });
+	const r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok && !r.log.includes("warn"), r.log);
+	const html = read(dir, "_site/guide/old-growth.html");
+	assert.deepEqual(idsOf(html), ["Old_Growth", "Soft_Moss", "low-fog", "Parks_{returns}"]);
+	assert.ok(!html.includes("%{") && html.includes("Parks {returns}"), html);
+	// The site's own `headingIds` wins, and a site with no components needs no theme for it.
+	write(dir, { "ssqch.config.js": config("{ theme: true }").replace("markdown: {", "markdown: { headingIds: \"github\",") });
+	assert.ok(ssqch(["build", "--root", dir]).ok);
+	assert.deepEqual(idsOf(read(dir, "_site/guide/old-growth.html")).slice(0, 3), ["old-growth", "soft-moss", "low-fog"]);
+	const plain = (more) => `import { fromVitepress } from "ssqch/from-vitepress";\nimport { vuePlugin } from "ssqch/vue";\nexport default { dirs: { input: "src" }, templateFormats: ["md", "njk"], markdownEngine: false, urls: "html", plugins: [${more}] };\n`;
+	write(dir, { "ssqch.config.js": plain("vuePlugin(), fromVitepress()"), "src/guide/cedar.md": "# Cedar\n", "src/index.md": "# Home\n" });
+	const bare = ssqch(["build", "--root", dir]);
+	assert.ok(bare.ok && !bare.log.includes("warn"), bare.log);
+	assert.deepEqual(idsOf(read(dir, "_site/guide/old-growth.html")), ["Old_Growth", "Soft_Moss", "low-fog", "Parks_{returns}"]);
+	// A config that doesn't load says what's lost.
+	write(dir, { ".vitepress/config.ts": `throw new Error("a pine cone in the works");\nexport default { ${IDS} } };\n` });
+	const broken = ssqch(["build", "--root", dir]);
+	assert.ok(broken.ok && broken.log.includes(".vitepress/config.ts didn't load, so its `markdown.anchor.slugify` and `markdown.attrs` aren't used, and heading ids differ from VitePress's: a pine cone in the works"), broken.log);
+});
+
+test("from_vitepress_alone_says_which_settings_it_cant_read", () => {
+	const dir = tempDir("vitepress-ids-unread");
+	const site = (more) => `import { fromVitepress } from "ssqch/from-vitepress";\nexport default { ${more}plugins: [fromVitepress()] };\n`;
+	write(dir, { "ssqch.config.js": site(""), ".vitepress/config/index.ts": "export { default } from \"./shared\";\n", ".vitepress/config/shared.ts": `// attrs: { disable: true }\nexport default { ${IDS.replace(/attrs: \{.*?\}%" \}, /, "")} } };\n`, "index.md": "# Cedar\n" });
+	const r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok && r.log.includes("fromVitepress(): the VitePress config is read by vuePlugin(), which isn't in plugins, so its `markdown.anchor.slugify` isn't used, and heading ids differ from VitePress's."), r.log);
+	write(dir, { "ssqch.config.js": site("markdown: { headingIds: (text) => text }, ") });
+	const own = ssqch(["build", "--root", dir]);
+	assert.ok(own.ok && !own.log.includes("warn"), own.log);
+	// With vuePlugin() and no Vite to read it with, it still builds, and says so.
+	write(dir, { "ssqch.config.js": site("").replace("export default", "import { vuePlugin } from \"ssqch/vue\";\nexport default").replace("fromVitepress()] }", "fromVitepress(), vuePlugin()] }") });
+	const noVite = ssqch(["build", "--root", dir]);
+	assert.ok(noVite.ok && noVite.log.includes("vuePlugin(): the VitePress config wasn't read, so its `markdown.anchor.slugify` isn't used"), noVite.log);
+	// Scout lists it, in a config that's a folder too.
+	fs.rmSync(path.join(dir, "ssqch.config.js"));
+	const todo = JSON.parse(ssqch(["scout", dir, "--format", "json"]).stdout).todo.map((t) => t.code);
+	assert.ok(todo.includes("vitepress-slugify") && !todo.includes("vitepress-attrs"), todo.join(" "));
 });

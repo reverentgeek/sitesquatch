@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import * as api from "./api.ts";
 import type { Config, Dirs, Filter } from "./config.ts";
 import { dirsOf, isLocaleTag } from "./config.ts";
+import { builtBefore } from "./dirs.ts";
 import { excerpt, headings } from "./content.ts";
 import { bundledPath } from "./bundled.ts";
 import { buildNav, loadMkdocs, mkdocsFilters, relativeUrl, sitePath } from "./mkdocs.ts";
@@ -21,7 +22,7 @@ import { withPage } from "./rendering.ts";
 import type { Data } from "./data.ts";
 import { NOT_DATA, buildTime, decodeText, getPath, indentedLines, isPlainObject, loadDataFile, merge, normalizeTags, parseFrontMatter, readText, sameValue, setOwn, shownAsUtc, shownTime, sourceDateEpoch, STATIC_DATA_EXTENSIONS, toDate, dateAdvice } from "./data.ts";
 import type { Diagnostic } from "./diagnostics.ts";
-import { BuildError, Diagnostics, aliasUsed, bail, context, error as errorOf, messageOf, progress, warn, warning, warnedCount } from "./diagnostics.ts";
+import { BuildError, Diagnostics, aliasUsed, bail, context, error as errorOf, messageOf, note, progress, warn, warning, warnedCount } from "./diagnostics.ts";
 import { edgeEngine } from "./engines/edge.ts";
 import { ejsEngine } from "./engines/ejs.ts";
 import { Engines, plainEngine } from "./engines/engine.ts";
@@ -804,7 +805,13 @@ export class Site {
 		const passthroughGlobs = globSet("passthrough", copyGlobs);
 		// `_blueprints` holds the pages `ssqch new` starts from, which aren't pages of the site.
 		// A theme folder inside the input folder is a theme, not pages of the site's own.
-		const reserved = [dirs.includes, dirs.layouts, dirs.data, dirs.output, path.join(dirs.input, "_blueprints"), ...(config.servedOutput === undefined ? [] : [path.resolve(dirs.root, config.servedOutput)]), ...config.themes].map(realPath);
+		// The config's own output, when `--output` names another folder. (One that is the input folder
+		// can't be left out: that config only builds with `--output`.)
+		const configured = config.configuredOutput === undefined ? undefined : path.resolve(dirs.root, config.configuredOutput);
+		// What `--output` wrote before, file by file: the folder may have pages of the site's own by now.
+		const earlier = builtBefore(config);
+		const leftOut = new Map<string, number>();
+		const reserved = [dirs.includes, dirs.layouts, dirs.data, dirs.output, path.join(dirs.input, "_blueprints"), ...(configured === undefined || configured === dirs.input ? [] : [configured]), ...config.themes].map(realPath);
 		const copyPaths = config.passthrough.map((p) => realPath(path.resolve(dirs.root, p.from)));
 		const skipDirs = new Set([...reserved, ...copyPaths]);
 		// Files in a template language the site has but doesn't render, by extension: usually a
@@ -868,6 +875,11 @@ export class Site {
 					unrendered.get(ext)!.push(relative(dirs.root, file));
 					continue;
 				}
+				const builtInto = earlier.get(entry.real);
+				if (builtInto !== undefined) {
+					leftOut.set(builtInto, (leftOut.get(builtInto) ?? 0) + 1);
+					continue;
+				}
 				files.push(file);
 			}
 		};
@@ -878,6 +890,7 @@ export class Site {
 		if (!skipDirs.has(realInput)) walk(dirs.input, [realInput]);
 		else traceLiteralCopy?.(dirs.input, realInput, true);
 		this.warnUnrendered(unrendered);
+		if (!config.quiet && !trace) for (const [folder, count] of leftOut) note("earlier-output", `${slashes(folder)}: left out ${count} ${count === 1 ? "file" : "files"} an earlier build wrote there. Delete the folder when you're done with it, or list it in \`ignore\``);
 		return files.sort(comparePaths);
 	}
 
