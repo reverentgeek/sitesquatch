@@ -73,9 +73,6 @@ export default defineConfig({
 
 ### Expired and scheduled pages
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 Production builds read [`publishDate` and `expiryDate`](../templates.md#publishdate-and-expirydate) as Hugo does. `fromHugo()` also holds back a page whose `date` is still to come, unless it has a `publishDate` of its own. `ssqch serve` shows them all.
 
 | Hugo | ssqch |

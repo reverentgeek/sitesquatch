@@ -253,7 +253,7 @@ A page's `<script setup>` imports name them, as VitePress's pages do (`import Ap
 | `components` | none | The components every page can use, by name: `{ TrailSchoolLink: ".vitepress/theme/components/TrailSchoolLink.vue" }`, VitePress's `app.component()`. |
 | `hydrate` | `false`: HTML only | Runs each component in the browser too, as an island: `"load"`, `"idle"` or `"visible"` (when it scrolls into view) wraps its HTML in `<ssqch-vue>` and adds one script to the pages that have one, `/assets/vue/islands.js`, which loads only the components on the page. |
 | `css` | `"/assets/vue.css"` | Where the components' styles go, for your layout to link; `false` for none. |
-| `theme` | `false` | `true` renders the site's VitePress theme: `<VitePressTheme>{{ content \| safe }}</VitePressTheme>` in a layout is the theme around the page. Needs `fromVitepress()` and the `vitepress` package. Not released yet: it ships with the next version of ssqch. |
+| `theme` | `false` | `true` renders the site's VitePress theme: `<VitePressTheme>{{ content \| safe }}</VitePressTheme>` in a layout is the theme around the page. Needs `fromVitepress()` and the `vitepress` package. |
 | `root` | the input folder | Vite's root, so scope ids are VitePress's. |
 | `vite` | none | Vite options to add (`resolve.alias`, `plugins`). |
 

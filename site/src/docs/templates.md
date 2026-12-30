@@ -96,9 +96,6 @@ A static layout can supply `draft`, and a page's own flag takes precedence. If `
 
 ### `publishDate` and `expiryDate`
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 Schedule a page with `publishDate`, take one down with `expiryDate`, or set both:
 
 ```yaml

@@ -5,9 +5,6 @@ description: "Keep your VitePress Markdown, theme, and Vue components, and build
 ---
 Keep your Markdown, your theme, and your Vue components. `ssqch scout --write-draft` writes a config, a layout, and a 404 page that build your site with the theme it has now, VitePress's default one included. You can turn any of it into templates later, or never.
 
-> [!NOTE]
-> **Not released yet.** `theme: true` and the layout scout drafts ship with the next version of ssqch.
-
 A large real-world VitePress docs site (111 pages, 33 component names) moved with no Markdown page edited, 99.9% of its article text the same as VitePress's, and the generator step at 0.54 s against VitePress's 5.7 s.
 
 ## Scouting
