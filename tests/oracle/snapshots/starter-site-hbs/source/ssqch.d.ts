@@ -11,13 +11,15 @@ declare namespace NodeJS {
 		SSQCH_ENV?: string;
 		[name: string]: string | undefined;
 	}
-	interface Process {
+	interface ProcessPlatform {
+		/** `"darwin"`, `"linux"` or `"win32"`. @types/node supplies the precise set when installed. */
+		readonly platform: string;
+	}
+	interface Process extends ProcessPlatform {
 		/** The environment variables, with `SSQCH_ENV` set to the build's environment when it isn't set. */
 		env: ProcessEnv;
 		/** The project root. */
 		cwd(): string;
-		/** `"darwin"`, `"linux"` or `"win32"`. */
-		platform: string;
 	}
 }
 declare var process: NodeJS.Process;
@@ -31,8 +33,10 @@ declare module "ssqch" {
 		serving: boolean;
 	}
 
-	/** The data of the pages each schema covers, by schema name. `ssqch types` fills this in from the config's `schemas`. */
+	/** The data of the pages each page schema covers, by schema name. `ssqch types` fills this in from the config's `schemas`. */
 	export interface Schemas {}
+	/** One record from each global data schema, by schema name. `ssqch types` and `ssqch types --schemas-only` fill this in from the config's `schemas`. */
+	export interface DataSchemas {}
 
 	/** A page in a collection, oldest first. */
 	export interface CollectionItem<Data = Record<string, any>> {
@@ -47,12 +51,20 @@ declare module "ssqch" {
 		/** Where the page is written, from the project root like `inputPath` (`./dist/posts/pine/index.html`), or `false`. */
 		outputPath: string | false;
 		/** `url`, `inputPath`, `date` and the rest, plus `headings` from the rendered body. */
-		page: Record<string, unknown> & { headings?: Heading[]; excerpt?: string; lastModified?: Date; updated?: Date };
+		page: Record<string, unknown> & LocalizedPage & { headings?: Heading[]; excerpt?: string; lastModified?: Date; updated?: Date };
 		/** The page's data: front matter, data files and the rest of the cascade. */
 		data: Data & Record<string, any>;
 		/** The rendered body, without layouts. */
 		templateContent: string;
 		content: string;
+	}
+
+	/** Language and translation fields on a page when the site's config sets `locales`. */
+	export interface LocalizedPage {
+		/** With `locales`, the configured language from `lang` or the first input folder, if either matches. */
+		lang?: string;
+		/** With `locales`, the published translations in config order, including this page. Empty for pages outside a group. URLs start at the site root, without `base`. */
+		translations?: readonly { readonly lang: string; readonly url: string }[];
 	}
 
 	/** A heading in a page's rendered body (`page.headings`). */
@@ -161,9 +173,9 @@ declare module "ssqch" {
 	/**
 	 * A field's type: `"string"`, `"number"`, `"integer"`, `"boolean"`, `"date"`, `"file"` (a path to a file that exists), `"object"`, `"array"` or `"any"`;
 	 * a literal (`"'draft'"`, `"1"`, `"true"`, `"null"`); a union (`"'draft' | 'published'"`); a list (`"string[]"`); and `?` at the end for optional (`"string?"`).
-	 * Or an object of fields, a one-item array (`[{ name: "string" }]` is a list of objects), or a function that returns `true`, `false` or what's wrong.
+	 * Or an object of fields, a one-item array (`[{ name: "string" }]` is a list of objects), or a function of the value and its page or data record that returns `true`, `false` or what's wrong.
 	 */
-	export type SchemaType = string | ((value: any, page: Record<string, any>) => boolean | string | void) | SchemaFields | [SchemaType];
+	export type SchemaType = string | ((value: any, data: Record<string, any>) => MaybePromise<boolean | string | void | null>) | SchemaFields | [SchemaType];
 	/** `{ field: type }`. A key ending in `?` is optional too: `"author?": { name: "string" }`. */
 	export interface SchemaFields {
 		[field: string]: SchemaType;
@@ -171,9 +183,22 @@ declare module "ssqch" {
 	/** What a kind of page's data has to look like. Checked on every build; a problem names the file and the field. */
 	export interface Schema {
 		fields: SchemaFields;
+		data?: never;
+		key?: never;
 		/** Globs (relative to the input folder) of the files this covers. Without it, the schema covers the pages tagged with its name (`all` is every page in collections). */
 		files?: string | string[];
 		/** Front matter keys that aren't fields: `"allow"` (the default), `"warn"` or `"error"`. */
+		unknown?: "allow" | "warn" | "error";
+	}
+	/** The shape of one global data record or each record in an array. Checked before pagination and computed page data run. */
+	export interface DataSchema {
+		/** Dotted path to the global data to check, for example `"catalog.products"`. The value must exist and be an object or an array of objects. */
+		data: string;
+		fields: SchemaFields;
+		/** A declared top-level field whose nonblank string or finite number must be unique across the records. */
+		key?: string;
+		files?: never;
+		/** Record keys that aren't fields: `"allow"` (the default), `"warn"` or `"error"`. */
 		unknown?: "allow" | "warn" | "error";
 	}
 
@@ -230,7 +255,7 @@ declare module "ssqch" {
 		/** The page's data, as its templates see it. */
 		data: Record<string, any>;
 		/** The page (`data.page`): `url`, `inputPath` and the rest. */
-		page: Record<string, any> | undefined;
+		page: (Record<string, any> & LocalizedPage) | undefined;
 		/** The site's `urls`: `"html"` when pages are `/guide/intro.html`. */
 		urls: "folders" | "html";
 		/** Markdown rendered with the site's options and hooks; `{ inline: true }` leaves out the `<p>`. */
@@ -271,6 +296,8 @@ declare module "ssqch" {
 		| undefined;
 
 	export interface Config extends ConfigParts {
+		/** Accept these language tags for `page.lang` and order `page.translations` by them (e.g. `["en", "es"]`). Omit to leave translation grouping off. */
+		locales?: readonly string[];
 		/** Folders. `includes` and `data` are relative to `input`. */
 		dirs?: {
 			/** Default `.`. */
@@ -316,8 +343,8 @@ declare module "ssqch" {
 		base?: string;
 		/** A theme under the site: a folder (`"themes/docs"`), or a git repository pinned to a tag or a commit's full hash (`"https://github.com/you/theme#v1.2.0"`, with `#v1.2.0:folder` for a theme in a folder of its repository), fetched once and kept in `.cache/ssqch/themes/`. The site's own includes, data, pages and files win over the theme's, one by one. In a list, earlier themes sit on top of later ones. */
 		theme?: ThemeSource | ThemeSource[];
-		/** Content schemas, by name: `{ posts: { fields: { title: "string", date: "date" } } }` checks every page tagged `posts`. */
-		schemas?: Record<string, Schema>;
+		/** Page and global data schemas by name. `{ posts: { fields: { title: "string", date: "date" } } }` checks every page tagged `posts`. `{ products: { data: "catalog.products", fields: { sku: "string" }, key: "sku" } }` checks the products in global data. */
+		schemas?: Record<string, Schema | DataSchema>;
 		/** Size budgets by kind of file, checked after each build: a file over its kind's budget is an `over-budget` warning, or with `fail: true` an error that fails a production build (development builds and `ssqch serve` still warn). Sizes are bytes or strings like `"150 KB"` and `"1.5 MB"` (powers of 1,000). */
 		budgets?: Partial<Record<"pages" | "images" | "css" | "javascript" | "fonts" | "media" | "documents" | "data" | "other" | "total", number | string>> & { fail?: boolean };
 		/** What `ssqch serve` runs besides the server. (The server builds in a process of its own, starts it again when the config or a module it imports changes, and listens on 127.0.0.1 only.) */
@@ -335,6 +362,10 @@ declare module "ssqch" {
 	export function markdown(text: string, options?: { inline?: boolean } | "inline"): string;
 	/** Read a JSON, YAML or TOML file (from the project root) into data: `readData("src/_data/sites/en.yml")`. */
 	export function readData(path: string): any;
+	/** Return the same record and attach its source for data schema diagnostics. `file` is relative to the project root or absolute, and `line` and the optional field lines start at 1. Use a dotted field name to mark a nested field. */
+	export function dataSource<T extends object>(record: T, location: { file: string; line: number; fields?: Record<string, number> }): T;
+	/** Make a located `data` error to throw from a JavaScript or TypeScript data file. `file` is relative to the project root or absolute, and `line` starts at 1. */
+	export function dataError(message: string, location: { file: string; line: number; field?: string }): Error;
 	/** HTML that templates print as it is, in every template language: a filter's answer that's markup, `return safe(`<b>${text}</b>`)`. Anything else gets the text as a string. Escape what goes in it yourself. */
 	export function safe(html: unknown): string;
 	/** `this` in a config filter written as a `function` (an arrow function has no `this`): the page being rendered. `undefined` outside a render (in a collection, a data file or a hook). */
@@ -388,7 +419,7 @@ declare module "ssqch" {
 	export function withBase(url: string): string;
 	/** The `absoluteUrl` template function, for a site's own code: `absoluteUrl("/provisions/moss-mix/", "https://example.com")` is `"https://example.com/repo/provisions/moss-mix/"` under `base: "/repo/"`: the site's `base` goes in front of a URL from the root that doesn't have it yet, then the URL is resolved against the address, as `new URL()` does. A URL that can't be resolved comes back as it is. For a canonical link, link-preview cards and structured data. */
 	export function absoluteUrl(url: string, address: string): string;
-	const ssqch: { defineConfig: typeof defineConfig; markdown: typeof markdown; readData: typeof readData; files: typeof files; slugify: typeof slugify; slugger: typeof slugger; withBase: typeof withBase };
+	const ssqch: { defineConfig: typeof defineConfig; markdown: typeof markdown; readData: typeof readData; dataSource: typeof dataSource; dataError: typeof dataError; files: typeof files; slugify: typeof slugify; slugger: typeof slugger; withBase: typeof withBase };
 	export default ssqch;
 }
 
@@ -602,7 +633,7 @@ declare module "ssqch/sitemap" {
 		output?: string;
 		/** List every page of a list split into pages (`/2/`, `/3/`), not just the first. Pagination with `size: 1` (a page per tag, say) is always listed. Default `false`. */
 		paginated?: boolean;
-		/** A page's translations, as `<xhtml:link rel="alternate" hreflang>` links under its `<loc>` (Google's way to list them): a function that gets each page (`url`, `inputPath`, `outputPath`, `date`, `data`) and returns `[{ hreflang: "fr", href: "/fr/guide/" }]`, the page itself included, or nothing. An `href` from the site's root gets the `url` and `base` in front. It's called at once, for each page in the sitemap. */
+		/** A page's translations, as `<xhtml:link rel="alternate" hreflang>` links under its `<loc>`. With `locales`, this defaults to the group when two or more members are in the sitemap. A function that gets each page (`url`, `inputPath`, `outputPath`, `date`, `data`) can return `[{ hreflang: "fr", href: "/fr/guide/" }]` (including the page itself), or nothing for no links. An `href` from the site's root gets the `url` and `base` in front. It's called at once, for each page in the sitemap. */
 		alternates?: (page: { url: string; inputPath: string; outputPath: string; date: Date; data: Record<string, any> }) => Array<{ hreflang: string; href: string }> | undefined | null;
 	}
 
@@ -719,14 +750,14 @@ declare module "ssqch/llms" {
 declare module "ssqch/robots" {
 	import type { BuiltinPlugin } from "ssqch";
 	export interface RobotsPluginOptions {
-		/** What AI crawlers may do, by what they're for: `training` (collecting pages to train models: GPTBot, ClaudeBot, Google-Extended, Applebot-Extended, CCBot, meta-externalagent, Bytespider), `search` (indexing them for an AI search: OAI-SearchBot, Claude-SearchBot, PerplexityBot) and `fetch` (reading a page a person asked about: ChatGPT-User, Claude-User, Perplexity-User, meta-externalfetcher). `false` gives that purpose's crawlers a group with `Disallow: /`. Each defaults to `true`: no group, so they read everyone's. */
+		/** Which AI crawler groups get a `Disallow: /` rule: `training` (collecting pages to train models: GPTBot, ClaudeBot, Google-Extended, Applebot-Extended, CCBot, meta-externalagent, Bytespider), `search` (indexing them for an AI search: OAI-SearchBot, Claude-SearchBot, PerplexityBot) and `fetch` (reading a page a person asked about: ChatGPT-User, Claude-User, Perplexity-User, meta-externalfetcher). `false` gives that purpose's crawlers a group with `Disallow: /`. Each defaults to `true`, which leaves those crawlers to follow the default group. */
 		ai?: { training?: boolean; search?: boolean; fetch?: boolean };
-		/** URL paths no crawler should read, like `["/drafts/"]`, as `Disallow:` lines in everyone's group. */
+		/** URL paths to ask crawlers to skip, like `["/drafts/"]`, as `Disallow:` lines in everyone's group. */
 		disallow?: string[];
 		/** The `Sitemap:` line: by default `sitemapPlugin()`'s address when it's on (none without it); `false` leaves it out; a string is another sitemap's whole address. */
 		sitemap?: boolean | string;
 	}
-	/** Writes `/robots.txt`: the paths no crawler reads, a group for each kind of AI crawler that's turned off, and the sitemap's address. */
+	/** Writes `/robots.txt`: paths crawlers should skip, rules for AI crawler groups, and the sitemap's address. */
 	export function robotsPlugin(options?: RobotsPluginOptions): BuiltinPlugin;
 }
 
