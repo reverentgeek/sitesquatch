@@ -184,6 +184,25 @@ test("serve_renders_only_the_edited_page_with_react_components", needsReact, asy
 	}
 });
 
+// Under a `base`, the build adds it to the HTML's URLs, and what the plugin wrote had it already:
+// the islands' script and a component's pictures were at /trails/trails/.
+test("react_islands_work_under_a_base", needsReact, () => {
+	const dir = reactSite("react-base", {
+		"ssqch.config.js": "import { reactPlugin } from \"ssqch/react\";\nexport default { base: \"/trails/\", dirs: { input: \"src\" }, markdownEngine: false, plugins: [reactPlugin({ hydrate: \"load\" })] };\n",
+		"src/cone.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>\n",
+		"src/Pine.css": ".pine { background: url(\"./cone.svg\"); }\n",
+		"src/Pine.jsx": "import \"./Pine.css\";\nimport cone from \"./cone.svg\";\nexport default function Pine() { return <img className=\"pine\" src={cone} alt=\"\" />; }\n",
+		"src/index.md": "import Pine from \"./Pine.jsx\"\n\n<Pine />\n",
+	});
+	const r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok, r.log);
+	const html = read(dir, "_site/index.html");
+	assert.ok(html.includes("src=\"/trails/assets/react/islands.js\""), html);
+	assert.match(html, /src="\/trails\/assets\/react\/cone-\w+\.svg"/);
+	assert.match(read(dir, "_site/assets/react.css"), /url\("?\/trails\/assets\/react\/cone-\w+\.svg"?\)/);
+	assert.ok(!html.includes("/trails/trails/"), html);
+});
+
 // rdx2 #23: a component in a folder with its own `node_modules` (a stand-in kept beside the site,
 // a linked package) found that folder's React, and the browser's bundle had two copies: a page
 // that built cleanly and threw "reading 'useState'". Both bundles take the site's React.

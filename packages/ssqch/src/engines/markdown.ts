@@ -117,6 +117,12 @@ export function cssWithClasses(css: string, classes: MarkdownOptions["highlightC
 	return out;
 }
 
+/** The highlighter's stylesheet with the site's class names, for a plugin that colors code its own way. */
+export function highlightCss(options: MarkdownOptions, root: string): string {
+	const engine = new WasmMarkdown(options, root);
+	try { return cssWithClasses(engine.css(), options.highlightClasses); } finally { engine.close(); }
+}
+
 export function writeHighlightCss(options: MarkdownOptions, output: string, markdown: Markdown): string[] {
 	const url = options.highlight ? options.highlightCss : null;
 	if (url === null) return [];
