@@ -746,6 +746,26 @@ test("scout_lists_what_a_hugo_site_uses", () => {
 	assert.equal(plan.pages, 3);
 });
 
+// PaperMod's demo has four expired posts, which a move published with nothing said.
+test("scout_says_which_hugo_pages_are_held_back", () => {
+	const page = (front: string) => `---\ntitle: Stump\n${front}\n---\nText\n`;
+	const content = {
+		"content/posts/a-plain.md": page("date: 2024-01-01"),
+		"content/posts/b-soon.md": page("ExpiryDate: 2999-01-01"),
+		"content/posts/c-expired.md": page("expiryDate: 2020-01-01"),
+		"content/posts/d-later.md": "+++\ntitle = \"Later\"\npublishDate = 2999-01-01T08:00:00Z\n+++\nText\n",
+		"content/posts/e-date.md": page("date: 2999-01-01"),
+		"content/posts/b-draft.md": page("draft: true\nexpiryDate: 2020-01-01"),
+		// Its publish date is the one that counts.
+		"content/posts/f-out.md": page("date: 2999-01-01\npublishDate: 2020-01-01"),
+	};
+	const said = (name: string, toml: string, files: Record<string, string> = content) => hugo(site(name, { "hugo.toml": toml, ...files })).byHand.filter(([, , more]) => more?.code === "hugo-publish-dates").map(([at, what]) => `${at}: ${what}`);
+	const [line] = said("hugo-held", "title = \"Trail\"\n");
+	assert.ok(line.startsWith("content/posts/c-expired.md: 5 pages have an `expiryDate`, a `publishDate` or a date to come (3 held back today; this is the first)"), line);
+	assert.ok(said("hugo-held-built", "buildFuture = true\nbuildExpired = true\n").length === 0, "a site that builds them all");
+	assert.deepEqual(said("hugo-held-none", "", { "content/a.md": page("date: 2024-01-01") }), []);
+});
+
 test("scout_lists_what_an_mkdocs_site_uses", () => {
 	const dir = site("mkdocs-list", {
 		// MkDocs' YAML tags read as plain values.

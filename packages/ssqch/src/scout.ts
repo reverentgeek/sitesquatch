@@ -22,7 +22,7 @@ import path from "node:path";
 import nunjucks from "nunjucks";
 import { TomlError } from "smol-toml";
 import { CONFIG_FILES, findConfig } from "./config.ts";
-import { isPlainObject, parseYaml, readToml, tomlReason } from "./data.ts";
+import { isPlainObject, parseDate, parseFrontMatter, parseYaml, readToml, tomlReason } from "./data.ts";
 import type { Data } from "./data.ts";
 import { printJsonFailure, red } from "./diagnostics.ts";
 import { TABLE } from "./equivalents.ts";
@@ -2991,6 +2991,28 @@ function readHugoConfig(dir: string): [string | undefined, Data] {
 /** A key of Hugo's config, which reads keys in any case (`baseURL`, `baseurl`). */
 const hugoKey = (config: Data, key: string): unknown => Object.entries(config).find(([k]) => k.toLowerCase() === key.toLowerCase())?.[1];
 
+/** The dates Hugo publishes a page by, under each name it reads them by, in any case. */
+const HUGO_EXPIRY = ["expirydate", "unpublishdate"];
+const HUGO_PUBLISH = ["publishdate", "pubdate", "published"];
+
+/** Whether a Hugo page has a date it's published by (`dated`), and whether Hugo leaves it out at `now` (`held`). With no publish date, Hugo reads `date` as one. */
+function hugoPublishing(text: string, now: number, future: boolean, expired: boolean): { dated: boolean; held: boolean } {
+	let front: Data;
+	try { front = parseFrontMatter(text).data; } catch { return { dated: false, held: false }; }
+	// Neither publishes a draft.
+	if (Object.entries(front).some(([k, v]) => k.toLowerCase() === "draft" && v === true)) return { dated: false, held: false };
+	const when = (names: string[]) => {
+		const value = Object.entries(front).find(([k]) => names.includes(k.toLowerCase()))?.[1];
+		const date = value instanceof Date ? value : typeof value === "string" ? parseDate(value) : undefined;
+		return date?.getTime();
+	};
+	const expiry = expired ? undefined : when(HUGO_EXPIRY);
+	const publish = future ? undefined : when(HUGO_PUBLISH);
+	const start = future ? undefined : publish ?? when(["date"]);
+	const held = (expiry !== undefined && expiry <= now) || (start !== undefined && start > now);
+	return { dated: expiry !== undefined || publish !== undefined || held, held };
+}
+
 /** What a Hugo site uses that needs doing in ssqch, and a draft with the options that read its content as it is. Hugo's templates are Go's, which ssqch doesn't run: they're listed, not rewritten. */
 export function hugo(dir: string): Plan {
 	const plan: Plan = { from: "Hugo", renames: [], edits: [], newFiles: [], byHand: [] };
@@ -3006,12 +3028,19 @@ export function hugo(dir: string): Plan {
 	const inlineCalls = new Tally();
 	let sections = 0;
 	let cascades = 0;
+	const publishing = { first: undefined as string | undefined, dated: 0, held: 0 };
 	let templated: string | undefined;
 	let templatedCount = 0;
 	for (const entry of content) {
 		const text = readUtf8(entry.abs) ?? "";
 		if (entry.name === "_index.md") sections++;
 		if (/^cascade\s*:/m.test(text.slice(0, 4000))) cascades++;
+		const { dated, held } = hugoPublishing(text, Date.now(), hugoKey(config, "buildFuture") === true, hugoKey(config, "buildExpired") === true);
+		if (dated) publishing.dated++;
+		if (held) publishing.held++;
+		// The one to look at first is one that would go live.
+		if (held && publishing.held === 1) publishing.first = entry.rel;
+		else if (dated) publishing.first ??= entry.rel;
 		for (const m of text.matchAll(HUGO_SHORTCODE)) {
 			const lineStart = text.lastIndexOf("\n", m.index!) + 1;
 			const lineEnd = text.indexOf("\n", m.index!);
@@ -3022,6 +3051,8 @@ export function hugo(dir: string): Plan {
 		const plain = text.replace(/\{\{[<%][\s\S]*?[%>]\}\}/g, "");
 		if (/\{\{|\{%/.test(plain)) { templatedCount++; templated ??= lineAt(entry, plain, plain.search(/\{\{|\{%/)); }
 	}
+	// First in the list: a page the site means to keep back would be published, with nothing said.
+	if (publishing.first) plan.byHand.push([publishing.first, `${publishing.dated} ${publishing.dated === 1 ? "page has" : "pages have"} an \`expiryDate\`, a \`publishDate\` or a date to come (${publishing.held ? `${publishing.held} held back today; this is the first` : "none held back today; this is the first"}): Hugo leaves a page out before it's published and after it expires. Not in ssqch yet, which builds them all: set \`draft: true\` on the ones to hold back, or list them in \`ignore\` (\`ssqch docs "Expired and scheduled pages"\`)`, { code: "hugo-publish-dates", status: "not-yet", files: publishing.dated, docs: "Expired and scheduled pages" }]);
 	const shortcodeFiles = new Map(entries.filter((e) => e.isFile && /(?:^|\/)layouts\/_?shortcodes\//.test(e.rel)).map((e) => [e.rel.replace(/^.*\/_?shortcodes\//, "").replace(/\.[^./]+$/, "").replace(/\.[^./]+$/, ""), e.rel]));
 	const calls = blockCalls.sorted();
 	if (calls.length || inlineCalls.seen.size) {
