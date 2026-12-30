@@ -173,7 +173,7 @@ function closingTag(html: string, name: string, from: number): { start: number; 
 	return undefined;
 }
 
-const decode = (s: string) => s.replace(/&(quot|#39|apos|lt|gt|amp);/g, (_, e: string) => ({ quot: "\"", "#39": "'", apos: "'", lt: "<", gt: ">", amp: "&" })[e]!);
+const decode = (s: string) => s.replace(/&(quot|#39|#10|apos|lt|gt|amp);/g, (_, e: string) => ({ quot: "\"", "#39": "'", "#10": "\n", apos: "'", lt: "<", gt: ">", amp: "&" })[e]!);
 const camel = (name: string) => name.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
 /** Vue's directives and events (`v-if`, `@click`, `#title`): what a page does in the browser, not a prop. */
 const isDirective = (name: string) => (name.startsWith("v-") && !name.startsWith("v-bind:")) || name.startsWith("@") || name.startsWith("#");
