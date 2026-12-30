@@ -19,7 +19,7 @@ import { buildNav, loadMkdocs, mkdocsFilters, relativeUrl, sitePath } from "./mk
 import type { MkDocs, NavPage } from "./mkdocs.ts";
 import { withPage } from "./rendering.ts";
 import type { Data } from "./data.ts";
-import { NOT_DATA, decodeText, getPath, indentedLines, isPlainObject, loadDataFile, merge, normalizeTags, parseFrontMatter, readText, sameValue, setOwn, sourceDateEpoch, STATIC_DATA_EXTENSIONS, toDate, dateAdvice } from "./data.ts";
+import { NOT_DATA, buildTime, decodeText, getPath, indentedLines, isPlainObject, loadDataFile, merge, normalizeTags, parseFrontMatter, readText, sameValue, setOwn, shownAsUtc, shownTime, sourceDateEpoch, STATIC_DATA_EXTENSIONS, toDate, dateAdvice } from "./data.ts";
 import type { Diagnostic } from "./diagnostics.ts";
 import { BuildError, Diagnostics, aliasUsed, bail, context, error as errorOf, messageOf, progress, warn, warning, warnedCount } from "./diagnostics.ts";
 import { edgeEngine } from "./engines/edge.ts";
@@ -69,6 +69,9 @@ export interface Tpl {
 	mtime: Date;
 	/** The date at the start of the file name (`2024-06-01-post.md`). */
 	fileDate: Date | undefined;
+	/** `publishDate` and `expiryDate`: production builds have the page from the one to the other. */
+	publishDate: Date | undefined;
+	expiryDate: Date | undefined;
 	/** `page.lastModified`, with the `lastModified` setting. */
 	lastModified: Date | undefined;
 	/** The file's line its body starts on (1 with no front matter), for a warning about the body. */
@@ -142,11 +145,14 @@ export type CopyJob = [from: string, to: string];
 /** A template source excluded before pages were made. */
 export interface SkippedPage {
 	inputPath: string;
-	reason: "draft" | "ignore" | "passthrough" | "template-formats";
+	reason: "draft" | "scheduled" | "expired" | "ignore" | "passthrough" | "template-formats";
 	file?: string;
 	line?: number;
 	pattern?: string;
 	format?: string;
+	/** What held it back, and until (or since) when: `publishDate`, `expiryDate`, or `date` with `holdFutureDates`. */
+	field?: "publishDate" | "expiryDate" | "date";
+	at?: string;
 }
 
 type DraftSource = { file: string; kind: "front-matter" | "data" | "global" | "config" };
@@ -179,6 +185,12 @@ function draftLine({ file, kind }: DraftSource, text?: string): number | undefin
 		}
 	} catch { /* The file can change after it was loaded; a line is optional. */ }
 	return undefined;
+}
+
+/** The line a file's front matter sets `key` on, when it's written plainly. */
+function keyLine(src: string, key: string): number | undefined {
+	const i = src.split("\n").findIndex((line) => new RegExp(`^\\s*["']?${key}["']?\\s*[:=]`).test(line));
+	return i === -1 ? undefined : i + 1;
 }
 
 /** Track only the requested source, and prefer the project-relative spelling when both exist. */
@@ -222,6 +234,18 @@ class TraceSelection {
 /** A file's modification time, or the pinned build time when `SOURCE_DATE_EPOCH` is set. */
 const fileTime = (mtime: Date): Date => (sourceDateEpoch() === undefined ? mtime : new Date(sourceDateEpoch()!));
 
+/** Why a production build made at `now` leaves a page out, by its dates. An expired page stays expired, whatever its `publishDate` says. */
+function heldBack(t: Pick<Tpl, "publishDate" | "expiryDate" | "fileDate" | "data">, config: Config, now: number): { reason: "scheduled" | "expired"; field: "publishDate" | "expiryDate" | "date"; at: Date } | undefined {
+	if (t.expiryDate && t.expiryDate.getTime() <= now) return { reason: "expired", field: "expiryDate", at: t.expiryDate };
+	if (t.publishDate) return t.publishDate.getTime() > now ? { reason: "scheduled", field: "publishDate", at: t.publishDate } : undefined;
+	if (!config.holdFutureDates) return undefined;
+	const at = toDate(givenDate(t.data)) ?? t.fileDate;
+	return at && at.getTime() > now ? { reason: "scheduled", field: "date", at } : undefined;
+}
+
+/** A page's own `date`. Material for MkDocs' blog writes `date: { created, updated }`: the page's date is `created`, and `date.updated` stays in its data for a template that shows it. */
+const givenDate = (data: Data): unknown => (isPlainObject(data.date) && data.date.created !== undefined ? data.date.created : data.date);
+
 export class Site {
 	config: Config;
 	dirs: Dirs;
@@ -238,6 +262,12 @@ export class Site {
 	themeCopies: CopyJob[] = [];
 	/** Drafts a production build left out. */
 	drafts = 0;
+	/** Pages a production build left out until their `publishDate`, and ones past their `expiryDate`. */
+	scheduled = 0;
+	expired = 0;
+	/** When a page is next published or expires, and which the first to be published is: the time to build again. */
+	nextPublish: Date | undefined;
+	nextChange: Date | undefined;
 	/** The layouts the pages use, by name. */
 	layouts = new Map<string, Layout>();
 	collections: Data = {};
@@ -606,13 +636,25 @@ export class Site {
 		this.shared = this.sharedInputs(dirData);
 		const sources = await readAll(this.files, config.serving ? new Set((config.changed ?? []).map(realPath)) : undefined);
 		const tpls = await collectErrors(this.files.map((file, i) => () => this.loadTemplate(file, sources[i], dirData, commitDates)));
-		// Drafts (`draft: true`) are built in development only.
+		// Drafts (`draft: true`), and pages before their `publishDate` or past their `expiryDate`,
+		// are built in development only. One time for the whole build, so no page is on both sides of it.
+		const now = buildTime().getTime();
+		const sooner = (a: Date | undefined, b: Date) => (a === undefined || b < a ? b : a);
 		this.tpls = config.env !== "production" ? tpls : tpls.filter((t) => {
-			const draft = t.data.draft === true;
-			if (draft && config.verbose) progress(`[ssqch] Skipping draft ${t.rel}`);
-			return !draft;
+			if (t.data.draft === true) {
+				this.drafts++;
+				if (config.verbose) progress(`[ssqch] Skipping draft ${t.rel}`);
+				return false;
+			}
+			const held = heldBack(t, config, now);
+			const publish = held?.reason === "scheduled" ? held.at : undefined;
+			if (publish) this.nextPublish = sooner(this.nextPublish, publish);
+			if (held?.reason !== "expired") for (const at of [publish, t.expiryDate]) if (at && at.getTime() > now) this.nextChange = sooner(this.nextChange, at);
+			if (!held) return true;
+			this[held.reason]++;
+			if (config.verbose) progress(`[ssqch] Skipping ${t.rel}, ${held.reason === "scheduled" ? `scheduled for ${shownTime(held.at)}` : `expired ${shownTime(held.at)}`}`);
+			return false;
 		});
-		this.drafts = tpls.length - this.tpls.length;
 		// Pages added and gone since the last build from the same shared inputs, for
 		// `incremental`: an added one only when its data is all its own (kept, as `loadTemplate`
 		// keeps one: no data file of its own, no warning).
@@ -1049,6 +1091,25 @@ export class Site {
 		throw new BuildError(message, [errorOf(code, message, { file: name, line, field, at })]);
 	}
 
+	/**
+	 * A page's `publishDate` or `expiryDate`: its own (front matter, its data file or its folder's), and
+	 * not the site's data, where a key of that name is something else. One that can't be read stops the
+	 * build, since guessing would publish a page that's meant to wait. Empty is none.
+	 */
+	private publishingDate(own: Data, field: "publishDate" | "expiryDate", file: string, src: string, front: Data): Date | undefined {
+		const computed = isPlainObject(own.computed) && Object.hasOwn(own.computed, field);
+		const value = own[field];
+		if (!computed && (value === undefined || value === null || value === "")) return undefined;
+		const date = typeof value === "string" || value instanceof Date ? toDate(value) : undefined;
+		if (!computed && date) return date;
+		const name = shown(this.dirs.root, file);
+		const message = computed
+			? `${name}: \`${field}\` in computed isn't applied, because pages are chosen before computed data runs. Set it in front matter or a data file`
+			: `${name}: \`${field}\` isn't a date: ${show(value)}${dateAdvice(value) || ". Write it like 2027-01-05 or 2027-01-05T09:00:00Z"}`;
+		const at = Object.hasOwn(front, field) ? keyLine(src, field) : undefined;
+		throw new BuildError(message, [errorOf("front-matter", message, { file: name, line: at, field: computed ? `computed.${field}` : field })]);
+	}
+
 	/** Directory data files: `posts/posts.json` (or `posts/posts.data.json`) applies to everything inside `posts/`. */
 	private async loadDirectoryData(): Promise<Map<string, Data>> {
 		const dirs = new Set<string>();
@@ -1197,7 +1258,7 @@ export class Site {
 		const { config } = this;
 		if (config.lastModified === "file" || (config.lastModified === "git" && !tpl.committed)) return sourceDateEpoch() === undefined;
 		const given = tpl.data.date;
-		return (given === undefined || given === null) && !tpl.fileDate && !tpl.commitDate && sourceDateEpoch() === undefined;
+		return (given === undefined || given === null) && !tpl.fileDate && !tpl.publishDate && !tpl.commitDate && sourceDateEpoch() === undefined;
 	}
 
 	/**
@@ -1340,6 +1401,18 @@ export class Site {
 				}
 				this.traceSelection!.record(file, draftRank, skipped);
 			}
+			const publishDate = this.publishingDate(own, "publishDate", file, src, front);
+			const expiryDate = this.publishingDate(own, "expiryDate", file, src, front);
+			const held = draftRank >= 0 && data.draft !== true ? heldBack({ publishDate, expiryDate, fileDate, data }, config, buildTime().getTime()) : undefined;
+			if (held) {
+				const skipped: SkippedPage = { inputPath: relative(dirs.root, file), reason: held.reason, field: held.field, at: shownAsUtc(held.at).toISOString().replace(/\.\d{3}Z$/, "Z") };
+				if (Object.hasOwn(front, held.field)) {
+					skipped.file = skipped.inputPath;
+					const line = keyLine(src, held.field);
+					if (line !== undefined) skipped.line = line;
+				}
+				this.traceSelection!.record(file, draftRank, skipped);
+			}
 			return {
 				layers,
 				frontKeys,
@@ -1355,6 +1428,8 @@ export class Site {
 				filePathStem: parent === "" ? `/${stem}` : `/${parent}/${stem}`,
 				mtime,
 				fileDate,
+				publishDate,
+				expiryDate,
 				// A file's time is when this checkout (or an editor) wrote it, so `SOURCE_DATE_EPOCH`
 				// pins it, as it does an undated page's date: the same build gives the same pages.
 				lastModified: config.lastModified === "git" ? commitDates.get(real) ?? fileTime(mtime) : config.lastModified === "file" ? fileTime(mtime) : undefined,
@@ -1408,9 +1483,7 @@ export class Site {
 		const inputPath = this.display(tpl.input);
 		let date: Date;
 		let fromFileTime = false;
-		// Material for MkDocs' blog writes `date: { created, updated }`: the page's date is `created`,
-		// and `date.updated` stays in its data for a template that shows it.
-		const given = isPlainObject(tpl.data.date) && tpl.data.date.created !== undefined ? tpl.data.date.created : tpl.data.date;
+		const given = givenDate(tpl.data);
 		const parsed = given === undefined || given === null ? undefined : toDate(given);
 		// A date that isn't one points at its line, and the build goes on to the schemas, so it's
 		// said with the page's other mistakes (the new-docs run: `can't parse date "last Tuesday"`,
@@ -1427,6 +1500,8 @@ export class Site {
 		// pages `site.time`), then when the file last changed. A commit's date and a file's time
 		// aren't the page's own: it still sorts after the dated pages, by path.
 		else if (tpl.fileDate) date = tpl.fileDate;
+		// A post scheduled with only a `publishDate` is that day's post, in lists and the feed.
+		else if (tpl.publishDate) date = tpl.publishDate;
 		else if (tpl.commitDate) [date, fromFileTime] = [tpl.commitDate, true];
 		else if (sourceDateEpoch() !== undefined) date = new Date(sourceDateEpoch()!);
 		else [date, fromFileTime] = [tpl.mtime, true];

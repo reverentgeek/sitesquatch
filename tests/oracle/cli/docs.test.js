@@ -148,6 +148,12 @@ test("docs_answer_for_every_name", async () => {
 		["render", ["`render: [edge, md]`", "`render: false`", "order they run"]],
 		["date", ["`page.date`", "`dateFallback: \"git\"`", "`2026-11-22T09:30:00Z`"]],
 	]);
+	// Two keys, one section.
+	for (const name of ["publishDate", "expiryDate"]) {
+		const { section } = await json(name);
+		assert.equal(section?.title, "`publishDate` and `expiryDate`");
+		for (const part of ["`nextChange`", "`timeZone`", "Build on a schedule", "`leaveNoTrace`"]) assert.ok(section.text.includes(part), part);
+	}
 	const assertFrontMatter = (name, answer) => {
 		assert.equal(answer.section?.title, `\`${name}\``, JSON.stringify(answer));
 		for (const phrase of frontMatter.get(name)) assert.ok(answer.section.text.includes(phrase), answer.section.text);

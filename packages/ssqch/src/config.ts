@@ -128,6 +128,8 @@ export interface Config {
 	lastModified: "git" | "file" | null;
 	/** `dateFallback`: the date of a page with none of its own (in its data or its file name): `"git"` for the last commit that changed its file, or `"file"` for the file's time. */
 	dateFallback: "git" | "file";
+	/** `holdFutureDates`: a page whose `date` is still to come waits for it in production, as for a `publishDate`. `undefined` when the config doesn't say, and fromHugo() and fromJekyll() turn it on. */
+	holdFutureDates: boolean | undefined;
 	/** `layoutAliases`: other names for layouts (`post` for `layouts/post.njk`), as Eleventy's `addLayoutAlias` gave them. */
 	layoutAliases: Map<string, string>;
 	/** `timeZone`: the IANA zone the site's JavaScript runs in (`process.env.TZ`), or null for the machine's. */
@@ -256,6 +258,7 @@ function emptyConfig(options: ConfigOptions): Config {
 		jinjaAutoescape: null,
 		lastModified: null,
 		dateFallback: "file",
+		holdFutureDates: undefined,
 		timeZone: null,
 		urls: "folders",
 		layoutAliases: new Map(),
@@ -439,7 +442,7 @@ export class EngineCache {
 
 // ---- ssqch.config.js -------------------------------------------------------------------------
 
-const SETTINGS = ["dirs", "templateFormats", "markdownEngine", "htmlEngine", "markdown", "deepMerge", "leaveNoTrace", "ignore", "pageBundles", "strict", "jinja", "lastModified", "dateFallback", "timeZone", "urls", "layoutAliases", "base", "schemas", "theme", "serve", "budgets", "locales"];
+const SETTINGS = ["dirs", "templateFormats", "markdownEngine", "htmlEngine", "markdown", "deepMerge", "leaveNoTrace", "ignore", "pageBundles", "strict", "jinja", "lastModified", "dateFallback", "holdFutureDates", "timeZone", "urls", "layoutAliases", "base", "schemas", "theme", "serve", "budgets", "locales"];
 const PARTS = ["data", "filters", "collections", "transforms", "engines", "passthrough", "watch", "beforeBuild", "afterBuild", "plugins"];
 /**
  * Engine names a config can't replace. `md` can be: a site that keeps its markdown-it replaces
@@ -883,6 +886,9 @@ function applySettings(config: Config, settings: Data): void {
 	const fallback = settings.dateFallback;
 	if (fallback === "git" || fallback === "file") config.dateFallback = fallback;
 	else if (fallback !== undefined && fallback !== null) bail(`dateFallback must be "git" or "file", not ${typeof fallback === "string" ? `"${fallback}"` : typeof fallback}`);
+	const hold = settings.holdFutureDates;
+	if (hold !== undefined && typeof hold !== "boolean") bail(`holdFutureDates must be true or false, not ${typeof hold}`);
+	if (hold !== undefined) config.holdFutureDates = hold;
 	if (settings.timeZone !== undefined && settings.timeZone !== null) config.timeZone = checkTimeZone(settings.timeZone);
 	const urls = settings.urls;
 	if (urls === "folders" || urls === "html") config.urls = urls;

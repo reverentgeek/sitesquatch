@@ -794,6 +794,12 @@ export function shownAsUtc(d: Date): Date {
 	return written === undefined || written.ms !== d.getTime() || written.day === written.ms ? d : new Date(written.day);
 }
 
+/** A moment as ssqch prints one: the day written, or the time in UTC. */
+export function shownTime(date: Date): string {
+	const [day, time] = shownAsUtc(date).toISOString().split("T");
+	return time === "00:00:00.000Z" ? day : `${day} ${time.slice(0, 5)} UTC`;
+}
+
 /** Whether `d` was written without a time and hasn't changed since. */
 export function isWrittenDay(d: Date): boolean {
 	const written = WRITTEN_DAY.get(d);

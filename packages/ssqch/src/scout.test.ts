@@ -746,24 +746,26 @@ test("scout_lists_what_a_hugo_site_uses", () => {
 	assert.equal(plan.pages, 3);
 });
 
-// PaperMod's demo has four expired posts, which a move published with nothing said.
-test("scout_says_which_hugo_pages_are_held_back", () => {
+test("scout_says_which_hugo_pages_have_publishing_dates", () => {
 	const page = (front: string) => `---\ntitle: Stump\n${front}\n---\nText\n`;
 	const content = {
-		"content/posts/a-plain.md": page("date: 2024-01-01"),
-		"content/posts/b-soon.md": page("ExpiryDate: 2999-01-01"),
-		"content/posts/c-expired.md": page("expiryDate: 2020-01-01"),
-		"content/posts/d-later.md": "+++\ntitle = \"Later\"\npublishDate = 2999-01-01T08:00:00Z\n+++\nText\n",
-		"content/posts/e-date.md": page("date: 2999-01-01"),
-		"content/posts/b-draft.md": page("draft: true\nexpiryDate: 2020-01-01"),
-		// Its publish date is the one that counts.
-		"content/posts/f-out.md": page("date: 2999-01-01\npublishDate: 2020-01-01"),
+		"content/a-plain.md": page("date: 2024-01-01"),
+		"content/b-expired.md": page("expiryDate: 2020-01-01"),
+		"content/c-later.md": "+++\ntitle = \"Later\"\npublishDate = 2999-01-01T08:00:00Z\n+++\nText\n",
+		"content/d-other.md": page("unpublishdate: 2020-01-01"),
+		// Jekyll's `published: false` isn't a date.
+		"content/e-flag.md": page("published: false"),
 	};
-	const said = (name: string, toml: string, files: Record<string, string> = content) => hugo(site(name, { "hugo.toml": toml, ...files })).byHand.filter(([, , more]) => more?.code === "hugo-publish-dates").map(([at, what]) => `${at}: ${what}`);
-	const [line] = said("hugo-held", "title = \"Trail\"\n");
-	assert.ok(line.startsWith("content/posts/c-expired.md: 5 pages have an `expiryDate`, a `publishDate` or a date to come (3 held back today; this is the first)"), line);
-	assert.ok(said("hugo-held-built", "buildFuture = true\nbuildExpired = true\n").length === 0, "a site that builds them all");
-	assert.deepEqual(said("hugo-held-none", "", { "content/a.md": page("date: 2024-01-01") }), []);
+	const plan = (name: string, toml: string, files: Record<string, string> = content) => hugo(site(name, { "hugo.toml": toml, ...files }));
+	const said = (p: ReturnType<typeof plan>) => p.byHand.filter(([, , more]) => more?.docs === "Expired and scheduled pages").map(([at, what, more]) => `${at} [${more!.status}]: ${what}`);
+	const both = said(plan("hugo-dates", ""));
+	assert.equal(both.length, 2);
+	assert.ok(both[0].startsWith("content/d-other.md [site]: 1 page has a publishing date under a name ssqch doesn't read (this is the first: `unpublishdate`): write `expiryDate`"), both[0]);
+	assert.ok(both[1].startsWith("content/b-expired.md [ssqch]: 3 pages have a `publishDate` or an `expiryDate` (this is the first): production builds leave"), both[1]);
+	assert.deepEqual(said(plan("hugo-dates-none", "", { "content/a.md": page("date: 2024-01-01") })), []);
+	const all = plan("hugo-dates-all", "buildFuture = true\nbuildExpired = true\n");
+	assert.match(said(all)[1], /\[site\].*`buildExpired`, which ssqch has no option for/);
+	assert.match(all.newFiles.find(([file]) => file === "ssqch.config.js")![2], /holdFutureDates: false,/);
 });
 
 test("scout_lists_what_an_mkdocs_site_uses", () => {

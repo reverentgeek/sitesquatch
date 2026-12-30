@@ -636,6 +636,10 @@ async function buildJson(makeConfig: () => Promise<Config>, root: string, env: E
 			out.copied = { files: report.filesCopied, unchanged: report.filesUnchanged, bytes: report.passthroughBytes };
 			out.removed = report.filesRemoved;
 			out.drafts = report.drafts;
+			out.scheduled = report.scheduled;
+			out.expired = report.expired;
+			// When a build would next publish or take down a page, for a job that builds on a schedule.
+			out.nextChange = report.nextChange?.toISOString().replace(/\.\d{3}Z$/, "Z") ?? null;
 			out.written = report.written.map((file) => relative(dirs.output, file));
 			out.summary = report.summary.map(([label, text]) => ({ label, value: text }));
 			out.timings = report.timings.map(([phase, time]) => ({ phase, ms: ms(time) }));

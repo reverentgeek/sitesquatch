@@ -11,6 +11,24 @@ where that version matches.
 
 ## Unreleased
 
+### Breaking
+
+- `publishDate` and `expiryDate` in front matter or a folder's data now decide whether a production
+  build has the page. If your pages use either name for something else, rename it.
+- With `fromHugo()` or `fromJekyll()`, a page whose `date` is still to come is left out of production
+  builds until then, as Hugo and Jekyll do. Set `holdFutureDates: false` to publish it now.
+
+### Added
+
+- Scheduled and expiring pages, for every site. Give a page a
+  [`publishDate`](site/src/docs/templates.md#publishdate-and-expirydate), an `expiryDate`, or both,
+  and production builds leave it out before the one and after the other. `ssqch serve` still shows
+  it. The build says how many pages it held back and when the next one is due, and `--format json`
+  has `nextChange`, the time to build again.
+- `holdFutureDates: true` holds back every page whose `date` is still to come.
+- `ssqch scout` lists the Hugo pages with publishing dates, and the ones that spell them in a way
+  ssqch doesn't read. Its drafts keep a site's `buildFuture` or `future: true`.
+
 ### Fixed
 
 - `ssqch baseline` no longer breaks a pnpm project's `node_modules`. A command that used `pnpm run`
@@ -24,13 +42,6 @@ where that version matches.
 - With `fromVitepress()`, a component whose tag runs over several lines is read as one tag. It used
   to be wrapped in a paragraph, and a hydrated one showed twice.
 - `ssqch serve` no longer rebuilds forever when your config loads Vite's config.
-
-### Added
-
-- `ssqch scout` lists the Hugo pages with an `expiryDate`, a `publishDate`, or a date in the future,
-  and says how many Hugo is holding back today. ssqch builds those pages, so the
-  [Hugo trailhead](site/src/docs/trailheads/from-hugo.md#expired-and-scheduled-pages) now shows how
-  to keep them offline.
 
 ## 0.23.2 - 2026-12-26
 

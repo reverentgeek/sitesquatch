@@ -94,6 +94,42 @@ A static layout can supply `draft`, and a page's own flag takes precedence. If `
 
 [Trace the source file](where-values-come-from.md#why-a-source-file-was-skipped) to find where a draft flag was set, or add `--env development` to inspect the draft's data.
 
+### `publishDate` and `expiryDate`
+
+> [!NOTE]
+> **Not released yet.** This ships with the next version of ssqch.
+
+Schedule a page with `publishDate`, take one down with `expiryDate`, or set both:
+
+```yaml
+---
+title: Pine Cone Crunch is back
+publishDate: 2027-01-05
+expiryDate: 2027-02-01T17:00:00Z
+---
+```
+
+A production build leaves the page out before its `publishDate` and from its `expiryDate` on. It's out of collections, feeds, the sitemap and search too, as a draft is. `ssqch serve` and `ssqch build --env development` build it, so you can see it while you write.
+
+**A static site only changes when it's built.** Nothing appears or disappears at the hour by itself: the next build after that time does it. Build on a schedule from [Netlify](netlify.md#rebuilding-on-a-schedule) or [GitHub Actions to Cloudflare](cloudflare.md#deploying-from-github-actions), as often as your dates need. An expired page also stays in an output folder that's kept between builds, unless `leaveNoTrace` is on.
+
+The build says what it held back:
+
+```text
+  Scheduled  2 left out until published, the next 2027-01-05
+  Expired    1 left out
+```
+
+`ssqch build --format json` has the counts as `scheduled` and `expired`, and `nextChange`, the next time a page is published or expires (`null` when none is). `ssqch trace src/posts/crunch.md` says why a page was skipped.
+
+- **Times:** a day (`2027-01-05`) starts at midnight in the config's `timeZone`, or UTC without one. A time with no zone is UTC, so write the offset for a local hour: `2027-01-05T09:00:00-05:00`. `SOURCE_DATE_EPOCH` pins the build's time, which is how to try a date: `SOURCE_DATE_EPOCH=1799193600 ssqch build` builds as of January 6, 2027.
+- **The page's date:** a page with a `publishDate` and no `date` is dated by it, in `page.date`, lists and feeds. With both, `date` is what readers see, and `publishDate` decides when.
+- **Where to set them:** in front matter, a page's data file, or its folder's. The site's global data doesn't count, so an `expiryDate` in `_data/` is only a value. A date that can't be read stops the build, and so does one in `computed`, which runs after pages are chosen. An empty one is no date.
+- **With `draft: true`,** the page stays a draft whatever its dates say.
+- **Links:** `linksPlugin()` reports a published page's link to one that's held back, since a reader would get a 404.
+
+To hold back every page whose `date` is still to come, without a `publishDate`, set [`holdFutureDates`](configuring.md) in the config.
+
 ### `nav`
 
 `nav: { key: Packing, parent: Guide, order: 2 }` puts a page under `Guide` when you build a navigation tree with `pagesTree(collections.docs)`. The `key` defaults to the page title. `parent` names another entry's key or creates a heading if no page has that key. `order` sorts siblings. Use `nav: true` to include a page with its title and URL, or set `nav.title` and `nav.url` to override them. [A sidebar from front matter](#a-sidebar-from-front-matter) shows how to render the result, and `ssqch docs navTree` covers navigation written in a data file.

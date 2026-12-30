@@ -95,7 +95,7 @@ export interface PageFiles {
 }
 
 /** Front matter keys ssqch and its plugins read, which `unknown` never flags. Another generator's word for one (`eleventyComputed`) is that key. */
-const BUILT_IN_KEYS = ["layout", "permalink", "dynamicPermalink", "tags", "date", "pagination", "computed", "render", "draft", "aliases", "excludeFromCollections", "sitemap", "nav", "title", "description", "lang"];
+const BUILT_IN_KEYS = ["layout", "permalink", "dynamicPermalink", "tags", "date", "pagination", "computed", "render", "draft", "publishDate", "expiryDate", "aliases", "excludeFromCollections", "sitemap", "nav", "title", "description", "lang"];
 
 // ---- parsing ---------------------------------------------------------------------------------
 

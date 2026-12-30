@@ -22,5 +22,7 @@ BUILTINS.set("ssqch/from-jekyll", (config: Config, given) => {
 		const own = Object.fromEntries(Object.entries(KRAMDOWN_DEFAULTS).filter(([key]) => !config.markdownGiven.has(key)));
 		if (Object.keys(own).length) applyMarkdownOptions(config.markdown, own, "module");
 	}
+	// Jekyll leaves out a post whose date is still to come (`future`).
+	config.holdFutureDates ??= true;
 	if (o.bool("templates") ?? true) config.jekyllTemplates = true;
 });

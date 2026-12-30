@@ -2809,6 +2809,7 @@ export function jekyll(dir: string): Plan {
 	}
 	const builtIn = new Set(["txt"]);
 	out += `  // Markdown and HTML pages run through Liquid first, as in Jekyll.\n  templateFormats: ${JSON.stringify(["liquid", "md", "html", ...otherFormats]).replaceAll(",", ", ")},\n  markdownEngine: "liquid",\n  htmlEngine: "liquid",\n`;
+	if (config.future === true) out += "  // future: true: a post dated in the future is published.\n  holdFutureDates: false,\n";
 	const own = otherFormats.filter((e) => !builtIn.has(e));
 	if (own.length) out += `  // Files with front matter that Jekyll rendered (their front matter puts Liquid first): the text as it is.\n  engines: { ${own.map((e) => `${/^[a-z_]\w*$/.test(e) ? e : JSON.stringify(e)}: (text) => text`).join(", ")} },\n`;
 	const dirs = [`layouts: ${JSON.stringify(layoutsDir)}`];
@@ -2991,26 +2992,14 @@ function readHugoConfig(dir: string): [string | undefined, Data] {
 /** A key of Hugo's config, which reads keys in any case (`baseURL`, `baseurl`). */
 const hugoKey = (config: Data, key: string): unknown => Object.entries(config).find(([k]) => k.toLowerCase() === key.toLowerCase())?.[1];
 
-/** The dates Hugo publishes a page by, under each name it reads them by, in any case. */
-const HUGO_EXPIRY = ["expirydate", "unpublishdate"];
-const HUGO_PUBLISH = ["publishdate", "pubdate", "published"];
+/** The names Hugo reads a page's publishing dates by, in any case, and ssqch's name for each. */
+const HUGO_DATES: Record<string, "publishDate" | "expiryDate"> = { publishdate: "publishDate", pubdate: "publishDate", published: "publishDate", expirydate: "expiryDate", unpublishdate: "expiryDate" };
 
-/** Whether a Hugo page has a date it's published by (`dated`), and whether Hugo leaves it out at `now` (`held`). With no publish date, Hugo reads `date` as one. */
-function hugoPublishing(text: string, now: number, future: boolean, expired: boolean): { dated: boolean; held: boolean } {
+/** The keys a Hugo page's front matter sets its publishing dates with, as written. */
+function hugoDateKeys(text: string): string[] {
 	let front: Data;
-	try { front = parseFrontMatter(text).data; } catch { return { dated: false, held: false }; }
-	// Neither publishes a draft.
-	if (Object.entries(front).some(([k, v]) => k.toLowerCase() === "draft" && v === true)) return { dated: false, held: false };
-	const when = (names: string[]) => {
-		const value = Object.entries(front).find(([k]) => names.includes(k.toLowerCase()))?.[1];
-		const date = value instanceof Date ? value : typeof value === "string" ? parseDate(value) : undefined;
-		return date?.getTime();
-	};
-	const expiry = expired ? undefined : when(HUGO_EXPIRY);
-	const publish = future ? undefined : when(HUGO_PUBLISH);
-	const start = future ? undefined : publish ?? when(["date"]);
-	const held = (expiry !== undefined && expiry <= now) || (start !== undefined && start > now);
-	return { dated: expiry !== undefined || publish !== undefined || held, held };
+	try { front = parseFrontMatter(text).data; } catch { return []; }
+	return Object.entries(front).filter(([k, v]) => Object.hasOwn(HUGO_DATES, k.toLowerCase()) && (v instanceof Date || (typeof v === "string" && parseDate(v) !== undefined))).map(([k]) => k);
 }
 
 /** What a Hugo site uses that needs doing in ssqch, and a draft with the options that read its content as it is. Hugo's templates are Go's, which ssqch doesn't run: they're listed, not rewritten. */
@@ -3028,19 +3017,18 @@ export function hugo(dir: string): Plan {
 	const inlineCalls = new Tally();
 	let sections = 0;
 	let cascades = 0;
-	const publishing = { first: undefined as string | undefined, dated: 0, held: 0 };
+	const publishing = { first: undefined as string | undefined, dated: 0, renamed: undefined as [string, string] | undefined, toRename: 0 };
+	const buildsAll = (key: string) => hugoKey(config, key) === true;
 	let templated: string | undefined;
 	let templatedCount = 0;
 	for (const entry of content) {
 		const text = readUtf8(entry.abs) ?? "";
 		if (entry.name === "_index.md") sections++;
 		if (/^cascade\s*:/m.test(text.slice(0, 4000))) cascades++;
-		const { dated, held } = hugoPublishing(text, Date.now(), hugoKey(config, "buildFuture") === true, hugoKey(config, "buildExpired") === true);
-		if (dated) publishing.dated++;
-		if (held) publishing.held++;
-		// The one to look at first is one that would go live.
-		if (held && publishing.held === 1) publishing.first = entry.rel;
-		else if (dated) publishing.first ??= entry.rel;
+		const dates = hugoDateKeys(text);
+		if (dates.length) { publishing.first ??= entry.rel; publishing.dated++; }
+		const renamed = dates.find((key) => HUGO_DATES[key.toLowerCase()] !== key);
+		if (renamed !== undefined) { publishing.renamed ??= [entry.rel, renamed]; publishing.toRename++; }
 		for (const m of text.matchAll(HUGO_SHORTCODE)) {
 			const lineStart = text.lastIndexOf("\n", m.index!) + 1;
 			const lineEnd = text.indexOf("\n", m.index!);
@@ -3051,8 +3039,13 @@ export function hugo(dir: string): Plan {
 		const plain = text.replace(/\{\{[<%][\s\S]*?[%>]\}\}/g, "");
 		if (/\{\{|\{%/.test(plain)) { templatedCount++; templated ??= lineAt(entry, plain, plain.search(/\{\{|\{%/)); }
 	}
-	// First in the list: a page the site means to keep back would be published, with nothing said.
-	if (publishing.first) plan.byHand.push([publishing.first, `${publishing.dated} ${publishing.dated === 1 ? "page has" : "pages have"} an \`expiryDate\`, a \`publishDate\` or a date to come (${publishing.held ? `${publishing.held} held back today; this is the first` : "none held back today; this is the first"}): Hugo leaves a page out before it's published and after it expires. Not in ssqch yet, which builds them all: set \`draft: true\` on the ones to hold back, or list them in \`ignore\` (\`ssqch docs "Expired and scheduled pages"\`)`, { code: "hugo-publish-dates", status: "not-yet", files: publishing.dated, docs: "Expired and scheduled pages" }]);
+	// First in the list: under another name, a page the site keeps back would be published.
+	const pagesHave = (n: number) => (n === 1 ? "1 page has" : `${n} pages have`);
+	if (publishing.renamed) {
+		const [at, key] = publishing.renamed;
+		plan.byHand.push([at, `${pagesHave(publishing.toRename)} a publishing date under a name ssqch doesn't read (this is the first: \`${key}\`): write \`${HUGO_DATES[key.toLowerCase()]}\`, or a production build publishes the page`, { code: "hugo-date-names", status: "site", files: publishing.toRename, docs: "Expired and scheduled pages" }]);
+	}
+	if (publishing.first) plan.byHand.push([publishing.first, `${pagesHave(publishing.dated)} a \`publishDate\` or an \`expiryDate\` (this is the first): production builds leave a page out before the one and after the other, as Hugo does${buildsAll("buildExpired") ? ". The site sets `buildExpired`, which ssqch has no option for: take `expiryDate` out of the pages to keep" : ""}`, { code: "hugo-publish-dates", status: buildsAll("buildExpired") ? "site" : "ssqch", files: publishing.dated, docs: "Expired and scheduled pages" }]);
 	const shortcodeFiles = new Map(entries.filter((e) => e.isFile && /(?:^|\/)layouts\/_?shortcodes\//.test(e.rel)).map((e) => [e.rel.replace(/^.*\/_?shortcodes\//, "").replace(/\.[^./]+$/, "").replace(/\.[^./]+$/, ""), e.rel]));
 	const calls = blockCalls.sorted();
 	if (calls.length || inlineCalls.seen.size) {
@@ -3116,6 +3109,7 @@ export function hugo(dir: string): Plan {
 	out += "  // Hugo doesn't run template code in content, and its shortcodes on a line of their own are\n  // containers (_includes/containers/<name>.jinja).\n  markdownEngine: false,\n";
 	// Chroma's classes (Hugo's highlighter) are Pygments' names, which the theme's CSS styles.
 	out += "  markdown: { highlight: { classes: \"pygments\" } },\n";
+	if (buildsAll("buildFuture")) out += "  // buildFuture: a page dated in the future is published.\n  holdFutureDates: false,\n";
 	if (hasDir("static")) out += "  passthrough: [{ static: \".\" }],\n";
 	out += `  data: { site: ${JSON.stringify(sortedKeys(site))} },\n`;
 	out += `  plugins: [${["fromHugo()", ...(baseURL ? [`sitemapPlugin({ url: ${JSON.stringify(baseURL)} })`] : []), // Hugo doesn't check links, so one that was broken there warns rather than failing the move's build.
