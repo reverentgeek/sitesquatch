@@ -47,9 +47,9 @@ export function minify(html: unknown, options: Record<string, unknown> = {}): st
 	}
 	const { collapseWhitespace = true, removeComments = true, shortDoctype = true, shortenAttributes = true } = options;
 	const on = { collapseWhitespace: Boolean(collapseWhitespace), removeComments: Boolean(removeComments), shortDoctype: Boolean(shortDoctype), shortenAttributes: Boolean(shortenAttributes) };
-	shared ??= minifier({});
+	const plugin = shared ??= minifier({});
 	try {
-		return shared.filter("minify", [String(html), on]) as string;
+		return keepingIslands(String(html), (whole) => plugin.filter("minify", [whole, on]) as string);
 	} catch (e) {
 		throw e instanceof BuildError ? new Error(`minify(): ${e.message}`) : e;
 	}
@@ -102,6 +102,34 @@ export function minifyJson(json: string): string {
 	}
 }
 
+const ISLAND = /<(\/?)(ssqch-(?:vue|react))\b[^>]*>/g;
+
+/**
+ * `html` minified by `shrink`, with each island (`<ssqch-vue>`, `<ssqch-react>`) as the framework
+ * wrote it: in the browser Vue and React compare the comments and whitespace they wrote with the
+ * page, and without them drew the component again, or said its hydration didn't match (the
+ * pinia.vuejs.org move).
+ */
+export function keepingIslands(html: string, shrink: (html: string) => string): string {
+	if (!html.includes("<ssqch-vue ") && !html.includes("<ssqch-react ")) return shrink(html);
+	const kept: string[] = [];
+	let out = "";
+	let from = 0;
+	let depth = 0;
+	let start = 0;
+	for (const m of html.matchAll(ISLAND)) {
+		if (m[1] === "") {
+			if (depth++ === 0) start = m.index;
+		} else if (depth > 0 && --depth === 0) {
+			// The same element with a word in it: the minifier drops the space after an empty one.
+			out += `${html.slice(from, start)}<${m[2]} data-kept="${kept.length}">kept</${m[2]}>`;
+			from = m.index + m[0].length;
+			kept.push(html.slice(start, from));
+		}
+	}
+	return shrink(out + html.slice(from)).replace(/<ssqch-(?:vue|react) data-kept="?(\d+)"?>kept<\/ssqch-(?:vue|react)>/g, (_, n: string) => kept[Number(n)]);
+}
+
 BUILTINS.set("ssqch/minify", (config: Config, given) => {
 	const o = new Options(given, [...OPTIONS, ...MORE]);
 	const on: Record<string, boolean> = {};
@@ -116,8 +144,10 @@ BUILTINS.set("ssqch/minify", (config: Config, given) => {
 	// `json`, those files.
 	config.transforms.push(["minify-html", (content, page) => {
 		if (page.outputPath.endsWith(".html")) {
-			const html = plugin.transform(content, page) ?? content;
-			return css ? minifyStyles(html, shown(page.outputPath)) : html;
+			return keepingIslands(content, (whole) => {
+				const html = plugin.transform(whole, page) ?? whole;
+				return css ? minifyStyles(html, shown(page.outputPath)) : html;
+			});
 		}
 		return minifyData(content, page.outputPath);
 	}]);
