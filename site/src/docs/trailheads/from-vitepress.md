@@ -73,9 +73,6 @@ export default {
 
 ## Your own heading ids
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 A VitePress config can change how heading ids are made, and links to your sections depend on them. With `fromVitepress()` and `vuePlugin()` both in `plugins`, ssqch reads two settings from `.vitepress/config`:
 
 - **`markdown.anchor.slugify`:** your function makes the ids.
