@@ -148,6 +148,12 @@ test("docs_answer_for_every_name", async () => {
 		["render", ["`render: [edge, md]`", "`render: false`", "order they run"]],
 		["date", ["`page.date`", "`dateFallback: \"git\"`", "`2026-11-22T09:30:00Z`"]],
 	]);
+	// Two keys, one section.
+	for (const name of ["publishDate", "expiryDate"]) {
+		const { section } = await json(name);
+		assert.equal(section?.title, "`publishDate` and `expiryDate`");
+		for (const part of ["`nextChange`", "`timeZone`", "Build on a schedule", "`leaveNoTrace`"]) assert.ok(section.text.includes(part), part);
+	}
 	const assertFrontMatter = (name, answer) => {
 		assert.equal(answer.section?.title, `\`${name}\``, JSON.stringify(answer));
 		for (const phrase of frontMatter.get(name)) assert.ok(answer.section.text.includes(phrase), answer.section.text);
@@ -319,7 +325,8 @@ test("docs_explain_what_migrations_asked_about", async () => {
 test("docs_name_the_topics_with_the_words_when_no_name_has_them", async () => {
 	const r = await docs("release tags");
 	assert.ok(!r.ok && r.log.includes('no tracks of "release tags" in the docs; its words are in "Templates and data"'), r.log);
-	assert.deepEqual((await json("release tags")).topics, ["Templates and data", "known gaps", "Configuring a site"]);
+	// DELIBERATE (0.24): "Configuring a site" was third for a "not released yet" note, gone with the release.
+	assert.deepEqual((await json("release tags")).topics, ["Templates and data", "known gaps", "Choose colors and languages for code"]);
 	assert.deepEqual((await json("pinecone counter")).topics, []);
 	assert.deepEqual((await json("redirect environment")).topics, []);
 	assert.deepEqual((await json("feeds and things zzq")).topics, []);

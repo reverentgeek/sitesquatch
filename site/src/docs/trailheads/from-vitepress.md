@@ -1,9 +1,9 @@
 ---
 title: "Trailhead: moving from VitePress"
 navTitle: "From VitePress"
-description: "Keep VitePress Markdown, turn its theme into templates, and identify Vue components that need to run in the browser."
+description: "Keep your VitePress Markdown, theme, and Vue components, and build them with ssqch."
 ---
-Keep your Markdown. Turn the theme into templates, then check which Vue components still need to run in the browser. Components that only display content can become templates or containers; interactive components can stay as client-side JavaScript.
+Keep your Markdown, your theme, and your Vue components. `ssqch scout --write-draft` writes a config, a layout, and a 404 page that build your site with the theme it has now, VitePress's default one included. You can turn any of it into templates later, or never.
 
 A large real-world VitePress docs site (111 pages, 33 component names) moved with no Markdown page edited, 99.9% of its article text the same as VitePress's, and the generator step at 0.54 s against VitePress's 5.7 s.
 
@@ -21,24 +21,27 @@ import { fromVitepress } from "ssqch/from-vitepress";
 
 export default {
 	dirs: { input: "src", output: "dist" },
-	templateFormats: ["md"],
+	templateFormats: ["md", "njk"],
 	markdownEngine: false,
+	data: { layout: "vitepress.njk" },
+	layoutAliases: { doc: "vitepress.njk", home: "vitepress.njk", page: "vitepress.njk" },
 	urls: "html",
 	ignore: ["api/api.data.ts", "error-reference/errors.data.ts", "examples/examples.data.ts", "tutorial/tutorial.data.ts", "tutorial/**/description.md", ".vitepress/**", "public/**"],
 	passthrough: { "src/public/**": "." },
 	markdown: { highlight: true },
 	plugins: [
 		fromVitepress(),
-		vuePlugin({ components: { TrailSchoolLink: ".vitepress/theme/components/TrailSchoolLink.vue", ScoutVideoLink: ".vitepress/theme/components/ScoutVideoLink.vue" }, hydrate: "visible" }),
+		vuePlugin({ theme: true, hydrate: "load", components: { TrailSchoolLink: ".vitepress/theme/components/TrailSchoolLink.vue", ScoutVideoLink: ".vitepress/theme/components/ScoutVideoLink.vue" } }),
 		sitemapPlugin({ url: "https://example.com" }),
 	],
 };
 ```
 
-- **`templateFormats: ["md"]` and `markdownEngine: false`:** VitePress's pages are its Markdown, and Vue's `{{ }}` in them isn't a template language's.
+- **`templateFormats: ["md", "njk"]` and `markdownEngine: false`:** VitePress's pages are its Markdown, and Vue's `{{ }}` in them isn't a template language's. The 404 page is the one `.njk` page.
+- **`layout` and `layoutAliases`:** every page gets the layout with the theme in it, and a page's own `layout: home` or `layout: page` still tells the theme which kind of page it is ([Keeping your VitePress theme](#keeping-your-vitepress-theme)).
 - **`urls: "html"`:** with `cleanUrls` off (VitePress's default) a page is `/guide/intro.html`. With `cleanUrls: true`, leave it out: ssqch's URLs are folders (`/guide/intro/`).
 - **`ignore`:** VitePress's data loaders are `*.data.ts`, and `api/api.data.ts` is the name ssqch gives a folder's data. Listed by their paths, they aren't read as data, and the `.data.js` files the move adds (a dynamic route's pagination) still are; `vuePlugin()` runs the loaders for the components and pages that import their `data`.
-- **`vuePlugin()`:** the Vue components the pages use, rendered with your Vite and Vue (`npm install -D vite @vitejs/plugin-vue vue`, which a VitePress site has already), with the ones the theme registers for every page in `components`, and `hydrate: "visible"` when one has state.
+- **`vuePlugin()`:** the Vue components the pages use, rendered with your Vite and Vue (`npm install -D vite @vitejs/plugin-vue vue`, which a VitePress site has already), with the ones the theme registers for every page in `components`. `theme: true` puts the theme around each page, and `hydrate: "load"` runs it in the browser.
 - **`passthrough: { "src/public/**": "." }`:** `public/`'s files at the site's root. `{ "src/public": "." }` puts them there too. To keep the folder name, use `{ "src/public": "public" }`.
 - **`fromVitepress()`** from `ssqch/from-vitepress`: VitePress's Markdown (below), as one plugin. It turns on VitePress's heading ids and email autolinks unless your `markdown` sets them, and a template of yours with a hook's or container's name replaces its markup.
 
@@ -57,9 +60,9 @@ export default {
 | A component in a page (`<TrailSchoolLink href="..." />`) | A template in `_includes/components/TrailSchoolLink.*`, with `component.props` and `component.content` ([components](../templates.md)) |
 | A `.vue` component a page imports, or the theme registers | `vuePlugin()` from `ssqch/vue` renders it with your Vite and Vue at build time; with `fromVitepress()`, VitePress's loaders and `useData()` work in it too; `hydrate: "visible"` runs it in the browser as an island (a real-world site's demos work this way). Scout drafts it, with the theme's `app.component()`s. |
 | A component with state, without Vue | Its HTML from a template, and what it does from a custom element in `ssqch/elements` |
-| `themeConfig.nav` and `sidebar` | Data: move them to `_data/themeConfig.js` and import that file in `.vitepress/config.ts`, so both read one list. `navTree` marks the page you're on; a sidebar keyed by path is the longest key the page's URL starts with. In Jinja, read `link.get("items")`: `link.items` is the dict's method where there's no key. |
-| The default theme's `Layout`, a theme's slots | A layout in `_includes/`. The theme's markup is in your build's HTML; `toc()`, `navTree` and `navPager` make the outline, the sidebar and the pager. |
-| `page: true`, `layout: home` | `page` is ssqch's own (it's warned about): give those pages a layout of their own (`layout: home.jinja`) |
+| `themeConfig.nav` and `sidebar` | With `theme: true`, the same: the theme reads them from `.vitepress/config`. For a layout of your own they're data: move them to `_data/themeConfig.js` and import that file in `.vitepress/config.ts`, so both read one list. `navTree` marks the page you're on; a sidebar keyed by path is the longest key the page's URL starts with. In Jinja, read `link.get("items")`: `link.items` is the dict's method where there's no key. |
+| The default theme, a theme that extends it, or your own | `vuePlugin({ theme: true })` keeps it ([below](#keeping-your-vitepress-theme)). To replace it, write a layout in `_includes/`: the theme's markup is in your build's HTML; `toc()`, `navTree` and `navPager` make the outline, the sidebar and the pager. |
+| `layout: home`, `layout: page`, `page: true` | The theme reads them, with `layoutAliases` for the names. `page` is ssqch's own in a template, so `page: true` is warned about: `layout: page` says the same without the warning. |
 | `[param].md` with `[param].paths.ts` | `pagination` over the same list, `size: 1`, a `permalink` with the item's value, and `addAllPagesToCollections: true`, in `[param].data.js` beside the page |
 | `head` in the config | The layout's `<head>` |
 | `sitemap: { hostname }` | `sitemapPlugin({ url })`, with the same URLs. The file is ssqch's own (a tag a line, pages by URL, with `<lastmod>`; `lastmod: false` leaves it out), so `ssqch diff` lists `sitemap.xml` as changed, and that's expected: no reader of a sitemap needs VitePress's bytes |
@@ -69,67 +72,51 @@ export default {
 
 ## Keeping your VitePress theme
 
-You don't have to rebuild your theme as templates: `vuePlugin()` can render it around each page, so its nav, sidebar, outline and footer are the HTML VitePress writes (one real-world move's theme came out with no differences). It takes a wrapper component and a layout, about 30 lines, and nothing in your pages changes. ssqch has no option for this: a theme's way of placing the page (`<Content />`) and reading `useData()` is VitePress's own.
+`vuePlugin({ theme: true })` renders your theme around each page: the nav, sidebar, outline, home page, footer, and slots, as VitePress writes them. It works with VitePress's default theme, a theme that extends it, and one written from scratch. The theme comes from your own `vitepress` package, so keep that in `devDependencies`.
 
-A wrapper that renders the theme, with the page as its slot. On the server, the theme's `<Content />` is the page ssqch rendered; in the browser (with `hydrate`), it's the HTML the server wrote:
+`ssqch scout --write-draft` writes both files this needs. The config turns the theme on and gives every page one layout:
 
-```vue
-<!-- src/_includes/vue/SiteLayout.vue -->
-<script setup>
-import { getCurrentInstance, h, useSlots } from "vue";
-import { current } from "vitepress";
-import Theme from "../../../.vitepress/theme/index.ts";
-
-// What useData() has for the page: the layout passes it in.
-const props = defineProps({ page: { type: String, required: true } });
-const given = JSON.parse(decodeURIComponent(props.page));
-const headers = [];
-for (const heading of given.headings) {
-	const header = { level: heading.level, title: heading.text, slug: heading.id, link: `#${heading.id}`, children: [] };
-	if (heading.level === 2) headers.push(header);
-	else if (heading.level === 3 && headers.length) headers.at(-1).children.push(header);
-}
-current.page.value = { ...current.page.value, relativePath: given.relativePath, title: given.title, headers, frontmatter: given.frontmatter };
-current.frontmatter.value = given.frontmatter;
-
-const slots = useSlots();
-const html = typeof document === "undefined" ? undefined : document.querySelector("[data-page]")?.innerHTML;
-const app = getCurrentInstance().appContext.app;
-app.component("Content", { setup: () => () => (html === undefined ? h("div", { "data-page": "" }, slots.default?.()) : h("div", { "data-page": "", innerHTML: html })) });
-Theme.enhanceApp?.({ app });
-</script>
-
-<template>
-	<component :is="Theme.Layout" />
-</template>
+```js
+data: { layout: "vitepress.njk" },
+layoutAliases: { doc: "vitepress.njk", home: "vitepress.njk", page: "vitepress.njk" },
+plugins: [fromVitepress(), vuePlugin({ theme: true, hydrate: "load" })],
 ```
 
-A layout every page gets (`layout: "vitepress.njk"` in `src/src.data.js`, the input folder's data), which passes the page's data to it as `useData()` reads it, and the page as its slot:
+The layout has the `<head>`, and `<VitePressTheme>` is the theme with the page in it:
 
 ```njk
 {# src/_includes/vitepress.njk #}
-{%- set vitepress = { relativePath: page.inputPath | replace(r/^.*?src\//, ""), title: title or "", headings: page.headings, frontmatter: { aside: aside, outline: outline, footer: footer, sidebar: sidebar, editLink: editLink } } -%}
 <!DOCTYPE html>
-<html lang="en-US">
+{%- set heading = title or (page.headings[0].text if page.headings.length) %}
+<html lang="en-US" dir="ltr">
 <head>
 	<meta charset="utf-8">
-	<title>{{ title }}</title>
+	<meta name="viewport" content="width=device-width,initial-scale=1">
+	<title>{% if heading %}{{ heading }} | {% endif %}Trail Guide</title>
+	<meta name="description" content="{% if description %}{{ description }}{% else %}Into the Mild{% endif %}">
 	<link rel="stylesheet" href="/assets/vue.css">
-	{# What `head` in .vitepress/config.ts has. #}
+	<script>(() => { const saved = localStorage.getItem("vitepress-theme-appearance") || "auto"; if (saved === "dark" || (saved === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark"); })();</script>
+	{# What `head` in .vitepress/config.ts has goes here. #}
 </head>
 <body>
-	<div id="app"><SiteLayout page="{{ vitepress | dump | urlencode }}">{{ content | safe }}</SiteLayout></div>
+	<div id="app"><VitePressTheme>{{ content | safe }}</VitePressTheme></div>
 </body>
 </html>
 ```
 
-And in `ssqch.config.js`, the wrapper as a component every page can use, with `hydrate` if the theme should run in the browser (dark mode, the sidebar on a phone, search): `vuePlugin({ components: { SiteLayout: "src/_includes/vue/SiteLayout.vue" }, hydrate: "visible" })`. A theme that imports something virtual (`virtual:group-icons.css`) needs the Vite plugin that makes it: `vite: { plugins: [groupIconVitePlugin()] }`.
+- **What the theme reads:** `.vitepress/config` (`themeConfig`, `locales`, `lastUpdated`, `appearance`) and each page's own front matter (`hero`, `features`, `outline`, `sidebar`, `aside`). If the config doesn't load, the build stops and says why.
+- **`hydrate: "load"`** runs the theme in the browser: the dark mode switch, the menu on a phone, the outline, search, copy buttons, and code groups. It runs your other components too. Without it, pages are HTML only, and those parts don't work.
+- **Dark mode:** the script in the layout sets the theme before the page shows. It reads the choice VitePress saved, so your readers keep theirs. With `appearance: "dark"` in your config, write `"dark"` in place of `"auto"`; with `appearance: false`, leave the script out. Scout's draft does both.
+- **`head` in the config** goes in the layout. ssqch doesn't add it, and that includes a banner or analytics script.
+- **Search:** `provider: "local"` works, one index per locale, and so does Algolia. The local search doesn't have its detailed view, which needs VitePress's own build of each page.
+- **Code colors:** with `markdown: { highlight: true }`, `/assets/vue.css` has ssqch's colors for the theme's light and dark modes. To change one, set its variables in your CSS: `.vp-code .hl-keyword { --shiki-light: #1e754f; --shiki-dark: #f286c4; }`.
+- **The 404 page:** a `404.njk` with `permalink: /404.html` and nothing else is the theme's own "page not found". A `404.md` is a page of yours.
+- **Languages:** the theme picks the locale from the page's folder and sets `lang` in the browser. For the HTML too, set `lang` in each locale folder's data and write `<html lang="{{ lang or "en-US" }}">`. VitePress's language menu links to the same page in every locale, translated or not, so `linksPlugin()` reports the missing ones. `themeConfig.i18nRouting: false` links to each locale's home page instead.
+- **Moving between pages** loads the next page, where VitePress swaps it in place.
+- **A Vite plugin the theme needs** goes in the `vite` option. A theme that imports `virtual:group-icons.css` needs `vuePlugin({ theme: true, vite: { plugins: [groupIconVitePlugin()] } })`.
+- **While serving,** an edit to the theme, its components, or `.vitepress/config` rebuilds the site.
 
-What it costs, and the choices:
-
-- **`hydrate` is for every component.** With it, the theme runs in the browser too (one real-world move's dark mode, Options/Composition switch and sidebar work), and so does every demo; without it, the pages are HTML only, and the parts that need JavaScript are custom elements from `ssqch/elements`.
-- **`page: true`:** ssqch's `page` is its own. Give those pages a layout of their own (`layout: "page.njk"`), or read the value from the file in a `computed` (`vitepressPage: (data) => /^page:\s*true$/m.test(readFileSync(data.page.inputPath, "utf8"))`, in the input folder's data) and pass it to `frontmatter` as `page`.
-- **A dynamic route's `relativePath`** is its page's own: `vuePlugin()` gives `useRoute()` the page's URL, and the layout can pass `page.url` the same way.
+A site that wrote its own wrapper component for this, as this page used to show, still works. To drop the wrapper, use `theme: true` and `<VitePressTheme>`.
 
 ## Inline Vue in pages
 

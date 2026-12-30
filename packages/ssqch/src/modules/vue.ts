@@ -14,10 +14,16 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { BUILTINS } from "../config.ts";
 import type { Config, GeneratedFile } from "../config.ts";
+import { headings } from "../content.ts";
 import { BuildError, bail } from "../diagnostics.ts";
+import { isInside } from "../paths.ts";
+import { startReading } from "../plugin-files.ts";
 import { Options } from "./options.ts";
 import { debugString } from "./plugin-util.ts";
-import { shownAsUtc } from "../data.ts";
+import { parseFrontMatter, readText, shownAsUtc } from "../data.ts";
+import { highlightCss } from "../engines/markdown.ts";
+import { codeColors, iconStyles, literal, localeOf, sectionsOf, siteData, standIn, themeComponent } from "./vitepress-client.ts";
+import type { Section } from "./vitepress-client.ts";
 
 /** A value in an error: a string as Rust's `{:?}` writes it, anything else as JSON. */
 const shown = (v: unknown) => (typeof v === "string" ? debugString(v) : JSON.stringify(v) ?? String(v));
@@ -93,6 +99,22 @@ export function sitePackage(root: string, name: string): string | undefined {
 	return packageEntry(fs.realpathSync(vitepress), name);
 }
 
+/** One of VitePress's own packages, which pnpm keeps beside it. */
+function fromVitepressFolder(root: string, name: string): string | undefined {
+	const vitepress = path.dirname(packageEntry(root, "vitepress", "./theme") ?? path.join(root, "node_modules", "vitepress", "x"));
+	return packageEntry(fs.existsSync(vitepress) ? fs.realpathSync(vitepress) : vitepress, name) ?? packageEntry(root, name);
+}
+
+/** Simple Icons, which VitePress installs. Without it (an older VitePress), the theme's links get their icons as they did there. */
+function simpleIcons(root: string): Parameters<typeof iconStyles>[1] {
+	const vitepress = packageEntry(root, "vitepress", "./theme");
+	for (let dir = vitepress ? path.dirname(fs.realpathSync(vitepress)) : root; ; dir = path.dirname(dir)) {
+		const file = path.join(dir, "node_modules", "@iconify-json", "simple-icons", "icons.json");
+		if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, "utf8"));
+		if (path.dirname(dir) === dir) return { icons: {} };
+	}
+}
+
 async function fromSite(root: string, name: string): Promise<Record<string, any>> {
 	const entry = sitePackage(root, name);
 	if (entry === undefined) {
@@ -102,6 +124,9 @@ async function fromSite(root: string, name: string): Promise<Record<string, any>
 	return import(pathToFileURL(entry!).href);
 }
 
+/** What the default theme imports, built in with it: pnpm keeps them beside vitepress, where a module in `.cache/` doesn't find them. */
+const THEME_PACKAGES = [/^@vueuse\//, /^@docsearch\//, "mark.js", "minisearch", "focus-trap", "tabbable"];
+
 const HYDRATE = ["load", "idle", "visible"] as const;
 const MARK = (n: number) => `\uE050${n}\uE051`;
 const MARKS = /\uE050(\d+)\uE051/g;
@@ -109,7 +134,8 @@ const MARKS = /\uE050(\d+)\uE051/g;
 BUILTINS.set("ssqch/vue", (config: Config, given) => {
 	// `vitepress: true` (0.12) is fromVitepress()'s now.
 	if (given !== null && typeof given === "object" && Object.hasOwn(given, "vitepress")) bail("`vitepress` is fromVitepress() from \"ssqch/from-vitepress\" now: add it to plugins, and vuePlugin() gives the components VitePress's `useData()`, `@theme/` and data loaders (`ssqch docs fromVitepress`)");
-	const o = new Options(given, ["components", "root", "hydrate", "css", "vite"]);
+	const o = new Options(given, ["components", "root", "hydrate", "css", "vite", "theme"]);
+	const theme = o.bool("theme") ?? false;
 	const globals = o.get("components") ?? {};
 	if (typeof globals !== "object" || globals === null || Array.isArray(globals)) bail(`components must be an object of { Name: "path/to/Name.vue" }, the ones the site registers for every page (VitePress's \`app.component()\`) (got ${shown(globals)})`);
 	for (const [name, file] of Object.entries(globals)) if (!/^[A-Z]\w*$/.test(name) || typeof file !== "string") bail(`components: ${debugString(name)} must be a PascalCase name with a .vue file's path, like { Badge: ".vitepress/theme/Badge.vue" }`);
@@ -129,18 +155,54 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 	const vitepressFolder = [".vitepress", "docs/.vitepress"].map((f) => path.join(config.root, f)).find((f) => fs.existsSync(f));
 
 	const cache = path.join(config.root, ".cache", "ssqch", "vue");
+	// `theme: true`: `<VitePressTheme>` in a layout is the site's theme around the page, and the default
+	// theme's `<Badge>` is there for pages, as VitePress registers it.
+	const themeFile = path.join(cache, "theme.js");
+	const ownTheme = vitepressFolder && ["index.ts", "index.mts", "index.js", "index.mjs"].map((f) => path.join(vitepressFolder, "theme", f)).find((f) => fs.existsSync(f));
+	const vitepressTheme = theme ? packageEntry(config.root, "vitepress", "./theme") : undefined;
+	if (theme) {
+		if (!vitepressTheme) bail("theme: true needs vitepress in the site's packages, where its theme is: keep it in `devDependencies`");
+		const themed = globals as Record<string, string>;
+		if (Object.hasOwn(themed, "VitePressTheme")) bail("components: VitePressTheme is `theme: true`'s: give yours another name");
+		themed.VitePressTheme = themeFile;
+		const badge = path.join(path.dirname(vitepressTheme!), "components", "VPBadge.vue");
+		if (!Object.hasOwn(themed, "Badge") && fs.existsSync(badge)) themed.Badge = badge;
+	}
+	// What the theme's pages have for the reader's search, by URL, and the icons its links name.
+	const searchable = new Map<string, { locale: string; sections: Section[] }>();
+	const icons = new Set<string>();
+	let site: Record<string, any> = {};
+	let lastUpdated = false;
+	const localSearch = () => theme && hydrate !== false && site.themeConfig?.search?.provider === "local";
+	const searchFile = (locale: string) => `assets/vue/search-${locale.replace(/\W+/g, "-")}.json`;
+	config.replays.push((skipped, rendered) => { const now = new Set([...skipped, ...rendered]); for (const url of searchable.keys()) if (!now.has(url)) searchable.delete(url); });
 	// A component the config names is from the project's root (or a package's, as written).
-	const globalFile = (file: string) => (file.startsWith(".") ? path.resolve(config.root, file) : file);
+	const globalFile = (file: string) => {
+		const at = path.resolve(config.root, file);
+		return file.startsWith(".") || fs.existsSync(at) ? at : file;
+	};
 	// Per build: each page's components (by its file), the module that renders them, and the work in flight.
 	let byPage = new Map<string, Record<string, string>>();
 	// Each page's loaders, by the name its `<script setup>` gives their data, and what each `load()` answered.
 	let pageLoaders = new Map<string, Record<string, string>>();
 	const loaded = new Map<string, unknown>();
 	let ids = new Map<string, number>();
-	let render: ((id: number, props: Record<string, unknown>, content: string, page: Record<string, unknown>) => Promise<string>) | undefined;
+	let render: ((id: number, props: Record<string, unknown>, content: string, page: Record<string, unknown>, icons: Set<string>) => Promise<string>) | undefined;
 	let builtFrom = "";
+	let inputs = new Set<string>();
 	let pending: Array<Promise<string>> = [];
 	let islands = false;
+
+	/** A page's own front matter, read once a build. */
+	const fronts = new Map<string, Record<string, unknown>>();
+	const ownFrontMatter = (file: string) => {
+		let front = fronts.get(file);
+		if (!front) {
+			try { front = parseFrontMatter(readText(path.resolve(config.root, file))).data; } catch { front = {}; }
+			fronts.set(file, front);
+		}
+		return front;
+	};
 
 	/** The `.md` files under the input folder, and each one's components. */
 	const scan = () => {
@@ -174,6 +236,7 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 		process.env.NODE_ENV ??= config.env === "production" ? "production" : "development";
 		pending = [];
 		islands = false;
+		fronts.clear();
 		const changed = Array.isArray(event.changed) ? (event.changed as string[]) : undefined;
 		pageLoaders = new Map();
 		byPage = scan();
@@ -182,14 +245,30 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 		ids = new Map(files.map((f, i) => [f, i]));
 		const key = JSON.stringify([files, hydrate, rootGiven, cssPath]);
 		// While serving, a change only to pages (Markdown, data) keeps the last build of the components.
-		const codeChanged = changed === undefined || changed.some((f) => /\.(?:vue|[cm]?[jt]sx?|css|scss)$/.test(f));
-		if (render && key === builtFrom && !codeChanged) return;
+		const codeChanged = changed === undefined || changed.some((f) => /\.(?:vue|[cm]?[jt]sx?|css|scss)$/.test(f) || inputs.has(path.resolve(config.root, f)));
+		// What Vite reads for them, wherever it is (a theme in `.vitepress/`): an edit to one rebuilds.
+		const read = startReading(config, "ssqch/vue");
+		if (render && key === builtFrom && !codeChanged) { for (const f of inputs) read.add(f); return; }
+		// A build that fails still watches what the last one read, so the edit that fixes it is seen.
+		const readBefore = inputs;
+		for (const f of readBefore) read.add(f);
+		inputs = new Set();
+		// Nothing to render with until the new build works: a failed one isn't kept for the next.
+		render = undefined;
+		builtFrom = "";
+		const reads = (id: string) => {
+			const file = id.split("?")[0];
+			if (!path.isAbsolute(file) || /[\\/](?:node_modules|\.cache)[\\/]/.test(file) || inputs.has(file) || !fs.existsSync(file)) return;
+			inputs.add(file);
+			read.add(file);
+		};
 		if (!files.length) { render = undefined; builtFrom = key; return; }
 		const [vite, vuePluginModule] = await Promise.all([fromSite(config.root, "vite"), fromSite(config.root, "@vitejs/plugin-vue")]);
 		const vue = (vuePluginModule.default ?? vuePluginModule) as () => unknown;
 		fs.rmSync(cache, { recursive: true, force: true });
 		fs.mkdirSync(cache, { recursive: true });
 		const vitepress = config.vitepress;
+		if (theme && !vitepress) bail("theme: true needs fromVitepress() from \"ssqch/from-vitepress\" in plugins: it reads the pages as VitePress does");
 		const shim = path.join(cache, "vitepress.js");
 		const quiet = { logLevel: config.quiet ? "silent" : "warn" };
 		const root = path.resolve(config.root, rootGiven ?? config.input);
@@ -202,11 +281,43 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 				return code.replace(/\b__dirname\b/g, JSON.stringify(path.dirname(file))).replace(/\b__filename\b/g, JSON.stringify(file));
 			},
 		};
+		const watched = { name: "ssqch:read", moduleParsed: (info: { id: string }) => reads(info.id) };
+		// A file in the site's `public/`, named from the site's root in a component (`<img src="/logo.svg">`):
+		// its address, as with Vite's own `publicDir`. The file is the site's to copy.
+		const publicDir = path.join(path.resolve(config.root, config.input), "public");
+		const publicFiles = {
+			name: "ssqch:public",
+			enforce: "pre",
+			resolveId(id: string) {
+				const file = path.join(publicDir, id);
+				return config.vitepress && id.startsWith("/") && isInside(publicDir, file) && fs.statSync(file, { throwIfNoEntry: false })?.isFile() ? `\0ssqch-public:${id}` : null;
+			},
+			load: (id: string, options?: { ssr?: boolean }) => (id.startsWith("\0ssqch-public:") ? `export default ${JSON.stringify((options?.ssr ? "" : config.base) + id.slice("\0ssqch-public:".length))};` : null),
+		};
 		const given = extra as { resolve?: { alias?: unknown } };
 		// VitePress's own aliases: "vitepress" (the stand-in) and `@theme/` (its theme folder).
-		const alias = [...(vitepress ? [{ find: /^vitepress$/, replacement: shim }, ...(vitepressFolder ? [{ find: /^@theme\//, replacement: `${path.join(vitepressFolder, "theme")}/` }] : [])] : []), ...(Array.isArray(given.resolve?.alias) ? given.resolve!.alias as unknown[] : Object.entries((given.resolve?.alias as Record<string, string> | undefined) ?? {}).map(([find, replacement]) => ({ find, replacement })))];
+		const alias = [...(vitepress ? [{ find: /^vitepress$/, replacement: shim }, ...(vitepressTheme ? [{ find: /^vitepress\/theme$/, replacement: vitepressTheme }] : []), ...(vitepressFolder ? [{ find: /^@theme\//, replacement: `${path.join(vitepressFolder, "theme")}/` }] : [])] : []), ...(Array.isArray(given.resolve?.alias) ? given.resolve!.alias as unknown[] : Object.entries((given.resolve?.alias as Record<string, string> | undefined) ?? {}).map(([find, replacement]) => ({ find, replacement })))];
 		// `publicDir: false`: the site's `public/` is the site's to copy (passthrough), not the components'.
-		const base = { publicDir: false, ...(extra as Record<string, unknown>), root, configFile: false, resolve: { ...(given.resolve ?? {}), alias }, ssr: { noExternal: vitepress ? ["vitepress"] : [] }, plugins: [dirname, vue(), ...((extra as { plugins?: unknown[] }).plugins ?? [])], define: { __VUE_OPTIONS_API__: true, __VUE_PROD_DEVTOOLS__: false, __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: false, ...((extra as { define?: object }).define ?? {}) } };
+		const base = { publicDir: false, ...(extra as Record<string, unknown>), root, configFile: false, resolve: { ...(given.resolve ?? {}), alias }, ssr: { noExternal: vitepress ? ["vitepress", ...(theme ? THEME_PACKAGES : [])] : [] }, plugins: [dirname, publicFiles, watched, vue(), ...((extra as { plugins?: unknown[] }).plugins ?? [])], define: { __VUE_OPTIONS_API__: true, __VUE_PROD_DEVTOOLS__: false, __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: false, ...((extra as { define?: object }).define ?? {}) } };
+		// What the default theme reads from VitePress's own build: which search it has, and its index,
+		// which the browser asks for when a reader first searches (the pages aren't rendered yet here).
+		if (theme) {
+			const search = () => site.themeConfig?.search?.provider;
+			base.plugins.unshift({
+				name: "ssqch:vitepress-theme",
+				enforce: "pre",
+				config: () => ({ define: { __VP_LOCAL_SEARCH__: String(search() === "local"), __ALGOLIA__: String(search() === "algolia" || Boolean(site.themeConfig?.algolia)), __CARBON__: String(Boolean(site.themeConfig?.carbonAds)), __ASSETS_DIR__: "\"assets\"" } }),
+				resolveId: (id: string) => (id === "@localSearchIndex" || id === "@siteData" ? `\0${id}` : null),
+				// Its fonts are its own files. It also has Google's, for an editor in the browser, which VitePress takes out.
+				transform: (code: string, id: string) => (/[\\/]fonts\.css(?:\?|$)/.test(id) && code.includes("webfont-marker-begin") ? code.replace(/\/(?:\*|\/) *webfont-marker-begin *(?:\*\/)?[\s\S]*?webfont-marker-end *(?:\*\/)?/, "") : null),
+				load(id: string) {
+					if (id === "\0@siteData") return `import { siteDataRef } from ${JSON.stringify(shim)}; export default siteDataRef.value;`;
+					if (id !== "\0@localSearchIndex") return null;
+					const locales = ["root", ...Object.keys(site.locales ?? {}).filter((key) => key !== "root")];
+					return `const load = (file) => async () => ({ default: await (await fetch(file)).text() });\nexport default ${literal(Object.fromEntries(locales.map((key) => [key, `${config.base.replace(/\/$/, "")}/${searchFile(key)}`])))};`.replace(/: ("[^"]*")(?=[,}])/g, ": load($1)");
+				},
+			} as unknown as never);
+		}
 		// VitePress's data loaders (`import { data } from "./api.data"`): each `load()` run once, through
 		// Vite (they're TypeScript, and import what the site does), and its answer is the `data` export.
 		loaded.clear();
@@ -239,31 +350,33 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 		};
 		// The stand-in for "vitepress", with the site's config (its `themeConfig`) as VitePress read it.
 		if (vitepress) {
-			let siteConfig: Record<string, unknown> = {};
-			const file = vitepressFolder && ["config.ts", "config.mts", "config.js", "config.mjs"].map((f) => path.join(vitepressFolder, f)).find((f) => fs.existsSync(f));
+			let siteConfig: Record<string, any> = {};
+			const file = vitepressFolder && ["config", "config/index"].flatMap((f) => ["ts", "mts", "js", "mjs"].map((ext) => path.join(vitepressFolder, `${f}.${ext}`))).find((f) => fs.existsSync(f));
 			if (file) {
 				const reader = await vite.createServer({ root: config.root, configFile: false, plugins: [dirname], logLevel: "silent", server: { middlewareMode: true, hmr: false, watch: null }, appType: "custom", optimizeDeps: { noDiscovery: true, include: [] } });
-				try { siteConfig = (await reader.ssrLoadModule(file)).default ?? {}; } catch { /* a config that only runs inside VitePress: the components get an empty one */ } finally { await reader.close(); }
+				try {
+					const given = (await reader.ssrLoadModule(file)).default;
+					siteConfig = (typeof given === "function" ? await given({ command: "build", mode: config.env }) : given) ?? {};
+				} catch (e) {
+					// A config that only runs inside VitePress: the components get an empty one. A theme without its nav and sidebar would be a page that's silently wrong.
+					if (theme) throw new BuildError(`vuePlugin(): ${path.relative(config.root, file)} didn't load, and the theme needs its \`themeConfig\`: ${e instanceof Error ? e.message : String(e)}`);
+				} finally {
+					reads(file);
+					for (const id of reader.moduleGraph.idToModuleMap.keys()) reads(id);
+					await reader.close();
+				}
 			}
-			const site = { title: siteConfig.title ?? "", description: siteConfig.description ?? "", base: config.base || "/", lang: siteConfig.lang ?? "en-US", themeConfig: siteConfig.themeConfig ?? {} };
-			fs.writeFileSync(shim, [
-				`import { ref, computed } from "vue";`,
-				`export const current = { page: ref({ relativePath: "", frontmatter: {}, params: {}, title: "" }), frontmatter: ref({}), params: ref({}) };`,
-				`const site = ref(${JSON.stringify(site)});`,
-				`export const useData = () => ({ site, theme: computed(() => site.value.themeConfig), page: current.page, frontmatter: current.frontmatter, params: current.params, title: computed(() => current.page.value.title), description: computed(() => current.frontmatter.value.description ?? site.value.description), lang: computed(() => site.value.lang), isDark: ref(false), localeIndex: ref("root"), hash: ref("") });`,
-				`export const useRoute = () => ({ path: "/" + current.page.value.relativePath.replace(/(^|\\/)index\\.md$/, "$1").replace(/\\.md$/, ${JSON.stringify(config.urls === "html" ? ".html" : "/")}), data: current.page.value, component: null });`,
-				`export const useRouter = () => ({ route: useRoute(), go: () => {} });`,
-				`export const withBase = (p) => (p.startsWith("/") ? ${JSON.stringify(config.base.replace(/\/$/, ""))} + p : p);`,
-				`export const inBrowser = false;`,
-				`export const defineLoader = (loader) => loader;`,
-				`export const defineConfig = (c) => c;`,
-				`export const defineConfigWithTheme = (c) => c;`,
-				`export const onContentUpdated = () => {};`,
-				`export const Content = { render: () => null };`,
-				`export const ClientOnly = { setup: () => () => null };`,
-				"",
-			].join("\n"));
+			// The theme writes links to pages as `cleanUrls` says, and here `urls` decides where the pages are.
+			site = { ...siteData(siteConfig, config.base || "/"), cleanUrls: config.urls !== "html" };
+			lastUpdated = Boolean(siteConfig.lastUpdated);
+			fs.writeFileSync(shim, standIn(site, config.base.replace(/\/$/, ""), config.urls === "html" ? ".html" : "/"));
+			if (theme) {
+				const composables = ["copyCode.js", "codeGroups.js"].map((f) => path.join(path.dirname(vitepressTheme!), "..", "app", "composables", f)).filter((f) => fs.existsSync(f));
+				fs.writeFileSync(themeFile, themeComponent(shim, ownTheme ?? "vitepress/theme", composables));
+			}
 		}
+		// What the server renders is HTML, and the build adds `base` to its URLs. A stylesheet's need it here.
+		const renderBuiltUrl = (name: string, { hostType }: { hostType: string }) => (hostType === "js" ? `/${name}` : undefined);
 		const imports = files.map((f, i) => `import C${i} from ${JSON.stringify(f)};`).join("\n");
 		const server = path.join(cache, "server.js");
 		fs.writeFileSync(server, [
@@ -271,19 +384,26 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 			`import { renderToString } from "vue/server-renderer";`,
 			...(vitepress ? [`import { current } from ${JSON.stringify(shim)};`] : []),
 			imports,
+			...(theme ? [`import { prepare } from ${JSON.stringify(themeFile)};`] : []),
 			`const components = [${files.map((_, i) => `C${i}`).join(", ")}];`,
-			`export async function render(id, props, content, page) {`,
+			// One at a time: what \`useData()\` answers is the page being rendered, and a component can wait.
+			`let last = Promise.resolve();`,
+			`export const render = (...args) => (last = last.catch(() => {}).then(() => renderOne(...args)));`,
+			`async function renderOne(id, props, content, page, icons) {`,
 			...(vitepress ? [`  current.page.value = page; current.frontmatter.value = page.frontmatter; current.params.value = page.params;`] : []),
 			// What's between the tags is the default slot, as the page's HTML.
 			`  const app = createSSRApp({ render: () => h(components[id], props, content ? { default: () => createStaticVNode(content, 1) } : undefined) });`,
 			// VitePress's <ClientOnly> renders nothing on the server.
-			`  app.component("ClientOnly", { setup: () => () => null });`,
-			`  return renderToString(app);`,
+			theme
+				? `  if (id === ${ids.get(themeFile)}) await prepare(app, page, \`<div>\${content}</div>\`); else app.component("ClientOnly", { setup: () => () => null });`
+				: `  app.component("ClientOnly", { setup: () => () => null });`,
+			// The default theme's social links name their icons here.
+			`  return renderToString(app, { vpSocialIcons: icons });`,
 			`}`,
 			"",
 		].join("\n"));
 		try {
-			await vite.build({ ...base, plugins: [...(vitepress ? [loaders] : []), ...base.plugins], ...quiet, base: config.base || "/", build: { ssr: server, outDir: path.join(cache, "ssr"), emptyOutDir: true, minify: false, cssCodeSplit: false, ssrEmitAssets: true, rollupOptions: { output: { entryFileNames: "server.mjs" } } } });
+			await vite.build({ ...base, plugins: [...(vitepress ? [loaders] : []), ...base.plugins], ...quiet, base: config.base || "/", experimental: { renderBuiltUrl }, build: { ssr: server, outDir: path.join(cache, "ssr"), emptyOutDir: true, minify: false, cssCodeSplit: false, ssrEmitAssets: true, rollupOptions: { output: { entryFileNames: "server.mjs" } } } });
 		} catch (e) { throw e instanceof BuildError ? e : new BuildError(`vuePlugin(): Vite couldn't build the components for the server: ${e instanceof Error ? e.message : String(e)}`); }
 		// The loaders pages import for their own bindings (`:errors="data.runtime"`).
 		for (const file of new Set([...pageLoaders.values()].flatMap((m) => Object.values(m)))) await runLoader(file);
@@ -296,7 +416,9 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 			fs.writeFileSync(client, [
 				`import { createSSRApp, h } from "vue";`,
 				`const load = [${files.map((f) => `() => import(${JSON.stringify(f)})`).join(", ")}];`,
-				`const start = (el) => load[Number(el.dataset.component)]().then((m) => { createSSRApp({ render: () => h(m.default, JSON.parse(el.dataset.props || "{}")) }).mount(el); });`,
+				theme
+					? `const start = async (el) => { const m = await load[Number(el.dataset.component)](); const app = createSSRApp({ render: () => h(m.default, JSON.parse(el.dataset.props || "{}")) }); await m.prepare?.(app, JSON.parse(el.dataset.page || "{}"), el.querySelector("[data-vitepress-content]")?.innerHTML); app.mount(el); };`
+					: `const start = (el) => load[Number(el.dataset.component)]().then((m) => { createSSRApp({ render: () => h(m.default, JSON.parse(el.dataset.props || "{}")) }).mount(el); });`,
 				`for (const el of document.querySelectorAll("ssqch-vue")) {`,
 				`  const when = el.dataset.hydrate;`,
 				`  if (when === "visible" && "IntersectionObserver" in window) { const seen = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) { seen.disconnect(); start(el); } }); seen.observe(el); }`,
@@ -332,7 +454,26 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 		const params = (data.params as Record<string, unknown> | undefined) ?? routeParams(relativePath, url);
 		// A dynamic route's page is its own path in VitePress (`partners/vehikl.md`), not its file's (`[partnerId].md`).
 		const ownPath = relativePath.includes("[") && url !== "" ? url.replace(/^\//, "").replace(/(^|\/)$/, "$1index.html").replace(/\.html$/, ".md").replace(/^(?!.*\.md$)(.*)$/, "$1.md") : relativePath;
-		const page = { relativePath: ownPath, frontmatter: front, params, title: typeof data.title === "string" ? data.title : "" };
+		const isTheme = theme && file === themeFile;
+		const page: Record<string, unknown> = { relativePath: ownPath, frontmatter: front, params, title: typeof data.title === "string" ? data.title : "" };
+		if (isTheme) {
+			// The theme reads the page's own front matter, as VitePress gives it: `layout: home` is the
+			// theme's, where the cascade's `layout` is ssqch's.
+			// A 404 page that isn't Markdown is VitePress's: the theme's own "page not found".
+			const notFound = /^\/404(?:\.html|\/)?$/.test(url) && !relativePath.endsWith(".md");
+			const own = { ...ownFrontMatter(inputPath), ...(notFound ? { sidebar: false, layout: "page" } : {}) } as Record<string, unknown>;
+			// A layout's file (`layout: post.njk`) is ssqch's; the theme would look for a component of that name.
+			if (typeof own.layout === "string" && /\.\w+$/.test(own.layout)) delete own.layout;
+			if (notFound) Object.assign(page, { relativePath: "404.md", isNotFound: true });
+			const about = data.page as { lastModified?: unknown } | undefined;
+			Object.assign(page, {
+				filePath: relativePath, frontmatter: own, headers: [],
+				title: typeof own.title === "string" ? own.title : headings(value.content).find((h) => h.level === 1)?.text ?? "",
+				description: typeof own.description === "string" ? own.description : "",
+				...(own.titleTemplate === undefined ? {} : { titleTemplate: own.titleTemplate }),
+				...(lastUpdated && own.lastUpdated !== false && about?.lastModified instanceof Date ? { lastUpdated: (own.lastUpdated instanceof Date ? own.lastUpdated : about.lastModified).getTime() } : {}),
+			});
+		}
 		// Bindings, as Vue reads them in the page: with its loaders' data, `params` and `frontmatter` in scope.
 		// `page` is `useData()`'s, which a page's script takes (`const { page } = useData()`) and its template reads unwrapped.
 		const scope: Record<string, unknown> = { page, params, $params: params, frontmatter: front, $frontmatter: front };
@@ -342,11 +483,14 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 		}
 		// The components inside its slot first: Vue gets their HTML, not their markers.
 		const pageJson = JSON.parse(JSON.stringify(page, (_, v) => (v instanceof Date ? shownAsUtc(v).toISOString() : v)));
-		const html = fill(value.content).then((content) => render!(id, { ...props, ...attrs }, content, pageJson)).then(
+		const html = fill(value.content).then((content) => {
+			if (isTheme && localSearch() && url !== "" && !page.isNotFound && (page.frontmatter as Record<string, unknown>).search !== false) searchable.set(url, { locale: localeOf(site.locales, ownPath), sections: sectionsOf(content, config.base.replace(/\/$/, "") + url) });
+			return render!(id, { ...props, ...attrs }, content, pageJson, icons);
+		}).then(
 			(h) => {
 				if (!hydrate) return h;
 				islands = true;
-				return `<ssqch-vue data-component="${id}" data-hydrate="${hydrate}" data-props="${JSON.stringify(props).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}">${h}</ssqch-vue>`;
+				return `<ssqch-vue data-component="${id}" data-hydrate="${hydrate}" data-props="${JSON.stringify(props).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}"${isTheme ? ` data-page="${JSON.stringify(pageJson).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}"` : ""}>${h}</ssqch-vue>`;
 			},
 			(e: unknown) => { throw new BuildError(`vuePlugin(): <${name}> in ${path.relative(config.root, inputPath)} didn't render: ${e instanceof Error ? e.message : String(e)}`); },
 		);
@@ -362,7 +506,8 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 		try { out = await fill(content); } catch (e) { throw e instanceof BuildError ? e : new BuildError(`vuePlugin(): ${page.inputPath}: ${e instanceof Error ? e.message : String(e)}`); }
 		// The islands' script, once, before the page's end.
 		if (hydrate && out.includes("<ssqch-vue ")) {
-			const tag = `<script type="module" src="${config.base.replace(/\/$/, "")}/assets/vue/islands.js"></script>`;
+			// The build adds `base` to the HTML's URLs, this one too.
+			const tag = `<script type="module" src="/assets/vue/islands.js"></script>`;
 			out = out.includes("</body>") ? out.replace("</body>", `${tag}</body>`) : out + tag;
 		}
 		return out;
@@ -384,7 +529,7 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 	}
 
 	// The components' styles, and the browser's modules.
-	config.generators.push(["ssqch/vue", () => {
+	config.generators.push(["ssqch/vue", async () => {
 		const files: GeneratedFile[] = [];
 		if (!render) return files;
 		const ssrDir = path.join(cache, "ssr");
@@ -392,16 +537,32 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 		const ssr = listed(ssrDir);
 		const css = ssr.filter((f) => f.endsWith(".css"));
 		if (cssPath && css.length) {
-			files.push({ path: cssPath, contents: css.map((f) => fs.readFileSync(path.join(ssrDir, f), "utf8")).join("\n") });
+			let extra = icons.size ? `\n${iconStyles(icons, simpleIcons(config.root))}` : "";
+			if (theme && config.markdown.highlight) extra += `\n${codeColors(highlightCss(config.markdown, config.root))}`;
+			files.push({ path: cssPath, contents: css.map((f) => fs.readFileSync(path.join(ssrDir, f), "utf8")).join("\n") + extra });
 			// What the styles point at (the theme's fonts, images), where Vite wrote them: `/assets/inter-x.woff2`.
 			for (const f of ssr) if (!/\.(?:[cm]?js|css|map)$/.test(f)) files.push({ path: `/${f.split(path.sep).join("/")}`, contents: fs.readFileSync(path.join(ssrDir, f)) });
 		}
 		const clientDir = path.join(cache, "client");
 		if (hydrate && islands) {
-			for (const f of listed(clientDir)) {
-				if (f.endsWith(".map")) continue;
+			const client = listed(clientDir);
+			// The styles are in the file the layout links, so what only they point at (the theme's fonts) isn't written a second time.
+			const code = client.filter((f) => f.endsWith(".js")).map((f) => fs.readFileSync(path.join(clientDir, f), "utf8")).join("\n");
+			for (const f of client) {
+				if (f.endsWith(".map") || (cssPath && !f.endsWith(".js") && !code.includes(path.basename(f)))) continue;
 				const full = path.join(clientDir, f);
 				files.push({ path: `/assets/vue/${f.split(path.sep).join("/")}`, contents: /\.(?:[cm]?js|css|svg|json)$/.test(f) ? fs.readFileSync(full, "utf8") : fs.readFileSync(full) });
+			}
+		}
+		if (localSearch()) {
+			const entry = fromVitepressFolder(config.root, "minisearch");
+			if (!entry) throw new BuildError("vuePlugin(): the theme's local search needs minisearch, which VitePress installs, and it isn't there");
+			const { default: MiniSearch } = await import(pathToFileURL(entry).href);
+			for (const locale of ["root", ...Object.keys(site.locales).filter((key) => key !== "root")]) {
+				const index = new MiniSearch({ fields: ["title", "titles", "text"], storeFields: ["title", "titles"], ...(site.themeConfig.search.options?.miniSearch?.options ?? {}) });
+				// By URL: pages finish rendering in no fixed order.
+				for (const [, found] of [...searchable].filter(([, p]) => p.locale === locale).sort(([a], [b]) => (a < b ? -1 : 1))) index.addAll(found.sections.filter((section, i, all) => all.findIndex((s) => s.id === section.id) === i));
+				files.push({ path: `/${searchFile(locale)}`, contents: JSON.stringify(index) });
 			}
 		}
 		return files;

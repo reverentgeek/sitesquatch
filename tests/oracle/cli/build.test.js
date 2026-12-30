@@ -772,3 +772,86 @@ test("passthrough_sources_that_write_one_file", () => {
 		assert.ok(!r.log.includes("rules.txt"), r.log);
 	}
 });
+
+// Scheduled and expiring pages: PaperMod's move published four posts Hugo was keeping offline.
+test("publish_and_expiry_dates_hold_pages_back_in_production", () => {
+	const page = (title, front) => `---\ntitle: ${title}\ntags: [posts]\n${front}\n---\n${title}\n`;
+	const dir = project({
+		"ssqch.config.js": "export default { templateFormats: [\"md\", \"njk\"], timeZone: \"America/New_York\" };\n",
+		"index.njk": "{% for p in collections.posts %}{{ p.url }}={{ p.date | dateformat(\"%Y-%m-%d\") }} {% endfor %}",
+		"past.md": page("Past", "publishDate: 2026-01-01"),
+		"soon.md": page("Soon", "publishDate: 2026-06-01"),
+		"later.md": page("Later", "publishDate: 2026-07-01T09:00:00Z\ndate: 2026-01-02"),
+		"gone.md": page("Gone", "date: 2026-01-01\nexpiryDate: 2026-05-01"),
+		"going.md": page("Going", "date: 2026-01-03\nexpiryDate: 2026-05-30T12:00:00Z"),
+		"event.md": page("Event", "date: 2026-08-01"),
+		"both.md": page("Both", "draft: true\npublishDate: 2026-05-20\nexpiryDate: 2026-01-01"),
+		"news/news.json": "{ \"expiryDate\": \"2026-01-01\" }",
+		"news/old.md": "Old\n",
+		// The site's own data can use the name for something else.
+		"_data/expiryDate.json": "\"2020-01-01\"",
+	});
+	const at = (iso, args = []) => {
+		fs.rmSync(path.join(dir, "_site"), { recursive: true, force: true });
+		const r = ssqch(["build", ...args], { cwd: dir, env: { SOURCE_DATE_EPOCH: String(Date.parse(iso) / 1000) } });
+		assert.ok(r.ok, r.log);
+		return r;
+	};
+	const json = (iso) => { const { drafts, scheduled, expired, nextChange } = JSON.parse(at(iso, ["--format", "json"]).stdout); return { drafts, scheduled, expired, nextChange }; };
+	const made = () => ["past", "soon", "later", "gone", "going", "event", "both", "news/old"].filter((name) => exists(dir, `_site/${name}/index.html`)).join(" ");
+
+	const r = at("2026-05-15T00:00:00Z");
+	assert.equal(made(), "past going event");
+	// A page with only a publishDate is dated by it, and a day is that day in every zone.
+	assert.equal(read(dir, "_site/index.html").trim(), "/past/=2026-01-01 /going/=2026-01-03 /event/=2026-08-01");
+	assert.match(r.log, /Scheduled +2 left out until published, the next 2026-06-01\n/);
+	assert.match(r.log, /Expired +2 left out\n/);
+	assert.deepEqual(json("2026-05-15T00:00:00Z"), { drafts: 1, scheduled: 2, expired: 2, nextChange: "2026-05-30T12:00:00Z" });
+	// The day starts at midnight in `timeZone`, 04:00 UTC, and the moment itself is after the wait.
+	assert.equal(json("2026-06-01T03:59:59Z").scheduled, 2);
+	assert.deepEqual(json("2026-06-01T04:00:00Z"), { drafts: 1, scheduled: 1, expired: 3, nextChange: "2026-07-01T09:00:00Z" });
+	assert.deepEqual(json("2026-07-02T00:00:00Z"), { drafts: 1, scheduled: 0, expired: 3, nextChange: null });
+	assert.equal(made(), "past soon later event");
+	at("2026-05-15T00:00:00Z", ["--env", "development"]);
+	assert.equal(made(), "past soon later gone going event both news/old");
+
+	// `holdFutureDates`: the page's `date` too, unless its publishDate decides.
+	write(dir, { "ssqch.config.js": "export default { templateFormats: [\"md\", \"njk\"], holdFutureDates: true };\n", "2026-09-01-named.md": "Named\n", "decided.md": page("Decided", "date: 2026-08-01\npublishDate: 2026-01-01") });
+	assert.deepEqual(json("2026-05-15T00:00:00Z"), { drafts: 1, scheduled: 4, expired: 2, nextChange: "2026-05-30T12:00:00Z" });
+	assert.equal(made(), "past going");
+	assert.ok(exists(dir, "_site/decided/index.html") && !exists(dir, "_site/named/index.html"));
+	for (const [module, name] of [["from-hugo", "fromHugo"], ["from-jekyll", "fromJekyll"]]) {
+		const config = (own) => `import { ${name} } from "ssqch/${module}";\nexport default { templateFormats: ["md", "njk"], ${own}plugins: [${name}()] };\n`;
+		write(dir, { "ssqch.config.js": config("") });
+		assert.equal(json("2026-05-15T00:00:00Z").scheduled, 4, name);
+		write(dir, { "ssqch.config.js": config("holdFutureDates: false, ") });
+		assert.equal(json("2026-05-15T00:00:00Z").scheduled, 2, name);
+	}
+
+	// trace says which date, where it's set, and until when.
+	const trace = (file) => ssqch(["trace", file, "--env", "production", "--format", "json"], { cwd: dir, env: { SOURCE_DATE_EPOCH: String(Date.parse("2026-05-15") / 1000) } });
+	assert.deepEqual(JSON.parse(trace("later.md").stdout).skipped, { inputPath: "later.md", reason: "scheduled", field: "publishDate", at: "2026-07-01T09:00:00Z", file: "later.md", line: 4 });
+	assert.match(JSON.parse(trace("later.md").stdout).error, /its `publishDate` in later\.md:4 is still to come: 2026-07-01 09:00 UTC\. A build after that has it/);
+	assert.deepEqual(JSON.parse(trace("news/old.md").stdout).skipped, { inputPath: "news/old.md", reason: "expired", field: "expiryDate", at: "2026-01-01T00:00:00Z" });
+});
+
+test("a_publish_date_that_cant_be_read_stops_the_build", () => {
+	for (const [front, field, line, message] of [
+		["publishDate: next Tuesday", "publishDate", 2, /`publishDate` isn't a date: .*next Tuesday/],
+		["title: Cedar\nexpiryDate: 2026", "expiryDate", 3, /`expiryDate` isn't a date: 2026/],
+		["computed:\n  publishDate: \"{{ date }}\"", "computed.publishDate", 3, /pages are chosen before computed data runs/],
+	]) {
+		const dir = project({ "ssqch.config.js": "export default {};\n", "cedar.md": `---\n${front}\n---\nCedar\n` });
+		for (const env of ["development", "production"]) {
+			const r = ssqch(["build", "--env", env, "--format", "json"], { cwd: dir });
+			assert.ok(!r.ok, r.log);
+			const [problem] = JSON.parse(r.stdout).errors;
+			assert.deepEqual([problem.file, problem.field, problem.line], ["cedar.md", field, line], r.log);
+			assert.match(problem.message, message);
+		}
+	}
+	const empty = project({ "ssqch.config.js": "export default {};\n", "cedar.md": "---\npublishDate:\nexpiryDate: \"\"\n---\nCedar\n" });
+	assert.ok(ssqch(["build"], { cwd: empty }).ok);
+	const bad = ssqch(["build"], { cwd: project({ "ssqch.config.js": "export default { holdFutureDates: \"yes\" };\n" }) });
+	assert.ok(!bad.ok && bad.log.includes("holdFutureDates must be true or false, not string"), bad.log);
+});

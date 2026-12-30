@@ -18,7 +18,7 @@ A site that `ssqch init` started builds with `npx ssqch build` (or `npm run buil
   NODE_VERSION = "24"
 ```
 
-- **The `ssqch` dev dependency** pins the version, so a new SiteSquatch release can't surprise a deploy. Pin it exactly (`npm install -D -E ssqch@0.23.2`, or `pnpm add -D -E ssqch@0.23.2`: without `-E`, both write `^0.23.2`) and bump it when you're ready.
+- **The `ssqch` dev dependency** pins the version, so a new SiteSquatch release can't surprise a deploy. Pin it exactly (`npm install -D -E ssqch@0.24.0`, or `pnpm add -D -E ssqch@0.24.0`: without `-E`, both write `^0.24.0`) and bump it when you're ready.
 - **`NODE_VERSION`** is the Node that runs the build: anything from 24 on. ssqch builds the same bytes on every supported Node, so pick the one your other build tools like.
 - **Git dates:** the starters date pages from their commits (`lastModified: "git"`, `dateFallback: "git"`), which needs the repository's whole history. Netlify's clone has it (it leaves files' contents to fetch when they're read, and keeps every commit), so the dates are the same as on your machine. A build that has only part of the history warns about it (`lastModified: this is a shallow clone, so dates come from the commits it has`): then add `git fetch --unshallow && ` at the start of `command`.
 
@@ -31,7 +31,7 @@ A site that `ssqch init` started builds with `npx ssqch build` (or `npm run buil
     paths = [".cache/ssqch"]
 ```
 
-A site without a `package.json` can run a pinned release straight from npm in the build command, with `SSQCH_VERSION = "0.23.2"` under `[build.environment]` to pin it (and `NODE_VERSION` there as well):
+A site without a `package.json` can run a pinned release straight from npm in the build command, with `SSQCH_VERSION = "0.24.0"` under `[build.environment]` to pin it (and `NODE_VERSION` there as well):
 
 ```toml
 [build]
@@ -111,7 +111,7 @@ Netlify Forms work on a page ssqch built as on any static page: when it deploys,
 
 ## Rebuilding on a schedule
 
-A page made from an outside answer (stock from an API, a `fetch` in a data file) or from the build's day ("new this week") is only as fresh as the last build. Netlify builds when it's asked to: make a build hook in the site's build settings, which gives a URL that starts a build when it's sent a `POST`, and call it on a schedule, from a GitHub Actions workflow with `on: { schedule: [{ cron: "15 5 * * *" }] }` and a step that runs `curl -X POST -d '{}' "$BUILD_HOOK"` (the URL in a repository secret), or from a Netlify scheduled function. With `netlify-plugin-cache` keeping `.cache/ssqch` (above), a scheduled build encodes no picture twice, and a `fetch` with a `cache` has its last answer when the API is down; a build that fails leaves the last deploy serving.
+A page made from an outside answer (stock from an API, a `fetch` in a data file) or from the build's day ("new this week", a [`publishDate`](templates.md#publishdate-and-expirydate)) is only as fresh as the last build. Netlify builds when it's asked to: make a build hook in the site's build settings, which gives a URL that starts a build when it's sent a `POST`, and call it on a schedule, from a GitHub Actions workflow with `on: { schedule: [{ cron: "15 5 * * *" }] }` and a step that runs `curl -X POST -d '{}' "$BUILD_HOOK"` (the URL in a repository secret), or from a Netlify scheduled function. With `netlify-plugin-cache` keeping `.cache/ssqch` (above), a scheduled build encodes no picture twice, and a `fetch` with a `cache` has its last answer when the API is down; a build that fails leaves the last deploy serving.
 
 ## Deploy previews and branch deploys
 
@@ -126,7 +126,7 @@ A command for one context goes in `netlify.toml` under `[context.deploy-preview]
 
 ## Updating ssqch
 
-The version in the lockfile is the one Netlify builds with, so a new release never reaches the site until you choose it. To move up: `pnpm add -D -E ssqch@0.23.2` (or `npm install -D -E ssqch@0.23.2`), build and test locally, and open a pull request: its deploy preview is the site on the new version, and `ssqch diff` between the old build and the new one shows every page that changed. The [changelog](https://sitesquatch.dev/changelog/) says what each release changes, with what a site has to change under "Breaking". When it says a release renames encoded images, the first build after the move encodes every picture again, as if the cache were empty, so expect that one build to take as long as a site's first (the blog's took 5 minutes instead of 37 seconds); the cache keeps the new copies, and the next build is fast.
+The version in the lockfile is the one Netlify builds with, so a new release never reaches the site until you choose it. To move up: `pnpm add -D -E ssqch@0.24.0` (or `npm install -D -E ssqch@0.24.0`), build and test locally, and open a pull request: its deploy preview is the site on the new version, and `ssqch diff` between the old build and the new one shows every page that changed. The [changelog](https://sitesquatch.dev/changelog/) says what each release changes, with what a site has to change under "Breaking". When it says a release renames encoded images, the first build after the move encodes every picture again, as if the cache were empty, so expect that one build to take as long as a site's first (the blog's took 5 minutes instead of 37 seconds); the cache keeps the new copies, and the next build is fast.
 
 ## Markdown for agents
 

@@ -746,6 +746,28 @@ test("scout_lists_what_a_hugo_site_uses", () => {
 	assert.equal(plan.pages, 3);
 });
 
+test("scout_says_which_hugo_pages_have_publishing_dates", () => {
+	const page = (front: string) => `---\ntitle: Stump\n${front}\n---\nText\n`;
+	const content = {
+		"content/a-plain.md": page("date: 2024-01-01"),
+		"content/b-expired.md": page("expiryDate: 2020-01-01"),
+		"content/c-later.md": "+++\ntitle = \"Later\"\npublishDate = 2999-01-01T08:00:00Z\n+++\nText\n",
+		"content/d-other.md": page("unpublishdate: 2020-01-01"),
+		// Jekyll's `published: false` isn't a date.
+		"content/e-flag.md": page("published: false"),
+	};
+	const plan = (name: string, toml: string, files: Record<string, string> = content) => hugo(site(name, { "hugo.toml": toml, ...files }));
+	const said = (p: ReturnType<typeof plan>) => p.byHand.filter(([, , more]) => more?.docs === "Expired and scheduled pages").map(([at, what, more]) => `${at} [${more!.status}]: ${what}`);
+	const both = said(plan("hugo-dates", ""));
+	assert.equal(both.length, 2);
+	assert.ok(both[0].startsWith("content/d-other.md [site]: 1 page has a publishing date under a name ssqch doesn't read (this is the first: `unpublishdate`): write `expiryDate`"), both[0]);
+	assert.ok(both[1].startsWith("content/b-expired.md [ssqch]: 3 pages have a `publishDate` or an `expiryDate` (this is the first): production builds leave"), both[1]);
+	assert.deepEqual(said(plan("hugo-dates-none", "", { "content/a.md": page("date: 2024-01-01") })), []);
+	const all = plan("hugo-dates-all", "buildFuture = true\nbuildExpired = true\n");
+	assert.match(said(all)[1], /\[site\].*`buildExpired`, which ssqch has no option for/);
+	assert.match(all.newFiles.find(([file]) => file === "ssqch.config.js")![2], /holdFutureDates: false,/);
+});
+
 test("scout_lists_what_an_mkdocs_site_uses", () => {
 	const dir = site("mkdocs-list", {
 		// MkDocs' YAML tags read as plain values.
@@ -930,7 +952,10 @@ test("scout_reads_a_vitepress_site_and_drafts_its_config", async () => {
 	assert.equal(report.build.command, "pnpm run build");
 	assert.equal(report.build.output, ".vitepress/dist");
 	const draft = plan.newFiles.find(([file]) => file === "ssqch.config.js")![2];
-	assert.ok(draft.includes("dirs: { input: \"src\", output: \"dist\" },") && draft.includes("urls: \"html\",") && draft.includes("ignore: [\"api/api.data.ts\", \"tutorial/**/description.md\", \".vitepress/**\", \"public/**\"],") && draft.includes("passthrough: { \"src/public/**\": \".\" },") && draft.includes("markdown: { highlight: true },") && draft.includes("import { fromVitepress } from \"ssqch/from-vitepress\";") && draft.includes("\t\tfromVitepress(),") && draft.includes("vuePlugin({ components: { Badge: \".vitepress/theme/components/Badge.vue\" }, hydrate: \"visible\" }),") && draft.includes("sitemapPlugin({ url: \"https://trail.example\" }),"), draft);
+	assert.ok(draft.includes("dirs: { input: \"src\", output: \"dist\" },") && draft.includes("urls: \"html\",") && draft.includes("ignore: [\"api/api.data.ts\", \"tutorial/**/description.md\", \".vitepress/**\", \"public/**\"],") && draft.includes("passthrough: { \"src/public/**\": \".\" },") && draft.includes("markdown: { highlight: true },") && draft.includes("import { fromVitepress } from \"ssqch/from-vitepress\";") && draft.includes("\t\tfromVitepress(),") && draft.includes("vuePlugin({ theme: true, hydrate: \"load\", components: { Badge: \".vitepress/theme/components/Badge.vue\" } }),") && draft.includes("data: { layout: \"vitepress.njk\" },") && draft.includes("sitemapPlugin({ url: \"https://trail.example\" }),"), draft);
+	const layout = plan.newFiles.find(([file]) => file === "src/_includes/vitepress.njk")![2];
+	assert.ok(layout.includes("<VitePressTheme>{{ content | safe }}</VitePressTheme>") && layout.includes("vitepress-theme-appearance"), layout);
+	assert.ok(plan.newFiles.some(([file, , text]) => file === "src/404.njk" && text.includes("permalink: /404.html")));
 	// With the draft and a template for `<Badge>`, those are done.
 	fs.writeFileSync(path.join(dir, "ssqch.config.js"), draft.replace(/^import .*\n/gm, "").replace(/\tplugins: \[[\s\S]*?\n\t\],\n/, "\tplugins: [{ name: \"ssqch/sitemap\" }, { name: \"fromVitepress\" }],\n"));
 	fs.mkdirSync(path.join(dir, "src/_includes/components"), { recursive: true });
@@ -941,6 +966,29 @@ test("scout_reads_a_vitepress_site_and_drafts_its_config", async () => {
 	const done = after.done.map((d) => d.code);
 	for (const code of ["vitepress-script-setup", "vitepress-indented-container", "vitepress-containers", "vitepress-urls", "vitepress-loaders", "vitepress-sitemap", "vitepress-public", "vitepress-component", "vitepress-head", "vitepress-theme", "vitepress-front-matter"]) assert.ok(done.includes(code), `${code} done: ${JSON.stringify(after.done)}`);
 	assert.ok(after.todo.some((t) => t.what.startsWith("`<Counter>`")), "Counter has no template yet");
+});
+
+// Most VitePress sites have no theme folder: the default theme, which nothing in scout's list said how to keep.
+test("scout_keeps_vitepresss_default_theme", () => {
+	const dir = site("vitepress-default-theme", {
+		".vitepress/config.ts": "export default { title: 'Trails & Snacks', description: \"Into the Mild\", appearance: 'dark', themeConfig: { sidebar: [] } }\n",
+		"index.md": "---\nlayout: home\nhero:\n  name: Trails\n---\n",
+	});
+	const plan = vitepress(dir);
+	assert.ok(plan.byHand.some(([at, what, meta]) => meta?.code === "vitepress-theme" && at === ".vitepress/config.ts" && what.includes("VitePress's default theme") && what.includes("vuePlugin({ theme: true })")), JSON.stringify(plan.byHand));
+	assert.deepEqual(plan.newFiles.map(([file]) => file), ["ssqch.config.js", "_includes/vitepress.njk", "404.njk"]);
+	const layout = plan.newFiles[1][2];
+	assert.ok(layout.includes("|| \"dark\";") && layout.includes("Into the Mild") && layout.includes("Trails &amp;"), layout);
+	// `appearance: false` has no dark mode, and no script for it.
+	fs.writeFileSync(path.join(dir, ".vitepress/config.ts"), "export default { appearance: false }\n");
+	assert.ok(!vitepress(dir).newFiles[1][2].includes("<script>"));
+	// The Pinia run: a config that's a folder was no config at all.
+	fs.rmSync(path.join(dir, ".vitepress/config.ts"));
+	fs.mkdirSync(path.join(dir, ".vitepress/config"));
+	fs.writeFileSync(path.join(dir, ".vitepress/config/index.ts"), "import { shared } from './shared'\nexport default { ...shared }\n");
+	fs.writeFileSync(path.join(dir, ".vitepress/config/shared.ts"), "export const shared = { title: 'Trail Guide', cleanUrls: true }\n");
+	const folder = vitepress(dir);
+	assert.ok(folder.newFiles[1][2].includes("Trail Guide</title>") && !folder.newFiles[0][2].includes("urls: \"html\""), folder.newFiles[0][2]);
 });
 
 // Bugs the 2026-11-28 docs sweep found: what Eleventy skipped by .gitignore would be published,

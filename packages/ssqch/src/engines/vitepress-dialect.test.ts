@@ -2,6 +2,7 @@
 // matched in VitePress's own HTML.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { renderComponents } from "../components.ts";
 import { VITEPRESS_HOOKS, vitepressAfter, vitepressBefore, vitepressHref, vitepressSlug } from "./vitepress-dialect.ts";
 
 test("vitepress_slugs_are_mdit_vues", () => {
@@ -48,4 +49,20 @@ test("toc_markers_and_comments_after", () => {
 test("raw_html_is_written_as_vues_compiler_writes_it", () => {
 	assert.equal(vitepressAfter("<h2>Props <sup class=\"vt-badge\" data-text=\"3.3+\" /></h2>\n<p><span v-pre>{{ raw }}</span> <button @click=\"go()\" v-on:keyup.enter=\"go\">Go</button></p>\n<p>A<br/>B <img src=\"x.png\" /> <Badge text=\"kept\" /></p>\n<pre><code>&lt;sup /&gt;<b @click=\"x\" /></code></pre>"),
 		"<h2>Props <sup class=\"vt-badge\" data-text=\"3.3+\"></sup></h2>\n<p><span>{{ raw }}</span> <button>Go</button></p>\n<p>A<br/>B <img src=\"x.png\" /> <Badge text=\"kept\" /></p>\n<pre><code>&lt;sup /&gt;<b @click=\"x\" /></code></pre>");
+});
+
+// 22 of pinia.vuejs.org's pages have `<MasteringPiniaLink` with its attributes on lines of their own.
+test("a_components_tag_over_several_lines_is_read_on_one", () => {
+	assert.equal(vitepressBefore("Go.\n\n<TrailLink\n  href=\"/cedar\"\n  title=\"a > b\"\n/>\n\nBack.\n"), "Go.\n\n<TrailLink href=\"/cedar\" title=\"a > b\" />\n\nBack.\n");
+	assert.equal(vitepressBefore("<Trail\n  :miles=\"4\"\n>\nCedar\n</Trail>\n"), "<Trail :miles=\"4\" >\nCedar\n</Trail>\n");
+	// A tag on one line, an element of HTML's, a tag that never ends, and code stay as they are.
+	for (const page of ["<TrailLink href=\"/\" />\n", "<div\n  class=\"a\"\n>\n", "<Trail\n\n  a=\"b\"\n/>\n", "```vue\n<Trail\n  a=\"b\"\n/>\n```\n", "    <Trail\n    a=\"b\"\n    />\n"]) assert.equal(vitepressBefore(page), page);
+});
+
+test("a_line_break_in_a_components_attribute_stays_in_its_value", () => {
+	const page = vitepressBefore("<Trail\n  note=\"Cedar\n  Old Growth\"\n  :stops=\"[\n    'a',\n    'b',\n  ]\"\n/>\n");
+	assert.equal(page.trimEnd().split("\n").length, 1);
+	let props: unknown;
+	renderComponents(page, (_, value) => { props = value.props; return ""; }, {});
+	assert.deepEqual(props, { note: "Cedar\n  Old Growth", stops: ["a", "b"] });
 });

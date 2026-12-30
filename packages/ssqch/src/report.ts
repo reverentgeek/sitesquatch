@@ -13,6 +13,7 @@
 import fs from "node:fs";
 import type { BuildReport } from "./build.ts";
 import type { Config } from "./config.ts";
+import { shownTime } from "./data.ts";
 import { dirsOf, shownOutput } from "./dirs.ts";
 import { filesBelow, relative } from "./paths.ts";
 import type { Listed } from "./paths.ts";
@@ -27,7 +28,7 @@ type Aside = "recovered" | "nothingSighted" | "firstSighting" | "leftNoTrace" | 
 export function summary(config: Config, report: BuildReport, recovered = false, listing?: Listed[]): string {
 	const dirs = dirsOf(config);
 	// One themed line at most, the one that says the most, in this order; the rest are plain.
-	const nothing = report.templates === 0 && report.drafts === 0 && report.pagesWritten === 0;
+	const nothing = report.templates === 0 && report.drafts + report.scheduled + report.expired === 0 && report.pagesWritten === 0;
 	const asides: Array<[boolean, Aside]> = [
 		[recovered, "recovered"],
 		[nothing, "nothingSighted"],
@@ -50,6 +51,8 @@ export function summary(config: Config, report: BuildReport, recovered = false, 
 	if (since.length) pages += ` (${since.join(", ")})`;
 	lines.push(["Pages", pages]);
 	if (report.drafts > 0) lines.push(["Drafts", `${count(report.drafts)}${aside === "unconfirmed" ? " unconfirmed" : " left out"} (built in development only)`]);
+	if (report.scheduled > 0) lines.push(["Scheduled", `${count(report.scheduled)} left out until published, the next ${shownTime(report.nextPublish!)}`]);
+	if (report.expired > 0) lines.push(["Expired", `${count(report.expired)} left out`]);
 
 	if (report.filesCopied + report.filesUnchanged > 0) {
 		let copied = `${count(report.filesCopied)} file${plural(report.filesCopied)}`;

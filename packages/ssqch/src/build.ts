@@ -72,6 +72,12 @@ export interface BuildReport {
 	filesRemoved: number;
 	/** Drafts (`draft: true`) a production build left out. */
 	drafts: number;
+	/** Pages a production build left out until their `publishDate`, and past their `expiryDate`. */
+	scheduled: number;
+	expired: number;
+	/** When the first of the scheduled pages is due, and when any page is next published or expires. */
+	nextPublish?: Date;
+	nextChange?: Date;
 	/** With `--verbose`: the templates in the includes folder that nothing used in this build, from the project root. */
 	unused: string[];
 	/** Whether this is the site's first build: there was no list of an earlier build's files. */
@@ -225,6 +231,10 @@ export async function build(config: Config): Promise<BuildReport> {
 		filesRemoved: recorded.removed,
 		unused: config.verbose ? unusedTemplates(site) : [],
 		drafts: site.drafts,
+		scheduled: site.scheduled,
+		expired: site.expired,
+		nextPublish: site.nextPublish,
+		nextChange: site.nextChange,
 		firstBuild: recorded.firstBuild,
 		outputs,
 		written: [...pagePaths, ...generated],
@@ -273,6 +283,8 @@ export interface TracedPage {
 	date: Date;
 	/** Whether the date is the one at the start of the file's name. */
 	dateFromName: boolean;
+	/** Whether it has a `publishDate`, its date when it has no other. */
+	dateFromPublish: boolean;
 	/** Where an undated page's date came from with `dateFallback: "git"`, and `page.lastModified`'s, in words; `undefined` when there's nothing to say. */
 	commitFrom: string | undefined;
 	lastModifiedFrom: string | undefined;
@@ -302,6 +314,7 @@ export async function tracePages(config: Config, target?: string): Promise<{ dir
 		layouts: (p.layouts ?? p.tpl.layouts).map((l) => l.name),
 		date: p.date,
 		dateFromName: p.tpl.fileDate !== undefined,
+		dateFromPublish: p.tpl.publishDate !== undefined,
 		commitFrom: config.dateFallback === "git" ? gitFrom(p.tpl.commitDate !== undefined, "dateFallback", p.tpl.input) : undefined,
 		lastModifiedFrom: config.lastModified === "git" ? gitFrom(p.tpl.committed, "lastModified", p.tpl.input) : config.lastModified === "file" ? "the file's modification time: `lastModified: \"file\"`" : undefined,
 		inCollections: p.inCollections,

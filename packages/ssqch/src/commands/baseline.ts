@@ -29,7 +29,7 @@ export interface BaselineOptions {
 	to: string;
 	/** More of the site's folders to link into each copy, beside the installs found by themselves (`--link`). */
 	link: string[];
-	/** Copy the installs into each copy instead of linking them (`--copy-installs`; Hugo's are copied without it). */
+	/** Copy the installs into each copy instead of linking them (`--copy-installs`; Hugo's and pnpm's are copied without it). */
 	copyInstalls: boolean;
 	/** A patch (`git diff`'s) applied to each copy before it's built: what an old commit needs to build at all (`--patch`). */
 	patch: string | undefined;
@@ -143,7 +143,10 @@ export async function runBaseline(options: BaselineOptions): Promise<number> {
 				// Copied, where a tool won't follow a link out of its folder: Hugo's js.Build resolves
 				// `node_modules` to its real path and refuses it ("outside the project"; the gohugo.io
 				// move). Copy-on-write where the file system has it (APFS, Btrfs, XFS), so it's quick.
-				if (dir && copyInstalls) fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE });
+				// pnpm's are copied for any command: `pnpm run` checks the install and writes to it, through
+				// the link, and the site's own packages were left linked into a copy that's gone (the
+				// pinia.vuejs.org move).
+				if (dir && (copyInstalls || isPnpms(from))) copyInstall(from, to);
 				else if (dir) fs.symlinkSync(from, to, process.platform === "win32" ? "junction" : "dir");
 				else fs.copyFileSync(from, to);
 			}
@@ -247,6 +250,36 @@ function installs(root: string, more: string[]): string[] {
 		found.push(rel.replaceAll("\\", "/").replace(/\/+$/, ""));
 	}
 	return [...new Set(found)];
+}
+
+/** Whether `folder` is a `node_modules` pnpm wrote, by the file it keeps there. */
+const isPnpms = (folder: string) => fs.existsSync(path.join(folder, ".modules.yaml"));
+
+/**
+ * An install copied to `to`, its links as they were. One that leaves the install by a relative path
+ * (pnpm's store shared between projects) would miss from a copy at another depth, so it's made
+ * absolute.
+ */
+function copyInstall(from: string, to: string): void {
+	fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true, mode: fs.constants.COPYFILE_FICLONE });
+	if (!isPnpms(from)) return;
+	// Where pnpm puts links: the packages, a scope's, and each package's own in `.pnpm`.
+	const relink = (rel: string) => {
+		for (const entry of fs.readdirSync(path.join(from, rel), { withFileTypes: true })) {
+			const child = path.join(rel, entry.name);
+			if (entry.isSymbolicLink()) {
+				const link = fs.readlinkSync(path.join(from, child));
+				const target = path.resolve(path.join(from, rel), link);
+				const inside = path.relative(from, target);
+				if (path.isAbsolute(link) || (!path.isAbsolute(inside) && inside.split(path.sep)[0] !== "..")) continue;
+				fs.rmSync(path.join(to, child));
+				fs.symlinkSync(target, path.join(to, child), process.platform === "win32" ? "junction" : undefined);
+			} else if (entry.isDirectory() && entry.name.startsWith("@")) relink(child);
+			else if (rel === ".pnpm" && entry.isDirectory() && fs.existsSync(path.join(from, child, "node_modules"))) relink(path.join(child, "node_modules"));
+		}
+	};
+	relink("");
+	if (fs.existsSync(path.join(from, ".pnpm"))) relink(".pnpm");
 }
 
 /** The site's files as git would commit them (tracked, and new ones it doesn't ignore), or every file but `skip`'s outside git, copied into `copy`. */

@@ -1,5 +1,5 @@
 {
-  "version": "0.18.1",
+  "version": "0.23.2",
   "ok": true,
   "report": {
     "schemaVersion": 1,
@@ -9,7 +9,7 @@
     "pages": {
       "written": 15,
       "templates": 11,
-      "bytes": 49474,
+      "bytes": 54289,
       "new": null,
       "gone": null
     },
@@ -20,6 +20,9 @@
     },
     "removed": 0,
     "drafts": 0,
+    "scheduled": 0,
+    "expired": 0,
+    "nextChange": null,
     "written": [
       "404.html",
       "feed.xml",
@@ -78,7 +81,7 @@
     "errors": [],
     "timings": "(left out)"
   },
-  "log": "First confirmed sighting. Built in <time> (production)\n  Pages   15 written from 11 templates, 49.5 KB\n  Copied  1 file, 4.41 KB\n  Images  9 files from 1 source, <size>: 9 encoded, 0 reused\n  Links   222 checked, 0 broken\n  Output  dist: 46 files, <size>\nnote: `lastModified: \"git\"`, but the project isn't in a git repository, so 15 pages use their files' times for page.lastModified, and none has page.updated. `git init` and a first commit date them, or setting `lastModified: \"file\"` and `dateFallback: \"file\"` dates pages by their files without this note\n",
+  "log": "First confirmed sighting. Built in <time> (production)\n  Pages   15 written from 11 templates, 54.3 KB\n  Copied  1 file, 4.41 KB\n  Images  9 files from 1 source, <size>: 9 encoded, 0 reused\n  Links   222 checked, 0 broken\n  Output  dist: 46 files, <size>\nnote: `lastModified: \"git\"`, but the project isn't in a git repository, so 15 pages use their files' times for page.lastModified, and none has page.updated. `git init` and a first commit date them, or setting `lastModified: \"file\"` and `dateFallback: \"file\"` dates pages by their files without this note\n",
   "files": {
     "404.html": "text",
     "favicon.svg": "text",

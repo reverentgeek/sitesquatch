@@ -9,6 +9,55 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## 0.24.0 - 2026-12-30
+
+### Breaking
+
+- `publishDate` and `expiryDate` in front matter or a folder's data now decide whether a production
+  build has the page. If your pages use either name for something else, rename it.
+- A page with a `publishDate` and no `date` is dated by it, so it can move in lists and feeds that
+  sort by date. Give the page a `date` to choose its place.
+- With `fromHugo()` or `fromJekyll()`, a page whose `date` is still to come is left out of production
+  builds until then, as Hugo and Jekyll do. Set `holdFutureDates: false` to publish it now.
+
+### Added
+
+- Scheduled and expiring pages, for every site. Give a page a
+  [`publishDate`](site/src/docs/templates.md#publishdate-and-expirydate), an `expiryDate`, or both,
+  and production builds leave it out before the one and after the other. `ssqch serve` still shows
+  it. The build says how many pages it held back and when the next one is due, and `--format json`
+  has `nextChange`, the time to build again.
+- Keep your VitePress theme, the default one included. `vuePlugin({ theme: true })` renders it around
+  each page, and `ssqch scout --write-draft` writes the config, the layout, and the 404 page, so a
+  site can build before you've changed a line. Dark mode, search, and the menus work in the browser.
+  [Keeping your VitePress
+  theme](site/src/docs/trailheads/from-vitepress.md#keeping-your-vitepress-theme) has what works.
+- `holdFutureDates: true` holds back every page whose `date` is still to come.
+- `ssqch scout` lists the Hugo pages with publishing dates, and the ones that spell them in a way
+  ssqch doesn't read. Its drafts keep a site's `buildFuture` or `future: true`.
+
+### Fixed
+
+- Vue and React islands work on a site with a `base`. Their script and pictures had the base twice
+  (`/trails/trails/assets/...`), so nothing ran in the browser.
+- `ssqch serve` rebuilds when you edit a Vue component, a style, or a config that `vuePlugin()` reads
+  from outside the input folder, such as `.vitepress/theme/`.
+- `ssqch scout` reads a VitePress config that's a folder (`.vitepress/config/index.ts`).
+- A Vue component can name a file in a VitePress site's `public/` (`<img src="/logo.svg">`). It used
+  to stop the build.
+- `components: { Badge: "src/Badge.vue" }` in `vuePlugin()` finds the file without `./` in front.
+- `ssqch baseline` no longer breaks a pnpm project's `node_modules`. A command that used `pnpm run`
+  could leave your packages linked into a copy that `baseline` had deleted, until you ran
+  `pnpm install` again. Each build now gets its own copy of the install.
+- The blog starter fits on a phone. Long lines of code and wide tables scroll by themselves, where
+  they used to make the whole page scroll sideways. To fix a blog you've already started, add
+  `pre, table { overflow-x: auto; }` and `table { display: block; }` to the styles in its layout.
+- `minifyPlugin()` leaves hydrated Vue and React components as they were rendered. It used to remove
+  the comments and whitespace that hydration checks, and only the browser's console said so.
+- With `fromVitepress()`, a component whose tag runs over several lines is read as one tag. It used
+  to be wrapped in a paragraph, and a hydrated one showed twice.
+- `ssqch serve` no longer rebuilds forever when your config loads Vite's config.
+
 ## 0.23.2 - 2026-12-26
 
 ### Changed

@@ -22,7 +22,7 @@ import path from "node:path";
 import nunjucks from "nunjucks";
 import { TomlError } from "smol-toml";
 import { CONFIG_FILES, findConfig } from "./config.ts";
-import { isPlainObject, parseYaml, readToml, tomlReason } from "./data.ts";
+import { isPlainObject, parseDate, parseFrontMatter, parseYaml, readToml, tomlReason } from "./data.ts";
 import type { Data } from "./data.ts";
 import { printJsonFailure, red } from "./diagnostics.ts";
 import { TABLE } from "./equivalents.ts";
@@ -519,7 +519,7 @@ function referenceBuild(dir: string, id: string): { command: string; output: str
 	if (id === "vitepress") {
 		const config = VITEPRESS_CONFIGS.find((f) => isFile(path.join(dir, f)));
 		const root = config?.startsWith("docs/") ? "docs/" : "";
-		const outDir = config === undefined ? undefined : /\boutDir\s*:\s*["'`]([^"'`]+)["'`]/.exec(blankComments(readUtf8(path.join(dir, config)) ?? ""))?.[1];
+		const outDir = config === undefined ? undefined : /\boutDir\s*:\s*["'`]([^"'`]+)["'`]/.exec(vitepressConfigText(dir, config))?.[1];
 		// `outDir` is from VitePress's root, as `.vitepress/dist` is.
 		output = outDir !== undefined ? path.posix.normalize(`${root}${outDir.replace(/^\.\//, "")}`).replace(/\/+$/, "") : `${root}.vitepress/dist`;
 	}
@@ -2809,6 +2809,7 @@ export function jekyll(dir: string): Plan {
 	}
 	const builtIn = new Set(["txt"]);
 	out += `  // Markdown and HTML pages run through Liquid first, as in Jekyll.\n  templateFormats: ${JSON.stringify(["liquid", "md", "html", ...otherFormats]).replaceAll(",", ", ")},\n  markdownEngine: "liquid",\n  htmlEngine: "liquid",\n`;
+	if (config.future === true) out += "  // future: true: a post dated in the future is published.\n  holdFutureDates: false,\n";
 	const own = otherFormats.filter((e) => !builtIn.has(e));
 	if (own.length) out += `  // Files with front matter that Jekyll rendered (their front matter puts Liquid first): the text as it is.\n  engines: { ${own.map((e) => `${/^[a-z_]\w*$/.test(e) ? e : JSON.stringify(e)}: (text) => text`).join(", ")} },\n`;
 	const dirs = [`layouts: ${JSON.stringify(layoutsDir)}`];
@@ -2991,6 +2992,16 @@ function readHugoConfig(dir: string): [string | undefined, Data] {
 /** A key of Hugo's config, which reads keys in any case (`baseURL`, `baseurl`). */
 const hugoKey = (config: Data, key: string): unknown => Object.entries(config).find(([k]) => k.toLowerCase() === key.toLowerCase())?.[1];
 
+/** The names Hugo reads a page's publishing dates by, in any case, and ssqch's name for each. */
+const HUGO_DATES: Record<string, "publishDate" | "expiryDate"> = { publishdate: "publishDate", pubdate: "publishDate", published: "publishDate", expirydate: "expiryDate", unpublishdate: "expiryDate" };
+
+/** The keys a Hugo page's front matter sets its publishing dates with, as written. */
+function hugoDateKeys(text: string): string[] {
+	let front: Data;
+	try { front = parseFrontMatter(text).data; } catch { return []; }
+	return Object.entries(front).filter(([k, v]) => Object.hasOwn(HUGO_DATES, k.toLowerCase()) && (v instanceof Date || (typeof v === "string" && parseDate(v) !== undefined))).map(([k]) => k);
+}
+
 /** What a Hugo site uses that needs doing in ssqch, and a draft with the options that read its content as it is. Hugo's templates are Go's, which ssqch doesn't run: they're listed, not rewritten. */
 export function hugo(dir: string): Plan {
 	const plan: Plan = { from: "Hugo", renames: [], edits: [], newFiles: [], byHand: [] };
@@ -3006,12 +3017,18 @@ export function hugo(dir: string): Plan {
 	const inlineCalls = new Tally();
 	let sections = 0;
 	let cascades = 0;
+	const publishing = { first: undefined as string | undefined, dated: 0, renamed: undefined as [string, string] | undefined, toRename: 0 };
+	const buildsAll = (key: string) => hugoKey(config, key) === true;
 	let templated: string | undefined;
 	let templatedCount = 0;
 	for (const entry of content) {
 		const text = readUtf8(entry.abs) ?? "";
 		if (entry.name === "_index.md") sections++;
 		if (/^cascade\s*:/m.test(text.slice(0, 4000))) cascades++;
+		const dates = hugoDateKeys(text);
+		if (dates.length) { publishing.first ??= entry.rel; publishing.dated++; }
+		const renamed = dates.find((key) => HUGO_DATES[key.toLowerCase()] !== key);
+		if (renamed !== undefined) { publishing.renamed ??= [entry.rel, renamed]; publishing.toRename++; }
 		for (const m of text.matchAll(HUGO_SHORTCODE)) {
 			const lineStart = text.lastIndexOf("\n", m.index!) + 1;
 			const lineEnd = text.indexOf("\n", m.index!);
@@ -3022,6 +3039,13 @@ export function hugo(dir: string): Plan {
 		const plain = text.replace(/\{\{[<%][\s\S]*?[%>]\}\}/g, "");
 		if (/\{\{|\{%/.test(plain)) { templatedCount++; templated ??= lineAt(entry, plain, plain.search(/\{\{|\{%/)); }
 	}
+	// First in the list: under another name, a page the site keeps back would be published.
+	const pagesHave = (n: number) => (n === 1 ? "1 page has" : `${n} pages have`);
+	if (publishing.renamed) {
+		const [at, key] = publishing.renamed;
+		plan.byHand.push([at, `${pagesHave(publishing.toRename)} a publishing date under a name ssqch doesn't read (this is the first: \`${key}\`): write \`${HUGO_DATES[key.toLowerCase()]}\`, or a production build publishes the page`, { code: "hugo-date-names", status: "site", files: publishing.toRename, docs: "Expired and scheduled pages" }]);
+	}
+	if (publishing.first) plan.byHand.push([publishing.first, `${pagesHave(publishing.dated)} a \`publishDate\` or an \`expiryDate\` (this is the first): production builds leave a page out before the one and after the other, as Hugo does${buildsAll("buildExpired") ? ". The site sets `buildExpired`, which ssqch has no option for: take `expiryDate` out of the pages to keep" : ""}`, { code: "hugo-publish-dates", status: buildsAll("buildExpired") ? "site" : "ssqch", files: publishing.dated, docs: "Expired and scheduled pages" }]);
 	const shortcodeFiles = new Map(entries.filter((e) => e.isFile && /(?:^|\/)layouts\/_?shortcodes\//.test(e.rel)).map((e) => [e.rel.replace(/^.*\/_?shortcodes\//, "").replace(/\.[^./]+$/, "").replace(/\.[^./]+$/, ""), e.rel]));
 	const calls = blockCalls.sorted();
 	if (calls.length || inlineCalls.seen.size) {
@@ -3085,6 +3109,7 @@ export function hugo(dir: string): Plan {
 	out += "  // Hugo doesn't run template code in content, and its shortcodes on a line of their own are\n  // containers (_includes/containers/<name>.jinja).\n  markdownEngine: false,\n";
 	// Chroma's classes (Hugo's highlighter) are Pygments' names, which the theme's CSS styles.
 	out += "  markdown: { highlight: { classes: \"pygments\" } },\n";
+	if (buildsAll("buildFuture")) out += "  // buildFuture: a page dated in the future is published.\n  holdFutureDates: false,\n";
 	if (hasDir("static")) out += "  passthrough: [{ static: \".\" }],\n";
 	out += `  data: { site: ${JSON.stringify(sortedKeys(site))} },\n`;
 	out += `  plugins: [${["fromHugo()", ...(baseURL ? [`sitemapPlugin({ url: ${JSON.stringify(baseURL)} })`] : []), // Hugo doesn't check links, so one that was broken there warns rather than failing the move's build.
@@ -3333,7 +3358,14 @@ function packagesLike(dir: string, pattern: RegExp): string[] {
 
 const SKIP_BUILT = (name: string) => name.startsWith(".git") || name === "node_modules" || name === ".cache" || name === "build" || name === "dist" || name === ".docusaurus" || name === ".astro" || name === ".next";
 
-const VITEPRESS_CONFIGS = [".vitepress/config.ts", ".vitepress/config.mts", ".vitepress/config.js", ".vitepress/config.mjs", "docs/.vitepress/config.ts", "docs/.vitepress/config.mts", "docs/.vitepress/config.js", "docs/.vitepress/config.mjs"];
+const VITEPRESS_CONFIGS = ["", "docs/"].flatMap((at) => ["config", "config/index"].flatMap((name) => ["ts", "mts", "js", "mjs"].map((ext) => `${at}.vitepress/${name}.${ext}`)));
+
+/** A VitePress config's text without its comments. One that's a folder (`config/index.ts`) is every file in it: the index often only joins the languages. */
+function vitepressConfigText(dir: string, file: string): string {
+	const folder = path.posix.dirname(file);
+	const files = folder.endsWith("/config") ? [file, ...fs.readdirSync(path.join(dir, folder)).filter((f) => /\.[cm]?[jt]s$/.test(f)).sort().map((f) => `${folder}/${f}`).filter((f) => f !== file)] : [file];
+	return files.map((f) => blankComments(readUtf8(path.join(dir, f)) ?? "")).join("\n");
+}
 
 /** A page's text with its fenced code and inline code blanked (newlines kept): what VitePress reads as Markdown and Vue. */
 function prose(text: string): string {
@@ -3354,7 +3386,7 @@ const vitepressGlob = (glob: string) => new RegExp(`^${glob.replace(/[.+^$()|[\]
 export function vitepress(dir: string): Plan {
 	const plan: Plan = { from: "VitePress", renames: [], edits: [], newFiles: [], byHand: [] };
 	const configFile = VITEPRESS_CONFIGS.find((f) => isFile(path.join(dir, f)));
-	const configText = configFile === undefined ? "" : blankComments(readUtf8(path.join(dir, configFile)) ?? "");
+	const configText = configFile === undefined ? "" : vitepressConfigText(dir, configFile);
 	// VitePress's root is the folder that holds `.vitepress`; `srcDir` is from there.
 	const root = configFile?.startsWith("docs/") ? "docs" : ".";
 	const fromRoot = (rel: string) => (root === "." ? rel : `${root}/${rel}`).replace(/^\.\//, "").replace(/\/\.$/, "") || ".";
@@ -3437,22 +3469,24 @@ export function vitepress(dir: string): Plan {
 		const state = vue !== undefined && /\b(?:ref|reactive|computed|onMounted|watch)\s*\(|v-model|@click|v-on:/.test(vue);
 		if (state) stateful = true;
 		const known = from !== undefined && from.endsWith(".vue");
-		const say = !known
+		// The default theme registers <Badge> itself, unless the site has its own.
+		const themes = name === "Badge" && from === undefined;
+		const say = themes ? "the default theme's: `vuePlugin({ theme: true })` has it (in the draft)" : !known
 			? "a template for its HTML: `_includes/components/" + name + ".*` gets `component.props` and `component.content`"
 			: state
 				? "it has state (it runs in the browser): `vuePlugin()` from \"ssqch/vue\" renders it with Vue, and `hydrate` runs it in the browser too (both in the draft); or a template for its HTML and a custom element from `ssqch/elements` for what it does"
 				: "`vuePlugin()` from \"ssqch/vue\" renders it with Vue (in the draft); or a template for its HTML, `_includes/components/" + name + ".*`, which gets `component.props` and `component.content`";
-		plan.byHand.push([u.first, `\`<${name}>\`${from ? ` (${from})` : ""} (${uses(u.n, u.files.size)}): ${say}`, { code: "vitepress-component", status: known ? "ssqch" : "site", count: u.n, files: u.files.size, docs: known ? "vuePlugin" : "components", defines: [`file:${includes}/components/${name}.*`, ...(known ? ["plugin:ssqch/vue"] : [])] }]);
+		plan.byHand.push([u.first, `\`<${name}>\`${from ? ` (${from})` : ""} (${uses(u.n, u.files.size)}): ${say}`, { code: "vitepress-component", status: known || themes ? "ssqch" : "site", count: u.n, files: u.files.size, docs: known || themes ? "vuePlugin" : "components", defines: [`file:${includes}/components/${name}.*`, ...(known || themes ? ["plugin:ssqch/vue"] : [])] }]);
 	}
 
 	// The theme reads these from front matter; ssqch's layouts get them as they are, but one.
-	const keys: Array<[string, string]> = [["layout", "layout: home and page: the theme's; ssqch's `layout` names a template, so give these pages one (`layout: home.jinja`)"], ["hero", "the home layout's"], ["features", "the home layout's"], ["aside", "the layout's"], ["outline", "the layout's (`toc()` makes it)"], ["sidebar", "the layout's"], ["footer", "the layout's"], ["editLink", "the layout's"], ["prev", "the pager's"], ["next", "the pager's"], ["lastUpdated", "the layout's (`lastModified: \"git\"`)"]];
+	const keys: Array<[string, string]> = [["layout", "layout: home and page: the theme's; ssqch's `layout` names a template, so `layoutAliases` points these names at the theme's (in the draft), or give the pages one of their own (`layout: home.jinja`)"], ["hero", "the home layout's"], ["features", "the home layout's"], ["aside", "the layout's"], ["outline", "the layout's (`toc()` makes it)"], ["sidebar", "the layout's"], ["footer", "the layout's"], ["editLink", "the layout's"], ["prev", "the pager's"], ["next", "the pager's"], ["lastUpdated", "the layout's (`lastModified: \"git\"`)"]];
 	for (const [key, say] of keys) {
 		const files = [...texts].filter(([, t]) => new RegExp(`^---[\\s\\S]*?^${key}\\s*:[\\s\\S]*?^---`, "m").test(t)).map(([rel]) => rel);
-		if (files.length) plan.byHand.push([files[0], `\`${key}\` front matter (in ${files.length} ${files.length === 1 ? "page" : "pages"}; this is the first): ${say}; a layout reads it as \`${key}\``, { code: "vitepress-front-matter", status: "site", files: files.length, defines: [`reads:${includes}:${key}`] }]);
+		if (files.length) plan.byHand.push([files[0], `\`${key}\` front matter (in ${files.length} ${files.length === 1 ? "page" : "pages"}; this is the first): ${say}; the theme reads it (\`vuePlugin({ theme: true })\`), and a layout of your own reads it as \`${key}\``, { code: "vitepress-front-matter", status: "site", files: files.length, defines: [`reads:${includes}:${key}`, `reads:${includes}:<VitePressTheme`] }]);
 	}
 	const pageKey = [...texts].filter(([, t]) => /^---[\s\S]*?^page\s*:\s*true\b[\s\S]*?^---/m.test(t)).map(([rel]) => rel);
-	if (pageKey.length) plan.byHand.push([pageKey[0], `\`page: true\` (in ${pageKey.length} ${pageKey.length === 1 ? "page" : "pages"}; this is the first): a page without the docs layout. \`page\` is ssqch's own, so it's replaced (and warned about): give these pages a layout of their own instead`, { code: "vitepress-page", status: "site", files: pageKey.length }]);
+	if (pageKey.length) plan.byHand.push([pageKey[0], `\`page: true\` (in ${pageKey.length} ${pageKey.length === 1 ? "page" : "pages"}; this is the first): a page without the docs layout, and the theme reads it (\`vuePlugin({ theme: true })\`). \`page\` is ssqch's own in a template, so it's replaced there (and warned about): \`layout: page\` says the same without the warning`, { code: "vitepress-page", status: "site", files: pageKey.length }]);
 
 	// Data loaders and dynamic routes.
 	const loaders = entries.filter((e) => /\.data\.[cm]?[jt]s$/.test(e.name));
@@ -3480,7 +3514,7 @@ export function vitepress(dir: string): Plan {
 			if (tags) plan.byHand.push([configFile, `\`head\` (${tags} ${tags === 1 ? "tag" : "tags"}${/["'`]script["'`]/.test(body) ? ", scripts among them" : ""}): VitePress writes them into every page's \`<head>\`; put them in the layout`, { code: "vitepress-head", status: "site", count: tags, defines: [`reads:${includes}:<head`] }]);
 		}
 		for (const m of configText.matchAll(/\bmd\.use\(\s*([\w$]+)/g)) plan.byHand.push([configFile, `\`md.use(${m[1]})\`: a markdown-it plugin of the site's (or a package's). In ssqch, what it writes is a render hook, a container, or \`markdown.preprocess\``, { code: "vitepress-markdown-plugin", status: "site", defines: [`file:${includes}/hooks/heading.*`, `file:${includes}/hooks/link.*`, `file:${includes}/hooks/fence.*`, "markdown.preprocess"] }]);
-		if (/\bthemeConfig\b[\s\S]*\b(?:sidebar|nav)\s*:/.test(configText)) plan.byHand.push([configFile, "`themeConfig`'s `nav` and `sidebar`: data for ssqch's layout. Move them to a `_data/*.js` file that the VitePress config imports too, so both read one list; `navTree` marks the page you're on (a sidebar keyed by path picks the longest key that the page's URL starts with)", { code: "vitepress-sidebar", status: "site", docs: "navTree" }]);
+		if (/\bthemeConfig\b[\s\S]*\b(?:sidebar|nav)\s*:/.test(configText)) plan.byHand.push([configFile, "`themeConfig`'s `nav` and `sidebar`: the theme reads them from here (`vuePlugin({ theme: true })`). For a layout of your own they're data: move them to a `_data/*.js` file that the VitePress config imports too, so both read one list; `navTree` marks the page you're on (a sidebar keyed by path picks the longest key that the page's URL starts with)", { code: "vitepress-sidebar", status: "site", docs: "navTree", defines: [`reads:${includes}:<VitePressTheme`] }]);
 	}
 	for (const pkg of packagesLike(dir, /^vitepress-plugin-|^@?[\w-]*\/?vitepress-plugin-/)) {
 		const say = /llms/.test(pkg) ? "`llms.txt`, a Markdown copy of each page and `llms-full.txt`: `llmsPlugin()` from \"ssqch/llms\"" : /group-icons/.test(pkg) ? "icons on code groups' tabs: its CSS keyed by the tab's label (`data-title`), which `fromVitepress()` writes" : "not in ssqch yet: port what it does as a hook, a transform or a plugin";
@@ -3489,7 +3523,9 @@ export function vitepress(dir: string): Plan {
 	if (themeIndex !== undefined) {
 		const extendsDefault = /\bextends\s*:\s*DefaultTheme\b|from\s+['"]vitepress\/theme['"]/.test(themeText);
 		const slots = [...themeText.matchAll(/['"]?([a-z][\w-]*)['"]?\s*:\s*\(\)\s*=>\s*h\(/g)].map((m) => m[1]);
-		plan.byHand.push([themeIndex, `a ${extendsDefault ? "theme that extends VitePress's default one" : "custom theme"}${slots.length ? ` (with ${slots.map((sl) => `\`${sl}\``).join(", ")} slots)` : ""}: keep it, rendered by \`vuePlugin()\` around each page, with a wrapper component and a layout (\`ssqch docs "keeping your vitepress theme"\`); or rebuild the layout as a template from the reference build's HTML, with \`navTree\`, \`navPager\` and \`toc()\``, { code: "vitepress-theme", status: "site", docs: "keeping your vitepress theme", defines: [`reads:${includes}:<html`] }]);
+		plan.byHand.push([themeIndex, `a ${extendsDefault ? "theme that extends VitePress's default one" : "custom theme"}${slots.length ? ` (with ${slots.map((sl) => `\`${sl}\``).join(", ")} slots)` : ""}: keep it: \`vuePlugin({ theme: true })\` renders it around each page, in a layout with \`<VitePressTheme>\` (both in the draft; \`ssqch docs "keeping your vitepress theme"\`); or rebuild the layout as a template from the reference build's HTML, with \`navTree\`, \`navPager\` and \`toc()\``, { code: "vitepress-theme", status: "site", docs: "keeping your vitepress theme", defines: [`reads:${includes}:<html`] }]);
+	} else if (configFile !== undefined) {
+		plan.byHand.push([configFile, "VitePress's default theme: keep it, with `vuePlugin({ theme: true })` and a layout with `<VitePressTheme>` (both in the draft; `ssqch docs \"keeping your vitepress theme\"`), and vitepress in `devDependencies`", { code: "vitepress-theme", status: "ssqch", docs: "keeping your vitepress theme", defines: [`reads:${includes}:<html`] }]);
 	}
 	const publicDir = src === "." ? "public" : `${src}/public`;
 	if (isDir(path.join(dir, ...publicDir.split("/")))) plan.byHand.push([publicDir, `\`public/\`, copied to the site's root: \`passthrough: { "${publicDir}/**": "." }\` (in the draft; \`{ "${publicDir}": "." }\` would copy the folder by its name)`, { code: "vitepress-public", status: "option", defines: [`passthrough`] }]);
@@ -3506,18 +3542,21 @@ export function vitepress(dir: string): Plan {
 		const siteTitle = /\btitle\s*:\s*["'`]([^"'`]+)["'`]/.exec(configText)?.[1];
 		const siteDescription = /\bdescription\s*:\s*["'`]([^"'`]+)["'`]/.exec(configText)?.[1];
 		const lines = [
-			`// A first draft, from ${configFile} (\`ssqch scout\`): VitePress's pages and Markdown. The layout,`,
-			"// the components and the theme's CSS are the move's own; `ssqch scout` lists them.",
+			`// A first draft, from ${configFile} (\`ssqch scout\`): VitePress's pages, Markdown and theme.`,
+			"// What's left is the move's own; `ssqch scout` lists it.",
 			...(hostname ? ["import { sitemapPlugin } from \"ssqch/sitemap\";"] : []),
-			...(vue ? ["import { vuePlugin } from \"ssqch/vue\";"] : []),
+			"import { vuePlugin } from \"ssqch/vue\";",
 			...(llms ? ["import { llmsPlugin } from \"ssqch/llms\";"] : []),
 			"import { fromVitepress } from \"ssqch/from-vitepress\";",
 			"",
 			"export default {",
 			`\tdirs: { input: ${JSON.stringify(src)}, output: "dist" },`,
 			"\t// VitePress's pages are its Markdown, and Vue's `{{ }}` in them isn't a template language's.",
-			"\ttemplateFormats: [\"md\"],",
+			"\ttemplateFormats: [\"md\", \"njk\"],",
 			"\tmarkdownEngine: false,",
+			"\t// The theme goes around each page. A page's `layout: home` is the theme's, in the same file.",
+			"\tdata: { layout: \"vitepress.njk\" },",
+			"\tlayoutAliases: { doc: \"vitepress.njk\", home: \"vitepress.njk\", page: \"vitepress.njk\" },",
 			...(clean ? [] : ["\t// `cleanUrls` is off: /guide/intro.html.", "\turls: \"html\","]),
 			"\t// VitePress's data loaders, `srcExclude`, its own folder, and `public/` (copied below).",
 			`\tignore: [${ignore.join(", ")}],`,
@@ -3527,10 +3566,8 @@ export function vitepress(dir: string): Plan {
 				"\tplugins: [",
 				"\t\t// VitePress's Markdown: its containers, headings, links, code blocks and `[[toc]]`.",
 				"\t\tfromVitepress(),",
-				...(vue ? [
-					"\t\t// The Vue components the pages use, rendered with the site's Vite and Vue (and run in the browser with `hydrate`).",
-					`\t\tvuePlugin({ ${vueGlobals.length ? `components: { ${vueGlobals.map(([n, f]) => `${n}: ${JSON.stringify(f)}`).join(", ")} }${stateful ? ", " : ""}` : ""}${stateful ? "hydrate: \"visible\"" : ""} }),`,
-				] : []),
+				"\t\t// The site's theme and the Vue components its pages use, rendered with its own VitePress, Vite and Vue, and run in the browser too.",
+				`\t\tvuePlugin({ theme: true, hydrate: "load"${vueGlobals.length ? `, components: { ${vueGlobals.map(([n, f]) => `${n}: ${JSON.stringify(f)}`).join(", ")} }` : ""} }),`,
 				...(hostname ? [`\t\tsitemapPlugin({ url: ${JSON.stringify(hostname)} }),`] : []),
 				...(llms ? [`\t\tllmsPlugin({ ${[siteTitle ? `title: ${JSON.stringify(siteTitle)}` : "", siteDescription ? `description: ${JSON.stringify(siteDescription)}` : "", hostname ? `url: ${JSON.stringify(hostname)}` : ""].filter(Boolean).join(", ")} }),`] : []),
 				"\t],",
@@ -3539,10 +3576,40 @@ export function vitepress(dir: string): Plan {
 			"",
 		];
 		plan.newFiles.push(["ssqch.config.js", `a first draft, from ${configFile}`, lines.join("\n")]);
+		const appearance = /\bappearance\s*:\s*(false|["'`]([\w-]+)["'`])/.exec(configText);
+		plan.newFiles.push([`${includes}/vitepress.njk`, "the layout: the theme around each page", vitepressLayout(siteTitle ?? "VitePress", siteDescription, configFile, appearance?.[1] === "false" ? undefined : appearance?.[2] ?? "auto")]);
+		if (!entries.some((e) => fromSrc(e.rel) === "404.md")) plan.newFiles.push([src === "." ? "404.njk" : `${src}/404.njk`, "the theme's \"page not found\"", "---\npermalink: /404.html\n---\n"]);
 	} else {
 		plan.byHand.push([".", `no VitePress config here (${VITEPRESS_CONFIGS.slice(0, 4).join(", ")}): is this the site's folder?`]);
 	}
 	return plan;
+}
+
+/** The layout for `vuePlugin({ theme: true })`: VitePress's `<head>` in short, and the theme. The script is before the page shows, so a dark page doesn't flash white. */
+function vitepressLayout(title: string, description: string | undefined, configFile: string, appearance: string | undefined): string {
+	const safe = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;").replace(/\{(?=[{%#])/g, "&#123;");
+	const dark = appearance === undefined ? [] : appearance.startsWith("force-")
+		? (appearance === "force-dark" ? ["\t<script>document.documentElement.classList.add(\"dark\");</script>"] : [])
+		: [`\t<script>(() => { const saved = localStorage.getItem("vitepress-theme-appearance") || "${appearance === "dark" ? "dark" : "auto"}"; if (saved === "dark" || (saved === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark"); })();</script>`];
+	return [
+		"<!DOCTYPE html>",
+		"{%- set heading = title or (page.headings[0].text if page.headings.length) %}",
+		"<html lang=\"en-US\" dir=\"ltr\">",
+		"<head>",
+		"\t<meta charset=\"utf-8\">",
+		"\t<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
+		`\t<title>{% if heading %}{{ heading }} | {% endif %}${safe(title)}</title>`,
+		`\t<meta name="description" content="{% if description %}{{ description }}{% else %}${safe(description ?? "")}{% endif %}">`,
+		"\t<link rel=\"stylesheet\" href=\"/assets/vue.css\">",
+		...dark,
+		`\t{# What \`head\` in ${configFile} has goes here. #}`,
+		"</head>",
+		"<body>",
+		"\t<div id=\"app\"><VitePressTheme>{{ content | safe }}</VitePressTheme></div>",
+		"</body>",
+		"</html>",
+		"",
+	].join("\n");
 }
 
 /**

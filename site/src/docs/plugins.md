@@ -31,6 +31,8 @@ The first four options are on by default. The last three are off by default, as 
 
 `minify(html, options)` takes the first four; the last three are the plugin's.
 
+**Hydrated components:** the HTML inside `<ssqch-vue>` and `<ssqch-react>` stays as Vue or React wrote it, comments and whitespace included. The browser compares it with what the component renders, and a missing comment is a hydration mismatch.
+
 **CSS a template inlines:** `minifyCss(css)` compresses CSS text with ssqch's Sass, as a compressed stylesheet is written (`.a { color: #ffffff; }` becomes `.a{color:#fff}`): `filters: { minifyCss }`. It reads the text as plain CSS, so Sass's own syntax, and CSS it can't read (native CSS nesting among it), is an error naming the line; with `css: true`, such a `<style>` stays as it is and the build warns once for the page. Each text is compressed once and kept, so a stylesheet inlined in every page costs one compression.
 
 **Next to html-minifier-terser:** the output isn't byte for byte [html-minifier-terser](https://github.com/terser/html-minifier-terser)'s with `collapseWhitespace`, `removeComments`, `useShortDoctype` and `collapseBooleanAttributes`, in two ways: it keeps each attribute's quotes as written (`class='a'`, `href=x`), where html-minifier-terser writes every value in double quotes, and it leaves an unclosed element as it is (`<p>one<p>two`), where html-minifier-terser closes it. It has none of html-minifier-terser's other options (`removeOptionalTags`, `removeAttributeQuotes`, `sortAttributes`, `decodeEntities`, `minifyCSS`, `minifyJS`): a site that needs those bytes runs that package as a transform instead, and `ssqch diff` (not `--exact`) reads the two minifiers' output as the same where only quotes differ.
@@ -251,12 +253,13 @@ A page's `<script setup>` imports name them, as VitePress's pages do (`import Ap
 | `components` | none | The components every page can use, by name: `{ TrailSchoolLink: ".vitepress/theme/components/TrailSchoolLink.vue" }`, VitePress's `app.component()`. |
 | `hydrate` | `false`: HTML only | Runs each component in the browser too, as an island: `"load"`, `"idle"` or `"visible"` (when it scrolls into view) wraps its HTML in `<ssqch-vue>` and adds one script to the pages that have one, `/assets/vue/islands.js`, which loads only the components on the page. |
 | `css` | `"/assets/vue.css"` | Where the components' styles go, for your layout to link; `false` for none. |
+| `theme` | `false` | `true` renders the site's VitePress theme: `<VitePressTheme>{{ content \| safe }}</VitePressTheme>` in a layout is the theme around the page. Needs `fromVitepress()` and the `vitepress` package. |
 | `root` | the input folder | Vite's root, so scope ids are VitePress's. |
 | `vite` | none | Vite options to add (`resolve.alias`, `plugins`). |
 
 **What a tag becomes:** each tag a page has (and no template in `_includes/components/`, which comes first) becomes the HTML Vue's server renderer writes for it. Its attributes are its props, and a binding is read as Vue reads it in the page, with the page's front matter (`frontmatter`, `$frontmatter`), `params` (a dynamic route's, from its URL: `[partnerId].md` written as `/partners/vehikl.html`), `page` (VitePress's `useData().page`) and the `data` of each VitePress loader its `<script setup>` imports (`import { data } from './errors.data'`; the loader's `load()` runs once a build, through Vite, with `__dirname`). What's between its tags is its default slot, with the components inside it rendered first (a layout component that holds the page works).
 
-**Moving from VitePress:** with `fromVitepress()` from `ssqch/from-vitepress`, components that import from `"vitepress"` get a stand-in (with `current`, its page's state, for a wrapper that renders the site's theme: the VitePress trailhead's "Keeping your VitePress theme") for `useData()` (the page's front matter, title and route, and the config's `themeConfig`), `useRoute()`, `withBase()` and `inBrowser`, and `@theme/` is the theme's folder.
+**Moving from VitePress:** with `fromVitepress()` from `ssqch/from-vitepress`, components that import from `"vitepress"` get a stand-in for `useData()` (the page's front matter, title and route, and the config's `themeConfig`), `useRoute()`, `withBase()` and `inBrowser`, and `@theme/` is the theme's folder. `theme: true` renders the theme itself, the default one included: [Keeping your VitePress theme](trailheads/from-vitepress.md#keeping-your-vitepress-theme) has the layout and what works.
 
 **Fonts and images** the components point at go where Vite put them (`/assets/inter-x.woff2`, after `base`); the site's `public/` isn't copied (that's `passthrough`'s).
 

@@ -1,0 +1,112 @@
+// `vuePlugin({ theme: true })` from "ssqch/vue" renders a site's VitePress theme around its pages
+// with the site's own VitePress. The repository doesn't install it, so these need a folder that
+// has it: SSQCH_VUE_MODULES, a `node_modules` with vitepress (`npm install --prefix <dir>
+// vitepress@1.6.4`, then `<dir>/node_modules`), which brings vite and vue. Without it they're
+// skipped, and the errors for a site that isn't ready are checked either way.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { ssqch, read, tempDir, write } from "../lib/ssqch.js";
+import { start, sleep, waitFor } from "../lib/serve.js";
+
+const MODULES = process.env.SSQCH_VUE_MODULES ? path.resolve(process.env.SSQCH_VUE_MODULES) : undefined;
+const hasVitepress = MODULES !== undefined && ["vitepress", "vite", "vue", "@vitejs/plugin-vue"].every((p) => fs.existsSync(path.join(MODULES, p, "package.json")));
+if (MODULES && !hasVitepress) throw new Error(`SSQCH_VUE_MODULES: ${MODULES} needs vitepress, vite, vue and @vitejs/plugin-vue`);
+const needsVitepress = { skip: !hasVitepress && "needs SSQCH_VUE_MODULES: a node_modules folder with vitepress" };
+
+const config = (options, more = "") => `import { fromVitepress } from "ssqch/from-vitepress";\nimport { vuePlugin } from "ssqch/vue";\nexport default { dirs: { input: "src" }, ${more}templateFormats: ["md", "njk"], markdownEngine: false, urls: "html", markdown: { highlight: true }, data: { layout: "vitepress.njk" }, layoutAliases: { home: "vitepress.njk" }, plugins: [fromVitepress(), vuePlugin(${options})] };\n`;
+const FILES = {
+	"ssqch.config.js": config("{ theme: true, hydrate: \"load\" }"),
+	".vitepress/config.ts": "import { defineConfig } from \"vitepress\";\nexport default defineConfig({ title: \"Trail Guide\", themeConfig: {\n  nav: [{ text: \"Guide\", link: \"/guide/cedar\" }],\n  sidebar: [{ text: \"Trails\", items: [{ text: \"Cedar\", link: \"/guide/cedar\" }, { text: \"Old Growth\", link: \"/guide/old-growth\" }] }],\n  editLink: { pattern: ({ filePath }) => `https://trail.example/edit/${filePath}` },\n  socialLinks: [{ icon: \"github\", link: \"https://trail.example/git\" }],\n  search: { provider: \"local\" },\n} });\n",
+	"src/_includes/vitepress.njk": "<!DOCTYPE html>\n<html lang=\"en-US\"><head><title>{{ title }}</title><link rel=\"stylesheet\" href=\"/assets/vue.css\"></head>\n<body><div id=\"app\"><VitePressTheme>{{ content | safe }}</VitePressTheme></div></body></html>\n",
+	"src/index.md": "---\nlayout: home\nhero:\n  name: Trail Guide\n  tagline: Into the Mild\n---\n",
+	"src/guide/cedar.md": "# Cedar\n\nPack water <Badge type=\"tip\" text=\"flat\" />\n\n## Trailhead\n\n```js\nconst miles = 4;\n```\n\n## Summit\n\nFog.\n",
+	"src/guide/old-growth.md": "# Old Growth\n\n## Moss\n\nSoft.\n",
+	"src/404.njk": "---\npermalink: /404.html\n---\n",
+};
+
+/** A VitePress site in a new folder with VitePress installed (linked from SSQCH_VUE_MODULES). */
+function vitepressSite(name, files = {}) {
+	const dir = tempDir(name);
+	write(dir, { ...FILES, ...files });
+	fs.symlinkSync(MODULES, path.join(dir, "node_modules"), "junction");
+	return dir;
+}
+
+test("a_vitepress_theme_without_vitepress_says_so", () => {
+	const dir = tempDir("vitepress-theme-none");
+	write(dir, { "package.json": "{ \"name\": \"trail\", \"private\": true }\n", "ssqch.config.js": config("{ theme: true }"), "src/index.md": "# Trail\n" });
+	const r = ssqch(["build", "--root", dir]);
+	assert.ok(!r.ok && r.log.includes("theme: true needs vitepress in the site's packages, where its theme is: keep it in `devDependencies`"), r.log);
+	write(dir, { "ssqch.config.js": config("{ theme: \"default\" }") });
+	const bad = ssqch(["build", "--root", dir]);
+	assert.ok(!bad.ok && bad.log.includes("theme must be true or false"), bad.log);
+});
+
+test("the_default_vitepress_theme_renders_around_each_page", needsVitepress, () => {
+	const dir = vitepressSite("vitepress-theme");
+	const r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok && !r.log.includes("warn"), r.log);
+	const cedar = read(dir, "_site/guide/cedar.html");
+	for (const part of ["class=\"VPNavBar", "class=\"VPSidebar", "href=\"/guide/old-growth.html\"", "https://trail.example/edit/guide/cedar.md", "class=\"VPBadge tip\"", "Old Growth", "vpi-social-github"]) assert.ok(cedar.includes(part), `${part}\n${cedar}`);
+	assert.ok(read(dir, "_site/index.html").includes("Into the Mild") && read(dir, "_site/index.html").includes("VPHomeHero"));
+	assert.ok(read(dir, "_site/404.html").includes("PAGE NOT FOUND"));
+	const css = read(dir, "_site/assets/vue.css");
+	assert.ok(css.includes(".vpi-social-github{--icon:") && css.includes(".vp-code .hl-keyword{--shiki-light:") && !css.includes("fonts.googleapis.com"));
+	const index = JSON.parse(read(dir, "_site/assets/vue/search-root.json"));
+	assert.equal(index.documentCount, 5);
+	// The same again, byte for byte.
+	const again = `${dir}-again`;
+	fs.renameSync(path.join(dir, "_site"), again);
+	assert.ok(ssqch(["build", "--root", dir]).ok);
+	for (const file of ["guide/cedar.html", "assets/vue.css", "assets/vue/search-root.json"]) assert.equal(read(dir, `_site/${file}`), fs.readFileSync(path.join(again, file), "utf8"), file);
+	// Without `theme: true` or fromVitepress(), the error names what's missing.
+	write(dir, { "ssqch.config.js": config("{ theme: true }").replace("fromVitepress(), ", "") });
+	const alone = ssqch(["build", "--root", dir]);
+	assert.ok(!alone.ok && alone.log.includes("theme: true needs fromVitepress() from \"ssqch/from-vitepress\" in plugins"), alone.log);
+	write(dir, { "ssqch.config.js": config("{ theme: true }"), ".vitepress/config.ts": "throw new Error(\"a pine cone in the works\");\n" });
+	const broken = ssqch(["build", "--root", dir]);
+	assert.ok(!broken.ok && broken.log.includes(".vitepress/config.ts didn't load, and the theme needs its `themeConfig`: a pine cone in the works"), broken.log);
+});
+
+test("a_vitepress_theme_that_extends_the_default_works_under_a_base", needsVitepress, () => {
+	const dir = vitepressSite("vitepress-theme-base", {
+		"ssqch.config.js": config("{ theme: true, hydrate: \"load\", components: { Snack: \".vitepress/theme/Snack.vue\" } }", "base: \"/trails/\", passthrough: { \"src/public/**\": \".\" }, "),
+		".vitepress/theme/index.ts": "import DefaultTheme from \"vitepress/theme\";\nimport { h } from \"vue\";\nimport { useData } from \"vitepress\";\nexport default { extends: DefaultTheme, Layout: () => h(DefaultTheme.Layout, null, { \"doc-before\": () => h(\"p\", { class: \"ranger\" }, \"Ranger note: \" + useData().page.value.title) }) };\n",
+		".vitepress/theme/Snack.vue": "<template><img src=\"/logo.svg\" alt=\"Squatch Snacks\"></template>\n",
+		"src/public/logo.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>\n",
+		"src/guide/old-growth.md": "# Old Growth\n\n<Snack />\n",
+	});
+	const r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok, r.log);
+	const html = read(dir, "_site/guide/old-growth.html");
+	for (const part of ["Ranger note: Old Growth", "src=\"/trails/logo.svg\"", "href=\"/trails/guide/cedar.html\"", "src=\"/trails/assets/vue/islands.js\""]) assert.ok(html.includes(part), `${part}\n${html}`);
+	assert.ok(!html.includes("/trails/trails/"), html);
+	assert.ok(fs.existsSync(path.join(dir, "_site/logo.svg")));
+});
+
+test("serve_rebuilds_when_the_vitepress_theme_changes", needsVitepress, async () => {
+	const dir = vitepressSite("vitepress-theme-serve");
+	const log = path.join(tempDir("vitepress-theme-serve-log"), "serve.log");
+	const server = start(["serve", "--port", "0", "--root", dir], { logFile: log, env: { SSQCH_CHECK_REBUILDS: "1" } });
+	const said = () => { try { return fs.readFileSync(log, "utf8"); } catch { return ""; } };
+	try {
+		await waitFor(log, "Serving ", 60_000);
+		await sleep(1000);
+		for (const [file, from, to] of [
+			["src/guide/cedar.md", "Fog.", "Fog and bears."],
+			[".vitepress/config.ts", "text: \"Guide\"", "text: \"Field Guide\""],
+		]) {
+			const at = said().length;
+			fs.writeFileSync(path.join(dir, file), read(dir, file).replace(from, to));
+			for (let i = 0; i < 600 && !said().slice(at).includes("check-rebuilds: "); i++) await sleep(100);
+			assert.match(said().slice(at), /check-rebuilds: the rebuild after .+ wrote what a clean build writes/, `${file}: ${said().slice(at)}`);
+			await sleep(1000);
+		}
+		assert.ok(read(dir, "_site/guide/cedar.html").includes("Fog and bears.") && read(dir, "_site/guide/cedar.html").includes("Field Guide"));
+		assert.ok(fs.existsSync(path.join(dir, "_site/assets/vue/islands.js")));
+	} finally {
+		await server.stop();
+	}
+});

@@ -79,10 +79,13 @@ const CONFIG_NAMES = new Set([...CONFIG_FILES, "sitesquatch.toml"]);
  * backups (`hello.md~`), Emacs' locks (`.#hello.md`), Vim's swap files (`.hello.md.swp`) and the
  * file it writes to see whether it can (`4913`), and JetBrains' safe writes (`hello.md___jb_tmp___`).
  * A rebuild for one changed no pages and named the wrong file (a11y #20, the new-blog run).
+ * Vite's copy of its config (`vite.config.ts.timestamp-1798587233134-9e37d63bc6e42.mjs`) is one too:
+ * it writes it, imports it and deletes it each time a site's config loads Vite's, so a rebuild for it
+ * wrote the next one, and never ended (the pinia.vuejs.org move).
  */
 export function editorsOwn(file: string): boolean {
 	const name = path.basename(file);
-	return /^\.![0-9]+!/.test(name) || /^sed(?=[a-z]*[A-Z0-9])[A-Za-z0-9]{6}$/.test(name) || /^\.subl\w*\.tmp$/.test(name) || name.endsWith("~") || name.startsWith(".#") || /^\..+\.sw[a-p]$/.test(name) || name === "4913" || /___jb_(?:tmp|old|bak)___$/.test(name);
+	return /^\.![0-9]+!/.test(name) || /^sed(?=[a-z]*[A-Z0-9])[A-Za-z0-9]{6}$/.test(name) || /^\.subl\w*\.tmp$/.test(name) || name.endsWith("~") || name.startsWith(".#") || /^\..+\.sw[a-p]$/.test(name) || name === "4913" || /___jb_(?:tmp|old|bak)___$/.test(name) || /\.timestamp-\d+-[0-9a-f]+\.mjs$/.test(name);
 }
 
 function sourceState(file: string): string | undefined {

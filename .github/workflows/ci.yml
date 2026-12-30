@@ -113,6 +113,12 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/react-site" --no-audit --no-fund react@19.3.1 react-dom@19.3.1 esbuild@0.28.2
           echo "SSQCH_REACT_MODULES=$RUNNER_TEMP/react-site/node_modules" >> "$GITHUB_ENV"
+      # The same for the VitePress theme's tests.
+      - name: Install the VitePress oracle site's dependencies
+        if: runner.os == 'Linux'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/vue-site" --no-audit --no-fund vitepress@1.6.4
+          echo "SSQCH_VUE_MODULES=$RUNNER_TEMP/vue-site/node_modules" >> "$GITHUB_ENV"
       - name: oracle, against the npm package
         if: matrix.target.only != 'unit'
         working-directory: packages/ssqch

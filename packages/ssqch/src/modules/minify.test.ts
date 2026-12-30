@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BUILTINS } from "../config.ts";
 import type { Config } from "../config.ts";
-import { minify, minifyCss, minifyJson, minifyXml } from "./minify.ts";
+import { keepingIslands, minify, minifyCss, minifyJson, minifyXml } from "./minify.ts";
 
 const page = "<!DOCTYPE html>\n<html>\n  <head><title> Hi </title></head>\n  <body>\n  <!-- gone -->\n  <p>Hello   <strong>big</strong>\n  world</p>\n  <script defer=\"defer\">\n  var a = 1;\n</script>\n</body></html>\n";
 
@@ -63,4 +63,20 @@ test("minifyPlugin() compresses inline CSS, XML and JSON when asked", async () =
 	assert.equal(await transform("<style>.a { content: \"→\" }</style>", at("/site/_site/index.html")), "<style>.a{content:\"→\"}</style>");
 	assert.equal(minifyXml("<a>\n <b>Hi <![CDATA[x]]></b>\n</a>"), "<a><b>Hi <![CDATA[x]]></b></a>");
 	assert.equal(minifyJson("not json"), "not json");
+});
+
+// Vue and React compare what they wrote with the page (the pinia.vuejs.org move: "Hydration completed
+// but contains mismatches" on every page, and nothing from the build).
+test("minifyPlugin() leaves a hydrated component as its framework wrote it", async () => {
+	const register = BUILTINS.get("ssqch/minify")!;
+	const config = { transforms: [] } as unknown as Config;
+	await register(config, {});
+	const [[, transform]] = config.transforms;
+	const island = "<ssqch-vue data-component=\"0\" data-props=\"{}\"><div>\n  <!--[--><b>1</b>  <b>2</b><!--]--></div><ssqch-vue data-component=\"1\"><i>\n a</i></ssqch-vue></ssqch-vue>";
+	const react = "<ssqch-react data-component=\"C\">Miles: <!-- -->4</ssqch-react>";
+	const at = { url: "/", inputPath: "./index.md", outputPath: "/site/_site/index.html" };
+	assert.equal(await transform(`<!-- gone -->\n<p>a   b</p>\n${island}\n<p>${react}  c</p>\n`, at), `<p>a b</p>${island}<p>${react} c</p>`);
+	assert.equal(minify(`<p>a   b</p>\n${island}`), `<p>a b</p>${island}`);
+	// One that never closes is the page's own HTML.
+	assert.equal(keepingIslands("<ssqch-vue data-x>a", (html) => html.toUpperCase()), "<SSQCH-VUE DATA-X>A");
 });

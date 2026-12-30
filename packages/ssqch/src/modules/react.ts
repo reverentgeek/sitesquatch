@@ -194,6 +194,8 @@ interface Tree { id: string; props: Record<string, unknown>; kids?: Tree[]; cont
 /** A component's module and export, as the bundles import it. */
 interface Entry { file: string; export: string; name: string; id: string }
 
+const SERVER_PATH = "/assets/react/";
+
 BUILTINS.set("ssqch/react", (config: Config, given) => {
 	const o = new Options(given, ["components", "hydrate", "css", "esbuild"]);
 	const globals = o.get("components") ?? {};
@@ -408,6 +410,8 @@ BUILTINS.set("ssqch/react", (config: Config, given) => {
 		try {
 			built = await esbuild.build({
 				...shared,
+				// What this renders is HTML, and the build adds `base` to its URLs. The stylesheet's get it when it's written.
+				publicPath: SERVER_PATH,
 				entryPoints: [serverEntry],
 				outdir: path.join(cache, "ssr"),
 				entryNames: "server",
@@ -572,7 +576,7 @@ BUILTINS.set("ssqch/react", (config: Config, given) => {
 	// The islands' script, once, before the end of a page that has one.
 	config.htmlTransforms.push(["react", (content) => {
 		if (!anyHydrate || !content.includes("<ssqch-react ")) return content;
-		const tag = `<script type="module" src="${base}/assets/react/islands.js"></script>`;
+		const tag = `<script type="module" src="/assets/react/islands.js"></script>`;
 		return content.includes("</body>") ? content.replace("</body>", `${tag}</body>`) : content + tag;
 	}]);
 
@@ -584,7 +588,7 @@ BUILTINS.set("ssqch/react", (config: Config, given) => {
 		const ssrDir = path.join(cache, "ssr");
 		for (const f of listed(ssrDir)) {
 			if (/\.(?:[cm]?js|map)$/.test(f)) continue;
-			if (f.endsWith(".css")) { if (cssPath) files.push({ path: cssPath, contents: fs.readFileSync(path.join(ssrDir, f), "utf8") }); continue; }
+			if (f.endsWith(".css")) { if (cssPath) files.push({ path: cssPath, contents: fs.readFileSync(path.join(ssrDir, f), "utf8").replace(/(\burl\(\s*["']?)(?=\/assets\/react\/)/g, `$1${base}`) }); continue; }
 			files.push({ path: `/assets/react/${f.split(path.sep).join("/")}`, contents: fs.readFileSync(path.join(ssrDir, f)) });
 		}
 		if (islands) {

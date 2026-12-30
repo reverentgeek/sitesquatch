@@ -15,7 +15,7 @@ import { tracePages } from "./build.ts";
 import type { SkippedPage, TracedPage } from "./build.ts";
 import type { Config, Dirs } from "./config.ts";
 import type { Data } from "./data.ts";
-import { getPath, shownAsUtc } from "./data.ts";
+import { getPath, shownAsUtc, shownTime } from "./data.ts";
 import { bail } from "./diagnostics.ts";
 import { comparePaths, compareText, realPath, shown } from "./paths.ts";
 import { charCount, firstChars, jsString, padEnd, prettyJson, quoted, toJsonValue } from "./quote.ts";
@@ -128,7 +128,7 @@ export async function trace(config: Config, target: string): Promise<Trace | Ski
 
 	const setIn = (key: string) => [...page.layers].reverse().find(([, layer]) => has(layer, key) && !nullish(layer[key]))?.[0];
 	const computedDate = has(page.data, "computed") && !nullish(getPath(page.data.computed, "date"));
-	const dateFrom = computedDate ? "computed" : setIn("date") ?? (page.dateFromName ? "the file's name" : page.commitFrom ?? "the file's modification time");
+	const dateFrom = computedDate ? "computed" : setIn("date") ?? (page.dateFromName ? "the file's name" : page.dateFromPublish ? "publishDate" : page.commitFrom ?? "the file's modification time");
 	const modified = (page.data.page as Data | undefined)?.lastModified;
 	const collections: string[] = [];
 	if (page.inCollections) {
@@ -154,15 +154,20 @@ export async function trace(config: Config, target: string): Promise<Trace | Ski
 
 /** Why a source did not make a page and how to trace it. */
 export function skippedText(skipped: SkippedPage): string {
-	const { inputPath, reason, file, line, pattern, format } = skipped;
+	const { inputPath, reason, file, line, pattern, format, field, at } = skipped;
 	const from = file === undefined ? "" : ` in ${quoted(file).slice(1, -1)}${line === undefined ? "" : `:${line}`}`;
 	const input = quoted(inputPath);
 	switch (reason) {
+		case "scheduled":
+		case "expired":
 		case "draft": {
 			const source = inputPath.startsWith("-") ? `./${inputPath}` : inputPath;
 			// Quote shell metacharacters literally (apostrophes are doubled in PowerShell).
 			const arg = /^[\w./-]+$/.test(source) ? source : `'${source.replaceAll("'", process.platform === "win32" ? "''" : "'\\''")}'`;
 			const command = /[\x00-\x1f\x7f]/.test(source) ? "ssqch trace <source> --env development" : `ssqch trace ${arg} --env development`;
+			const trace = `From the project root, run ${command} to trace it.`;
+			if (reason === "scheduled") return `${input} was skipped in production because its \`${field}\`${from} is still to come: ${shownTime(new Date(at!))}. A build after that has it. ${trace}`;
+			if (reason === "expired") return `${input} was skipped in production because its \`${field}\`${from} has passed: ${shownTime(new Date(at!))}. ${trace}`;
 			return `${input} was skipped in production because \`draft: true\` was set${from}. From the project root, run ${command} to trace it as a draft.`;
 		}
 		case "ignore":

@@ -173,3 +173,32 @@ test("baseline_links_the_sites_installs_into_each_copy", { skip: !hasGit && "nee
 	r = ssqch(["baseline", "node build.mjs", "--link", "../elsewhere", "--quiet"], { cwd: dir });
 	assert.ok(r.code === 2 && r.log.includes("--link ../elsewhere: a folder inside the site's folder"), r.log);
 });
+
+// pnpm checks an install before `pnpm run`, and writes to it: through a link, that left the site's own
+// packages linked into a copy that's gone (the pinia.vuejs.org move). Its store can be outside the
+// project too, linked by a relative path, which misses from a copy at another depth.
+test("baseline_copies_a_pnpm_install", { skip: (!hasGit && "needs git") || (process.platform === "win32" && "links need rights there") }, () => {
+	const dir = tempDir("baseline-pnpm");
+	const store = tempDir("baseline-pnpm-store");
+	write(store, { "moss/name.txt": "moss" });
+	write(dir, {
+		".gitignore": "_site\n.cache\nnode_modules\n",
+		"node_modules/.modules.yaml": "layoutVersion: 5\n",
+		"node_modules/.pnpm/pine@1.0.0/node_modules/pine/name.txt": "pine",
+		"build.mjs": "import fs from \"node:fs\";\nconst name = (p) => fs.readFileSync(`node_modules/${p}/name.txt`, \"utf8\");\nconst text = [fs.lstatSync(\"node_modules\").isSymbolicLink() ? \"linked\" : \"copied\", name(\"pine\"), name(\"@trail/moss\"), name(\".pnpm/pine@1.0.0/node_modules/moss\")].join(\" \");\nfs.writeFileSync(\"node_modules/pine-cones.txt\", \"left by the build\");\nfs.mkdirSync(\"_site\", { recursive: true });\nfs.writeFileSync(\"_site/index.html\", text);\n",
+	});
+	const link = (target, at) => { fs.mkdirSync(path.dirname(path.join(dir, at)), { recursive: true }); fs.symlinkSync(target, path.join(dir, at)); };
+	const relative = (at) => path.relative(fs.realpathSync(path.dirname(path.join(dir, at))), path.join(fs.realpathSync(store), "moss"));
+	link(".pnpm/pine@1.0.0/node_modules/pine", "node_modules/pine");
+	fs.mkdirSync(path.join(dir, "node_modules/@trail"));
+	link(relative("node_modules/@trail/moss"), "node_modules/@trail/moss");
+	link(relative("node_modules/.pnpm/pine@1.0.0/node_modules/moss"), "node_modules/.pnpm/pine@1.0.0/node_modules/moss");
+	git(dir, "init", "-q");
+	git(dir, "add", "-A");
+	git(dir, "commit", "-q", "-m", "The old site");
+	const r = ssqch(["baseline", "node build.mjs", "--runs", "1", "--quiet"], { cwd: dir });
+	assert.equal(r.code, 0, r.log);
+	assert.equal(read(dir, ".cache/ssqch/baseline/ref-1/index.html"), "copied pine moss moss");
+	assert.ok(!exists(dir, "node_modules/pine-cones.txt"), "the site's own install is left alone");
+	assert.equal(read(dir, "node_modules/pine/name.txt"), "pine");
+});

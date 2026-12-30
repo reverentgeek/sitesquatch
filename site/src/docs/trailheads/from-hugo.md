@@ -55,6 +55,7 @@ export default defineConfig({
 - **URLs:** Hugo lowercases paths and reads `slug` and `url`. In ssqch, `permalink` in front matter or directory data sets a page's URL; `computed` can make one from the path for every page.
 - **Sections:** an `_index.md` is a section's list page. In ssqch it's a page like any other: give it a layout in its folder's directory data, and list its folder's pages with a collection: a tag, or one in the config (`collections: { functions: (api) => api.byGlob("content/functions/**") }`).
 - **Page bundles:** a folder with `index.md` and its images is a bundle in both; set `pageBundles: true` (`bundles: true` before 0.17).
+- **Expired and scheduled pages:** Hugo leaves out a page past its `expiryDate`, and one whose `publishDate` or `date` is still to come. With `fromHugo()`, so does ssqch ([Expired and scheduled pages](#expired-and-scheduled-pages)).
 - **Headless pages** (`build.render: never`, snippets included elsewhere): `permalink: false`, or `ignore` them.
 - **Math:** Hugo's `markup.goldmark.extensions.passthrough` (with `params.math` and a partial that loads KaTeX or MathJax) is `markdown: { math: true }`, and the same script in the layout ([Math with KaTeX or MathJax](../markdown.md#math-with-katex-or-mathjax)). ssqch reads math between dollar signs. A page that writes `\(...\)` and `\[...\]`, as Hugo's docs suggest, loses their backslashes before math is read, with no warning, so turn them into dollar signs first:
 
@@ -69,6 +70,20 @@ export default defineConfig({
 
   `$5 and $10` stay prices either way. To render while the site builds, with no script in the page, use `math: { render: "katex" }` with the site's own `katex`.
 - **Summaries:** Hugo's `.Summary` is about the first 70 words, in whole paragraphs; ssqch's `page.excerpt` is what's before `<!-- more -->`, or else the first paragraph.
+
+### Expired and scheduled pages
+
+Production builds read [`publishDate` and `expiryDate`](../templates.md#publishdate-and-expirydate) as Hugo does. `fromHugo()` also holds back a page whose `date` is still to come, unless it has a `publishDate` of its own. `ssqch serve` shows them all.
+
+| Hugo | ssqch |
+| --- | --- |
+| `publishDate`, `expiryDate` | The same, spelled that way: ssqch's keys are case-sensitive |
+| `pubdate`, `published`, `unpublishdate`, or another case (`expirydate`) | Rename them to `publishDate` and `expiryDate`. Until you do, a production build publishes the page. `ssqch scout` counts them and names the first |
+| `buildFuture: true` | `holdFutureDates: false` in the config, which scout's draft has. A page with a future `publishDate` still waits |
+| `buildExpired: true` | No option: take `expiryDate` out of the pages to keep |
+| `hugo --buildFuture`, `--buildExpired` | `ssqch build --env development`, which builds drafts too |
+
+With 0.23.2 or older, ssqch publishes all of these pages. Set `draft: true` on the ones to hold back.
 
 ## Templates: Go templates in Jinja
 

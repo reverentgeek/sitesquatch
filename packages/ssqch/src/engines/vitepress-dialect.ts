@@ -74,9 +74,38 @@ export function vitepressBefore(source: string): string {
 			i = j;
 			continue;
 		}
+		// A component's start tag over several lines, on one: Markdown reads a tag as a block of HTML
+		// only when all of it is on its first line, and VitePress at any component. As text it was in
+		// a `<p>`, which a browser ends at the component's `<div>`, and a hydrated one showed twice (22
+		// of pinia.vuejs.org's pages).
+		const tag = componentTag(lines, i);
+		if (tag !== undefined) {
+			out.push(tag.line);
+			i = tag.last;
+			continue;
+		}
 		out.push(line);
 	}
 	return out.join("\n");
+}
+
+/** The component's start tag that begins line `at` and ends on a later one, joined, and its last line. A blank line ends a block of HTML, so a tag with one in it stays as it is. */
+function componentTag(lines: string[], at: number): { line: string; last: number } | undefined {
+	if (!/^ {0,3}<[A-Z][A-Za-z0-9]*(?=\s|$)/.test(lines[at])) return undefined;
+	let quote: string | undefined;
+	let joined = "";
+	for (let i = at; i < lines.length && lines[i].trim() !== ""; i++) {
+		const line = i === at ? lines[i].trimEnd() : quote === undefined ? lines[i].trim() : lines[i];
+		// Inside quotes a line break is the value's own.
+		if (i > at) joined += quote === undefined ? " " : "&#10;";
+		for (const c of line) {
+			if (quote !== undefined) { if (c === quote) quote = undefined; }
+			else if (c === "\"" || c === "'") quote = c;
+			else if (c === ">") return i === at ? undefined : { line: joined + line, last: i };
+		}
+		joined += line;
+	}
+	return undefined;
 }
 
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
