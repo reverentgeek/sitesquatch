@@ -54,10 +54,11 @@ const DOCS_STARTER: Array<[string, string]> = [
 ];
 
 /**
- * The docs starter's schemas as `ssqch types` writes them, so its `ssqch.d.ts` has them from the
+ * Each starter's schemas as `ssqch types` writes them, so its `ssqch.d.ts` has them from the
  * start and the first build has nothing to say about stale types. `init.test.ts` keeps them equal
  * to the starter's config.
  */
+export const SITE_SCHEMAS: Array<[name: string, typescript: string]> = [["posts", "{\n\t\t\ttitle: string;\n\t\t\tdate: Date | string;\n\t\t\tdescription?: string;\n\t\t}"]];
 // `title` is a rule (a title with words in it), which `ssqch types` writes as `any`.
 export const DOCS_SCHEMAS: Array<[name: string, typescript: string]> = [["docs", "{\n\t\t\ttitle: any;\n\t\t\tdescription?: string;\n\t\t\tdate?: Date | string;\n\t\t\tsidebar?: boolean;\n\t\t}"]];
 
@@ -179,7 +180,7 @@ const isBinary = (rel: string) => /\.(?:jpe?g|png|gif|webp|avif)$/i.test(rel);
 
 /** The starter's files for `engine`, as (path in the site, contents: text, or a picture's bytes). */
 export function starterFiles(starter: string, engine: string): Array<[string, string | Buffer]> {
-	const common = (starter === "docs" ? DOCS_STARTER : STARTER).map(([rel, file]): [string, string | Buffer] => [rel, isBinary(rel) ? fs.readFileSync(bundledPath(file)) : adapt(engine, rel, rel === "ssqch.d.ts" ? types() + (starter === "docs" ? schemaDeclarations(DOCS_SCHEMAS) : "") : bundled(file))]);
+	const common = (starter === "docs" ? DOCS_STARTER : STARTER).map(([rel, file]): [string, string | Buffer] => [rel, isBinary(rel) ? fs.readFileSync(bundledPath(file)) : adapt(engine, rel, rel === "ssqch.d.ts" ? types() + schemaDeclarations(starter === "docs" ? DOCS_SCHEMAS : SITE_SCHEMAS) : bundled(file))]);
 	const set = (starter === "docs" ? DOCS_TEMPLATES : SITE_TEMPLATES)[engine === "njk" ? "jinja" : engine];
 	const templates = set.map(([rel, file]): [string, string] => [`${rel}.${engine}`, rename(engine, bundled(file))]);
 	return [...common, ...templates, ["AGENTS.md", agentsMd({ starter, engine })], ["CLAUDE.md", "@AGENTS.md\n"]];

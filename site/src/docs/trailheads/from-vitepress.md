@@ -103,21 +103,16 @@ layoutAliases: { doc: "vitepress.njk", home: "vitepress.njk", page: "vitepress.n
 plugins: [fromVitepress(), vuePlugin({ theme: true, hydrate: "load" })],
 ```
 
-The layout has the `<head>`, and `<VitePressTheme>` is the theme with the page in it:
+The layout is short, because `<VitePressHead />` writes the head your VitePress config describes, and `<VitePressTheme>` is the theme with the page in it:
 
 ```njk
 {# src/_includes/vitepress.njk #}
 <!DOCTYPE html>
-{%- set heading = title or (page.headings[0].text if page.headings.length) %}
-<html lang="en-US" dir="ltr">
+<html>
 <head>
 	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width,initial-scale=1">
-	<title>{% if heading %}{{ heading }} | {% endif %}Trail Guide</title>
-	<meta name="description" content="{% if description %}{{ description }}{% else %}Into the Mild{% endif %}">
+	<VitePressHead />
 	<link rel="stylesheet" href="/assets/vue.css">
-	<script>(() => { const saved = localStorage.getItem("vitepress-theme-appearance") || "auto"; if (saved === "dark" || (saved === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark"); })();</script>
-	{# What `head` in .vitepress/config.ts has goes here. #}
 </head>
 <body>
 	<div id="app"><VitePressTheme>{{ content | safe }}</VitePressTheme></div>
@@ -125,14 +120,29 @@ The layout has the `<head>`, and `<VitePressTheme>` is the theme with the page i
 </html>
 ```
 
+### What VitePressHead writes
+
+> [!NOTE]
+> **Not released yet.** This ships with the next version of ssqch.
+
+`<VitePressHead />` writes these for each page, from `.vitepress/config` and the page's front matter:
+
+- **The title and description,** with `title`, `titleTemplate`, and `description` from the page, its locale, or the site, in that order.
+- **The tags in `head`:** the site's, then the locale's, then the page's. A later `<meta>` replaces an earlier one with the same first attribute, as in VitePress. Your analytics, icons, and social cards come along.
+- **What `transformPageData()` and `transformHead()` add,** such as a canonical link for each page. `transformHead()` gets empty `content` and `assets`, because ssqch has no VitePress bundle to describe. If either function throws, the build stops and names the page.
+- **The dark mode script,** from `appearance`. It reads the choice VitePress saved, so your readers keep theirs. `appearance: false` leaves it out.
+- **`lang` and `dir` on `<html>`,** from the page's locale. An attribute you write there yourself is kept.
+
+Leave out a `<title>`, viewport, or description of your own, or the page has two. A layout that writes all of its own tags doesn't need `<VitePressHead />`. If your site has a component by that name in `vuePlugin()`'s `components`, yours is the one that renders.
+
+### What works, and what differs
+
 - **What the theme reads:** `.vitepress/config` (`themeConfig`, `locales`, `lastUpdated`, `appearance`) and each page's own front matter (`hero`, `features`, `outline`, `sidebar`, `aside`). If the config doesn't load, the build stops and says why.
 - **`hydrate: "load"`** runs the theme in the browser: the dark mode switch, the menu on a phone, the outline, search, copy buttons, and code groups. It runs your other components too. Without it, pages are HTML only, and those parts don't work.
-- **Dark mode:** the script in the layout sets the theme before the page shows. It reads the choice VitePress saved, so your readers keep theirs. With `appearance: "dark"` in your config, write `"dark"` in place of `"auto"`; with `appearance: false`, leave the script out. Scout's draft does both.
-- **`head` in the config** goes in the layout. ssqch doesn't add it, and that includes a banner or analytics script.
 - **Search:** `provider: "local"` works, one index per locale, and so does Algolia. The local search doesn't have its detailed view, which needs VitePress's own build of each page.
 - **Code colors:** with `markdown: { highlight: true }`, `/assets/vue.css` has ssqch's colors for the theme's light and dark modes. To change one, set its variables in your CSS: `.vp-code .hl-keyword { --shiki-light: #1e754f; --shiki-dark: #f286c4; }`.
 - **The 404 page:** a `404.njk` with `permalink: /404.html` and nothing else is the theme's own "page not found". A `404.md` is a page of yours.
-- **Languages:** the theme picks the locale from the page's folder and sets `lang` in the browser. For the HTML too, set `lang` in each locale folder's data and write `<html lang="{{ lang or "en-US" }}">`. VitePress's language menu links to the same page in every locale, translated or not, so `linksPlugin()` reports the missing ones. `themeConfig.i18nRouting: false` links to each locale's home page instead.
+- **Languages:** the theme picks the locale from the page's folder and `<VitePressHead />` sets `lang` to match. VitePress's language menu links to the same page in every locale, translated or not, so `linksPlugin()` reports the missing ones. `themeConfig.i18nRouting: false` links to each locale's home page instead.
 - **Moving between pages** loads the next page, where VitePress swaps it in place.
 - **A Vite plugin the theme needs** goes in the `vite` option. A theme that imports `virtual:group-icons.css` needs `vuePlugin({ theme: true, vite: { plugins: [groupIconVitePlugin()] } })`.
 - **While serving,** an edit to the theme, its components, or `.vitepress/config` rebuilds the site.

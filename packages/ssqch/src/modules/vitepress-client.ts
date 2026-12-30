@@ -2,6 +2,7 @@
 // with `fromVitepress()`: the parts of its client that a page rendered on its own needs. The default
 // theme (`vitepress/theme`) is the site's own copy, and runs on these. In VitePress the browser loads
 // each page into one app; here every page is its own document, so the router only goes to a URL.
+import { escapeHtml, escapeText } from "../content.ts";
 import { isPlainObject } from "../data.ts";
 import type { Data } from "../data.ts";
 
@@ -36,6 +37,59 @@ export function literal(value: unknown, key = ""): string {
 /** The locale a page is in, by its path from the input folder, as VitePress finds it. The stand-in has the same in its text. */
 export function localeOf(locales: Data, relativePath: string): string {
 	return Object.keys(locales).find((key) => key !== "root" && !/^(?:[a-z]+:|\/\/)/i.test(key) && new RegExp(`/${key}/`).test(`/${relativePath}`)) ?? "root";
+}
+
+/** A tag for the `<head>`, as VitePress's config writes one: its name, its attributes, and what's inside. */
+export type HeadTag = [tag: string, attrs?: Record<string, unknown>, inside?: string];
+
+/** What `<VitePressHead>` is made from: the site as a page's locale has it, and the page's own title, description and tags. */
+export interface PageHead { title: string; description: string; lang: string; dir: string; tags: HeadTag[] }
+
+/** Head tags with later ones over earlier: a `<meta>` replaces one whose first attribute is the same, as VitePress merges them. */
+export function mergeHead(before: HeadTag[], after: HeadTag[]): HeadTag[] {
+	const replaced = ([tag, attrs]: HeadTag) => {
+		const first = Object.entries(attrs ?? {})[0];
+		return tag === "meta" && first !== undefined && after.some(([t, a]) => t === tag && a?.[first[0]] === first[1]);
+	};
+	return [...before.filter((tag) => !replaced(tag)), ...after];
+}
+
+const isMeta = (name: string) => ([tag, attrs]: HeadTag) => tag === "meta" && attrs?.name === name;
+const tagsOf = (value: unknown): HeadTag[] => (Array.isArray(value) ? value.filter((tag) => Array.isArray(tag) && typeof tag[0] === "string") : []);
+
+/** A page's `<head>` as VitePress resolves it: the site's settings, its locale's over them, and the page's own (`page` is `useData()`'s). `head` is the config's, which the stand-in's site data leaves out. */
+export function pageHead(site: Data, head: unknown, page: Data): PageHead {
+	const locale: Data = site.locales[localeOf(site.locales, page.relativePath)] ?? {};
+	const own = (key: string) => locale[key] ?? site[key];
+	const title = page.title || own("title");
+	const template = page.titleTemplate ?? own("titleTemplate");
+	const after = template === false || template === own("title") ? "" : ` | ${template === true || template === undefined ? own("title") : template}`;
+	const whole = typeof template === "string" && template.includes(":title") ? template.replace(/:title/g, () => title) : title === after.slice(3) ? title : title + after;
+	const front: Data = isPlainObject(page.frontmatter) ? page.frontmatter : {};
+	return {
+		title: whole, description: page.description || own("description"), lang: own("lang"), dir: front.dir || own("dir"),
+		// A page's description is its `description`, so its `head` doesn't say it again.
+		tags: mergeHead(mergeHead(tagsOf(head), tagsOf(locale.head)), tagsOf(front.head).filter((tag) => !isMeta("description")(tag))),
+	};
+}
+
+/** The `<head>`'s HTML. The script that sets dark mode is first, before the page shows, so a dark page doesn't flash white: it reads the choice VitePress saved. */
+export function headHtml({ title, description, tags }: PageHead, appearance: unknown): string {
+	const saved = isPlainObject(appearance) ? appearance.initialValue ?? "auto" : typeof appearance === "string" ? appearance : "auto";
+	const dark = "document.documentElement.classList.add(\"dark\");";
+	const system = "matchMedia(\"(prefers-color-scheme: dark)\").matches";
+	const script = !appearance ? undefined
+		: saved === "force-dark" ? dark
+		: saved === "force-auto" ? `if (${system}) ${dark}`
+		: `(() => { const saved = localStorage.getItem("vitepress-theme-appearance") || ${JSON.stringify(saved)}; if (saved === "dark" || (saved === "auto" && ${system})) ${dark} })();`;
+	const attributes = (attrs: Record<string, unknown> = {}) => Object.entries(attrs).filter(([, v]) => v !== undefined && v !== null && v !== false).map(([k, v]) => (v === true ? ` ${k}` : ` ${k}="${escapeHtml(String(v))}"`)).join("");
+	return [
+		...(tags.some(isMeta("viewport")) ? [] : ["<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"]),
+		`<title>${escapeText(title)}</title>`,
+		...(tags.some(isMeta("description")) ? [] : [`<meta name="description" content="${escapeHtml(description)}">`]),
+		...(script === undefined ? [] : [`<script>${script}</script>`]),
+		...tags.map(([tag, attrs, inside]) => `<${tag}${attributes(attrs)}>${/^(?:meta|link|base)$/i.test(tag) ? "" : `${inside ?? ""}</${tag}>`}`),
+	].join("\n\t");
 }
 
 /** The stand-in for "vitepress". `base` has no slash at its end (on the server it's left off: the build adds it to the URLs in its HTML), and `extension` is how a page's URL ends (`/` or `.html`). */

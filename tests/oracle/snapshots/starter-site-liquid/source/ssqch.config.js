@@ -50,6 +50,13 @@ export default defineConfig(({ env }) => ({
   // Highlight code while building; the layout links /highlight.css.
   markdown: { highlight: true },
 
+  // What a post's front matter needs. Without `date`, a post would take its file's time and go to
+  // the top of the home page, so the build stops and names the file. If you date posts in their
+  // file names (2026-03-14-snacks.md), write `date: "date?"`.
+  schemas: {
+    posts: { fields: { title: "string", date: "date", description: "string?" } },
+  },
+
   // Functions templates can call: {{ post.date | readableDate }}
   filters: {
     readableDate,

@@ -14,9 +14,9 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { BUILTINS } from "../config.ts";
 import type { Config, GeneratedFile } from "../config.ts";
-import { headings } from "../content.ts";
+import { escapeHtml, headings } from "../content.ts";
 import { BuildError, bail, warn, warning } from "../diagnostics.ts";
-import { isInside } from "../paths.ts";
+import { isInside, shown as shownPath } from "../paths.ts";
 import { startReading } from "../plugin-files.ts";
 import { Options } from "./options.ts";
 import { isOutput } from "../dirs.ts";
@@ -24,8 +24,8 @@ import { unreadMarkdown, useVitepressMarkdown, vitepressConfigFile, vitepressFol
 import { debugString } from "./plugin-util.ts";
 import { parseFrontMatter, readText, shownAsUtc } from "../data.ts";
 import { highlightCss } from "../engines/markdown.ts";
-import { codeColors, iconStyles, literal, localeOf, sectionsOf, siteData, standIn, themeComponent } from "./vitepress-client.ts";
-import type { Section } from "./vitepress-client.ts";
+import { codeColors, headHtml, iconStyles, literal, localeOf, mergeHead, pageHead, sectionsOf, siteData, standIn, themeComponent } from "./vitepress-client.ts";
+import type { HeadTag, Section } from "./vitepress-client.ts";
 
 /** A value in an error: a string as Rust's `{:?}` writes it, anything else as JSON. */
 const shown = (v: unknown) => (typeof v === "string" ? debugString(v) : JSON.stringify(v) ?? String(v));
@@ -132,6 +132,8 @@ const THEME_PACKAGES = [/^@vueuse\//, /^@docsearch\//, "mark.js", "minisearch", 
 const HYDRATE = ["load", "idle", "visible"] as const;
 const MARK = (n: number) => `\uE050${n}\uE051`;
 const MARKS = /\uE050(\d+)\uE051/g;
+/** The page's `lang` and `dir`, from `<VitePressHead>` to the `<html>` tag. */
+const HEAD_LANG = /\uE052([^\uE053]*)\uE053([^\uE052]*)\uE052/g;
 
 BUILTINS.set("ssqch/vue", (config: Config, given) => {
 	// `vitepress: true` (0.12) is fromVitepress()'s now.
@@ -175,6 +177,8 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 	const searchable = new Map<string, { locale: string; sections: Section[] }>();
 	const icons = new Set<string>();
 	let site: Record<string, any> = {};
+	// The VitePress config itself, for what `<VitePressHead>` reads: its `head` and the functions that change a page's.
+	let asWritten: Record<string, any> = {};
 	let lastUpdated = false;
 	const localSearch = () => theme && hydrate !== false && site.themeConfig?.search?.provider === "local";
 	const searchFile = (locale: string) => `assets/vue/search-${locale.replace(/\W+/g, "-")}.json`;
@@ -392,6 +396,7 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 			// The theme writes links to pages as `cleanUrls` says, and here `urls` decides where the pages are.
 			site = { ...siteData(siteConfig, config.base || "/"), cleanUrls: config.urls !== "html" };
 			lastUpdated = Boolean(siteConfig.lastUpdated);
+			asWritten = siteConfig;
 			fs.writeFileSync(shim, standIn(site, config.base.replace(/\/$/, ""), config.urls === "html" ? ".html" : "/"));
 			if (theme) {
 				const composables = ["copyCode.js", "codeGroups.js"].map((f) => path.join(path.dirname(vitepressTheme!), "..", "app", "composables", f)).filter((f) => fs.existsSync(f));
@@ -461,11 +466,14 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 	// when the page is written.
 	config.componentRenderers.push((name, value, inputPath, data) => {
 		if (!render) return undefined;
+		// `<VitePressHead />`, `theme: true`'s other part, isn't Vue's to render: it's the config's `head` and the page's.
+		const isHead = theme && name === "VitePressHead" && !Object.hasOwn(globals, name);
 		const pageFile = byPage.get(path.resolve(inputPath))?.[name];
 		const globalName = (globals as Record<string, string>)[name];
 		const file = pageFile ?? (globalName === undefined ? undefined : globalFile(globalName));
 		const id = file === undefined ? undefined : ids.get(file);
-		if (id === undefined) return undefined;
+		if (id === undefined && !isHead) return undefined;
+		const isTheme = theme && file === themeFile;
 		// Props by Vue's names: a `kebab-case` attribute is there in camelCase too, and `class` and
 		// `style` fall through to the component's root element, as Vue does with them.
 		const props = Object.fromEntries(Object.entries(value.props).filter(([k]) => !k.includes("-") && k !== "class" && k !== "style"));
@@ -477,9 +485,8 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 		const params = (data.params as Record<string, unknown> | undefined) ?? routeParams(relativePath, url);
 		// A dynamic route's page is its own path in VitePress (`partners/vehikl.md`), not its file's (`[partnerId].md`).
 		const ownPath = relativePath.includes("[") && url !== "" ? url.replace(/^\//, "").replace(/(^|\/)$/, "$1index.html").replace(/\.html$/, ".md").replace(/^(?!.*\.md$)(.*)$/, "$1.md") : relativePath;
-		const isTheme = theme && file === themeFile;
 		const page: Record<string, unknown> = { relativePath: ownPath, frontmatter: front, params, title: typeof data.title === "string" ? data.title : "" };
-		if (isTheme) {
+		if (isTheme || isHead) {
 			// The theme reads the page's own front matter, as VitePress gives it: `layout: home` is the
 			// theme's, where the cascade's `layout` is ssqch's.
 			// A 404 page that isn't Markdown is VitePress's: the theme's own "page not found".
@@ -488,14 +495,20 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 			// A layout's file (`layout: post.njk`) is ssqch's; the theme would look for a component of that name.
 			if (typeof own.layout === "string" && /\.\w+$/.test(own.layout)) delete own.layout;
 			if (notFound) Object.assign(page, { relativePath: "404.md", isNotFound: true });
-			const about = data.page as { lastModified?: unknown } | undefined;
+			const about = data.page as { lastModified?: unknown; headings?: Array<{ level: number; text: string }> } | undefined;
 			Object.assign(page, {
 				filePath: relativePath, frontmatter: own, headers: [],
-				title: typeof own.title === "string" ? own.title : headings(value.content).find((h) => h.level === 1)?.text ?? "",
-				description: typeof own.description === "string" ? own.description : "",
+				title: typeof own.title === "string" ? own.title : notFound ? "404" : (isHead ? about?.headings ?? [] : headings(value.content)).find((h) => h.level === 1)?.text ?? "",
+				description: typeof own.description === "string" ? own.description : isHead && notFound ? "Not Found" : "",
 				...(own.titleTemplate === undefined ? {} : { titleTemplate: own.titleTemplate }),
 				...(lastUpdated && own.lastUpdated !== false && about?.lastModified instanceof Date ? { lastUpdated: (own.lastUpdated instanceof Date ? own.lastUpdated : about.lastModified).getTime() } : {}),
 			});
+		}
+		if (isHead) {
+			const html = vitepressHead(page, inputPath);
+			html.catch(() => {});
+			pending.push(html);
+			return MARK(pending.length - 1);
 		}
 		// Bindings, as Vue reads them in the page: with its loaders' data, `params` and `frontmatter` in scope.
 		// `page` is `useData()`'s, which a page's script takes (`const { page } = useData()`) and its template reads unwrapped.
@@ -508,7 +521,7 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 		const pageJson = JSON.parse(JSON.stringify(page, (_, v) => (v instanceof Date ? shownAsUtc(v).toISOString() : v)));
 		const html = fill(value.content).then((content) => {
 			if (isTheme && localSearch() && url !== "" && !page.isNotFound && (page.frontmatter as Record<string, unknown>).search !== false) searchable.set(url, { locale: localeOf(site.locales, ownPath), sections: sectionsOf(content, config.base.replace(/\/$/, "") + url) });
-			return render!(id, { ...props, ...attrs }, content, pageJson, icons);
+			return render!(id!, { ...props, ...attrs }, content, pageJson, icons);
 		}).then(
 			(h) => {
 				if (!hydrate) return h;
@@ -526,7 +539,11 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 	config.htmlTransforms.push(["vue", async (content, page) => {
 		if (!content.includes("\uE050")) return content;
 		let out: string;
+		let language: { lang: string; dir: string } | undefined;
 		try { out = await fill(content); } catch (e) { throw e instanceof BuildError ? e : new BuildError(`vuePlugin(): ${page.inputPath}: ${e instanceof Error ? e.message : String(e)}`); }
+		// The page's language, which `<VitePressHead>` knows and the `<html>` before it is where it goes.
+		out = out.replace(HEAD_LANG, (_, lang: string, dir: string) => { language = { lang, dir }; return ""; });
+		if (language) for (const [name, value] of Object.entries(language)) out = out.replace(/<html\b[^>]*>/i, (tag) => (new RegExp(`\\s${name}\\s*=`, "i").test(tag) ? tag : `${tag.slice(0, -1)} ${name}="${value}">`));
 		// The islands' script, once, before the page's end.
 		if (hydrate && out.includes("<ssqch-vue ")) {
 			// The build adds `base` to the HTML's URLs, this one too.
@@ -535,6 +552,25 @@ BUILTINS.set("ssqch/vue", (config: Config, given) => {
 		}
 		return out;
 	}]);
+
+	/** What `<VitePressHead />` becomes on a page (`page` is `useData()`'s), with the config's `transformPageData` and `transformHead` run as VitePress runs them, and the page's language marked for the `<html>` tag. */
+	async function vitepressHead(page: Record<string, unknown>, inputPath: string): Promise<string> {
+		const call = async (name: string, ...args: unknown[]) => {
+			if (typeof asWritten[name] !== "function") return undefined;
+			try { return await asWritten[name](...args); } catch (e) { throw new BuildError(`vuePlugin(): the VitePress config's ${name}() failed for ${shownPath(config.root, inputPath)}: ${e instanceof Error ? e.message : String(e)}`); }
+		};
+		const siteConfig = { root: config.root, srcDir: path.resolve(config.root, config.input), outDir: path.resolve(config.root, config.output), site, userConfig: asWritten, cleanUrls: site.cleanUrls };
+		// Each page its own copy: the site's functions write to it (`pageData.frontmatter.head ??= []`).
+		const pageData: Record<string, any> = structuredClone({ ...page, params: JSON.parse(JSON.stringify(page.params ?? {})) });
+		Object.assign(pageData, await call("transformPageData", pageData, { siteConfig }));
+		const head = pageHead(site, asWritten.head, pageData);
+		const more = await call("transformHead", { page: pageData.relativePath, siteConfig, siteData: site, pageData, title: head.title, description: head.description, head: head.tags, content: "", assets: [] });
+		if (Array.isArray(more)) head.tags = mergeHead(head.tags, more as HeadTag[]);
+		// VitePress writes a tag's address as the config has it, `base` and all; the build adds `base` to the HTML's, so it goes on once.
+		const fromRoot = (value: unknown) => (typeof value === "string" && config.base !== "" && value.startsWith(`${config.base.replace(/\/$/, "")}/`) ? value.slice(config.base.replace(/\/$/, "").length) : value);
+		head.tags = head.tags.map(([tag, attrs, inside]) => [tag, attrs && Object.fromEntries(Object.entries(attrs).map(([k, v]) => [k, k === "href" || k === "src" ? fromRoot(v) : v])), inside]);
+		return `\uE052${escapeHtml(head.lang)}\uE053${escapeHtml(head.dir)}\uE052${headHtml(head, site.appearance)}`;
+	}
 
 	/** `text` with each component's marker replaced by its HTML, again until none are left (one inside another's HTML: a layout component's slot holds the page's). */
 	async function fill(text: string): Promise<string> {

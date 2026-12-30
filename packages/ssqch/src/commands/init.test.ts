@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "../config.ts";
 import { schemaTypes } from "../schema.ts";
-import { DOCS_SCHEMAS, starterFiles } from "./init.ts";
+import { DOCS_SCHEMAS, SITE_SCHEMAS, starterFiles } from "./init.ts";
 
 // The starters' JavaScript type-checks with the `jsconfig.json` init writes, under TypeScript's
 // strict mode, the default from TypeScript 7: the site starter's config failed it (`value`
@@ -34,21 +34,21 @@ test("the starters type-check with the jsconfig.json init writes, strict", () =>
 	}
 });
 
-// The docs starter's `ssqch.d.ts` has its schemas from the start, so a new site's first build
+// Each starter's `ssqch.d.ts` has its schemas from the start, so a new site's first build
 // doesn't say its types are stale: the copy in init.ts is the starter's config, as `ssqch types`
 // writes it.
-test("the docs starter's types have its config's schemas", async () => {
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ssqch-init-docs-"));
+for (const [starter, schemas] of [["site", SITE_SCHEMAS], ["docs", DOCS_SCHEMAS]] as const) test(`the ${starter} starter's types have its config's schemas`, async () => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), `ssqch-init-${starter}-`));
 	// Loading the config moves the process into the site's folder, which Windows won't remove.
 	const cwd = process.cwd();
 	try {
-		for (const [rel, contents] of starterFiles("docs", "jinja")) {
+		for (const [rel, contents] of starterFiles(starter, "jinja")) {
 			fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
 			fs.writeFileSync(path.join(dir, rel), contents);
 		}
 		const config = await loadConfig({ root: dir, env: "development", quiet: true });
-		assert.deepEqual(schemaTypes(config), DOCS_SCHEMAS);
-		assert.ok(fs.readFileSync(path.join(dir, "ssqch.d.ts"), "utf8").includes(`docs: ${DOCS_SCHEMAS[0][1]};`));
+		assert.deepEqual(schemaTypes(config), schemas);
+		assert.ok(fs.readFileSync(path.join(dir, "ssqch.d.ts"), "utf8").includes(`${schemas[0][0]}: ${schemas[0][1]};`));
 	} finally {
 		process.chdir(cwd);
 		fs.rmSync(dir, { recursive: true, force: true });

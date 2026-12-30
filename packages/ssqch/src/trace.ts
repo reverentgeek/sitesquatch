@@ -17,7 +17,7 @@ import type { Config, Dirs } from "./config.ts";
 import type { Data } from "./data.ts";
 import { getPath, shownAsUtc, shownTime } from "./data.ts";
 import { bail } from "./diagnostics.ts";
-import { comparePaths, compareText, realPath, shown } from "./paths.ts";
+import { comparePaths, compareText, inputPathOf, realPath, shown } from "./paths.ts";
 import { charCount, firstChars, jsString, padEnd, prettyJson, quoted, toJsonValue } from "./quote.ts";
 
 /** One level of the cascade that set a field: what to call it, and the value it gave. */
@@ -137,7 +137,7 @@ export async function trace(config: Config, target: string): Promise<Trace | Ski
 	}
 	return {
 		url: page.url,
-		inputPath: shown(dirs.root, page.input),
+		inputPath: inputPathOf(dirs.root, dirs.input, page.input).replace(/^\.\//, ""),
 		outputPath: page.output === null ? null : shown(dirs.root, page.output),
 		engines: page.engines,
 		layouts: page.layouts,

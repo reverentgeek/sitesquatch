@@ -86,6 +86,41 @@ test("a_vitepress_theme_that_extends_the_default_works_under_a_base", needsVitep
 	assert.ok(fs.existsSync(path.join(dir, "_site/logo.svg")));
 });
 
+// The Pinia rerun on 0.24.1: scout's draft had none of the config's 13 head tags, one description for
+// every page, and `en-US` on the Chinese ones.
+test("vitepress_head_writes_what_the_config_says", needsVitepress, () => {
+	const layout = "<!DOCTYPE html>\n<html>\n<head>\n\t<meta charset=\"utf-8\">\n\t<VitePressHead />\n</head>\n<body><VitePressTheme>{{ content | safe }}</VitePressTheme></body></html>\n";
+	const dir = vitepressSite("vitepress-head", {
+		"src/_includes/vitepress.njk": layout,
+		".vitepress/config.ts": "export default { title: \"Trail Guide\", description: \"Into the \\\"Mild\\\"\", appearance: \"dark\",\n  head: [[\"link\", { rel: \"icon\", href: \"/cone.svg\" }], [\"meta\", { property: \"og:type\", content: \"website\" }], [\"script\", { defer: true, src: \"https://trail.example/count.js\" }], [\"script\", {}, \"let cones = 1 < 2;\"]],\n  locales: { root: { label: \"English\" }, fr: { label: \"Français\", lang: \"fr-FR\", description: \"Au vert\", head: [[\"meta\", { property: \"og:type\", content: \"article\" }]] } },\n  transformPageData(page) { page.frontmatter.head ??= []; page.frontmatter.head.push([\"link\", { rel: \"canonical\", href: `https://trail.example/${page.relativePath}` }]); },\n  transformHead: async ({ title }) => [[\"meta\", { property: \"og:title\", content: title }]],\n};\n",
+		"src/index.md": "---\nlayout: home\ntitleTemplate: Snacks & Maps\n---\n",
+		"src/guide/old-growth.md": "---\ndescription: Moss\nhead:\n  - [meta, { name: robots, content: noindex }]\n---\n# Old Growth\n",
+		"src/fr/index.md": "# Sentier\n",
+	});
+	const r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok && !r.log.includes("warn"), r.log);
+	const head = (file) => read(dir, `_site/${file}`).split("</head>")[0];
+	const cedar = head("guide/cedar.html");
+	for (const part of ["<html lang=\"en-US\" dir=\"ltr\">", "<title>Cedar | Trail Guide</title>", "<meta name=\"description\" content=\"Into the &quot;Mild&quot;\">", "name=\"viewport\"", "|| \"dark\";", "<link rel=\"icon\" href=\"/cone.svg\">", "<meta property=\"og:type\" content=\"website\">", "<script defer src=\"https://trail.example/count.js\"></script>", "<script>let cones = 1 < 2;</script>", "<link rel=\"canonical\" href=\"https://trail.example/guide/cedar.md\">", "<meta property=\"og:title\" content=\"Cedar | Trail Guide\">"]) assert.ok(cedar.includes(part), `${part}\n${cedar}`);
+	// Each page's tags are its own: a function that adds one to a page doesn't add it to the next.
+	for (const file of ["guide/cedar.html", "guide/old-growth.html", "index.html", "fr/index.html", "404.html"]) assert.equal(head(file).split("rel=\"canonical\"").length, 2, `${file}\n${head(file)}`);
+	const moss = head("guide/old-growth.html");
+	assert.ok(moss.includes("content=\"Moss\"") && moss.includes("<meta name=\"robots\" content=\"noindex\">"), moss);
+	assert.ok(head("index.html").includes("<title>Trail Guide | Snacks &amp; Maps</title>"), head("index.html"));
+	const fr = head("fr/index.html");
+	assert.ok(fr.includes("<html lang=\"fr-FR\" dir=\"ltr\">") && fr.includes("content=\"Au vert\"") && fr.includes("content=\"article\"") && !fr.includes("content=\"website\""), fr);
+	assert.ok(head("404.html").includes("<title>404 | Trail Guide</title>") && head("404.html").includes("content=\"Not Found\""), head("404.html"));
+	assert.ok(!/[\uE050-\uE053]/.test(read(dir, "_site/index.html")));
+	// A language the layout writes itself is kept, `base` goes on once, and `appearance: false` has no script.
+	write(dir, { "src/_includes/vitepress.njk": layout.replace("<html>", "<html lang=\"en-GB\">"), "ssqch.config.js": config("{ theme: true }", "base: \"/trails/\", "), ".vitepress/config.ts": "export default { appearance: false, head: [[\"link\", { rel: \"icon\", href: \"/trails/cone.svg\" }]] };\n" });
+	assert.ok(ssqch(["build", "--root", dir]).ok);
+	const kept = head("guide/cedar.html");
+	assert.ok(kept.includes("<html lang=\"en-GB\" dir=\"ltr\">") && kept.includes("href=\"/trails/cone.svg\"") && !kept.includes("<script>"), kept);
+	write(dir, { ".vitepress/config.ts": "export default { transformHead() { throw new Error(\"a pine cone in the works\"); } };\n" });
+	const broken = ssqch(["build", "--root", dir]);
+	assert.ok(!broken.ok && /the VitePress config's transformHead\(\) failed for src\/[^:]+: a pine cone in the works/.test(broken.log), broken.log);
+});
+
 test("serve_rebuilds_when_the_vitepress_theme_changes", needsVitepress, async () => {
 	const dir = vitepressSite("vitepress-theme-serve");
 	const log = path.join(tempDir("vitepress-theme-serve-log"), "serve.log");
