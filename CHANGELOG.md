@@ -9,6 +9,29 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## Unreleased
+
+### Fixed
+
+- `ssqch baseline` no longer breaks a pnpm project's `node_modules`. A command that used `pnpm run`
+  could leave your packages linked into a copy that `baseline` had deleted, until you ran
+  `pnpm install` again. Each build now gets its own copy of the install.
+- The blog starter fits on a phone. Long lines of code and wide tables scroll by themselves, where
+  they used to make the whole page scroll sideways. To fix a blog you've already started, add
+  `pre, table { overflow-x: auto; }` and `table { display: block; }` to the styles in its layout.
+- `minifyPlugin()` leaves hydrated Vue and React components as they were rendered. It used to remove
+  the comments and whitespace that hydration checks, and only the browser's console said so.
+- With `fromVitepress()`, a component whose tag runs over several lines is read as one tag. It used
+  to be wrapped in a paragraph, and a hydrated one showed twice.
+- `ssqch serve` no longer rebuilds forever when your config loads Vite's config.
+
+### Added
+
+- `ssqch scout` lists the Hugo pages with an `expiryDate`, a `publishDate`, or a date in the future,
+  and says how many Hugo is holding back today. ssqch builds those pages, so the
+  [Hugo trailhead](site/src/docs/trailheads/from-hugo.md#expired-and-scheduled-pages) now shows how
+  to keep them offline.
+
 ## 0.23.2 - 2026-12-26
 
 ### Changed
