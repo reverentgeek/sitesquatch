@@ -325,7 +325,8 @@ test("docs_explain_what_migrations_asked_about", async () => {
 test("docs_name_the_topics_with_the_words_when_no_name_has_them", async () => {
 	const r = await docs("release tags");
 	assert.ok(!r.ok && r.log.includes('no tracks of "release tags" in the docs; its words are in "Templates and data"'), r.log);
-	assert.deepEqual((await json("release tags")).topics, ["Templates and data", "known gaps", "Configuring a site"]);
+	// DELIBERATE (0.24): "Configuring a site" was third for a "not released yet" note, gone with the release.
+	assert.deepEqual((await json("release tags")).topics, ["Templates and data", "known gaps", "Choose colors and languages for code"]);
 	assert.deepEqual((await json("pinecone counter")).topics, []);
 	assert.deepEqual((await json("redirect environment")).topics, []);
 	assert.deepEqual((await json("feeds and things zzq")).topics, []);
