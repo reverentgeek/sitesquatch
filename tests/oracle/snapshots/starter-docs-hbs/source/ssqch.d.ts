@@ -333,6 +333,8 @@ declare module "ssqch" {
 		lastModified?: "git" | "file" | false;
 		/** The date of a page with no date of its own (in its data or its file name): `"git"` for the last commit that changed its file, the same in every checkout, or `"file"` (the default) for the file's modification time, which is when the checkout wrote it. Either way it sorts after the dated pages, by path. Needs the full history in CI (`fetch-depth: 0`). */
 		dateFallback?: "git" | "file";
+		/** Leave a page whose `date` is still to come out of production builds until then, as its `publishDate` would. A `publishDate` of its own decides instead. Default `false`, or `true` with `fromHugo()` and `fromJekyll()`, since Hugo and Jekyll do it. */
+		holdFutureDates?: boolean;
 		/** The time zone the site's own JavaScript runs in, as an IANA name (`"UTC"`, `"America/New_York"`): `Date`'s local methods and libraries like luxon and date-fns, in data files, filters, hooks and Edge templates, so a laptop and CI build the same pages. A date written without a time (`date: 2026-11-02`) is midnight in this zone, so it's that day by `Date`'s local methods, and ssqch's own date filters and the sitemap print its written day in every zone; a date with a time they print in UTC. Default: the machine's. The config's own top-level code runs before it applies. */
 		timeZone?: string;
 		/** A page's URL when it has no `permalink`: `"folders"` (the default) writes `guide/intro.md` as `/guide/intro/` (`guide/intro/index.html`), `"html"` as `/guide/intro.html`. An index page is its folder either way (`guide/index.md` is `/guide/`). (`"html"` is VitePress without `cleanUrls`, Hugo's `uglyURLs` and Docusaurus's `trailingSlash: false`.) */
@@ -688,6 +690,8 @@ declare module "ssqch/vue" {
 		hydrate?: false | "load" | "idle" | "visible";
 		/** Where the components' styles go: a path like `"/assets/vue.css"` (the default), for the layout to link, or `false`. */
 		css?: string | false;
+		/** Render the site's VitePress theme (its `.vitepress/theme`, or VitePress's default theme): in a layout, `<VitePressTheme>{{ content | safe }}</VitePressTheme>` is the theme around the page, with the nav, sidebar and the rest of `.vitepress/config`. Needs `fromVitepress()`. Default `false`. */
+		theme?: boolean;
 		/** Vite's options to add (`resolve.alias`, more `plugins`), as a Vite config has them. */
 		vite?: Record<string, unknown>;
 	}

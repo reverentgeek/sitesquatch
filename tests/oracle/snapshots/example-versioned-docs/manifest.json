@@ -1,5 +1,5 @@
 {
-  "version": "0.21.0",
+  "version": "0.23.2",
   "ok": true,
   "report": {
     "schemaVersion": 1,
@@ -20,6 +20,9 @@
     },
     "removed": 0,
     "drafts": 0,
+    "scheduled": 0,
+    "expired": 0,
+    "nextChange": null,
     "written": [
       "blog/hello-1-0/index.html",
       "blog/index.html",
