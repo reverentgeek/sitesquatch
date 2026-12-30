@@ -102,8 +102,8 @@ export interface Config {
 	/** The folders as the config gives them: `input` and `output` from the root, the rest from the input folder. */
 	input: string;
 	output: string;
-	/** A check's clean build (`SSQCH_CHECK_REBUILDS`): the output the server serves, from the root, left out of the input as the output is. */
-	servedOutput?: string;
+	/** The config's output, from the root, when this build writes elsewhere (`--output`, or a check's clean build under `SSQCH_CHECK_REBUILDS`): left out of the input as the output is. */
+	configuredOutput?: string;
 	includes: string;
 	layouts: string | null;
 	data: string;
@@ -178,6 +178,10 @@ export interface Config {
 	markdownGiven: Set<string>;
 	/** With fromVitepress(): vuePlugin() gives components VitePress's `useData()`, `@theme/` and data loaders. */
 	vitepress: boolean;
+	/** vuePlugin() is on, which reads the VitePress config. */
+	vitepressRead?: boolean;
+	/** The delimiters around a heading's attributes (`%{#id}%`), when the VitePress config has its own (`markdown.attrs`). */
+	vitepressAttrs?: [left: string, right: string];
 	/** Plugins that render a component tag the site has no template for (`vuePlugin()`): its HTML, or `undefined` for one it doesn't know. Asked in order, after `_includes/components/`. */
 	componentRenderers: Array<(name: string, value: { name: string; props: Record<string, unknown>; content: string; attrs: string; bindings: Record<string, string> }, inputPath: string, data: Data) => string | undefined>;
 	engines: Map<string, EngineFn>;
@@ -340,9 +344,12 @@ export async function loadConfig(options: ConfigOptions): Promise<Config> {
 			applyToml(config, toml);
 		}
 	}
-	if (options.output !== undefined) config.output = options.output;
+	if (options.output !== undefined) {
+		config.configuredOutput = config.output;
+		config.output = options.output;
+	}
 	if (options.checkOutput !== undefined) {
-		config.servedOutput = config.output;
+		config.configuredOutput = config.output;
 		config.output = options.checkOutput;
 	}
 	if (options.base !== undefined) {

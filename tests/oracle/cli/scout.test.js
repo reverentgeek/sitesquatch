@@ -439,3 +439,11 @@ test("scout_suggests_git_dates_for_undated_pages", () => {
 	report = JSON.parse(ssqch(["scout", "--format", "json", dir]).stdout);
 	assert.ok(!report.todo.some((t) => t.code === "undated-pages") && report.done.some((t) => t.code === "undated-pages"), JSON.stringify(report));
 });
+
+// PaperMod's move (2026-12-30): the build installs ssqch's `fetch` before it reads the config, and scout didn't.
+test("scout_reads_a_config_that_fetches_with_a_cache", () => {
+	const dir = tempDir("scout-fetch");
+	write(dir, { "hugo.toml": "title = \"Trails\"\n", "content/a.md": "# A\n", "ssqch.config.js": "// Nothing answers there: only Node's own fetch minds the option.\nawait fetch(\"http://127.0.0.1:1/\", { cache: \"30d\" }).catch((e) => { if (e.message.includes(\"accepted type\")) throw e; });\nexport default {};\n" });
+	const r = ssqch(["scout", dir, "--format", "json"]);
+	assert.equal(JSON.parse(r.stdout).configError, null, r.stdout);
+});

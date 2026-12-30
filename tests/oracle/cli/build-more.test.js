@@ -500,3 +500,57 @@ test("errors_on_a_paginated_page_name_the_item", () => {
 	r = ssqch(["build", "--root", dir, "-q"]);
 	assert.ok(!r.ok && r.log.includes("in snack.jinja: computed.cents (item 2 of snacks, \"Moss Mix\"): "), r.log);
 });
+
+// PaperMod's move (2026-12-30): each page was left to the other to report, so neither was, and the
+// build passed without them.
+test("pages_that_fail_only_for_each_other_fail_the_build", () => {
+	const dir = tempDir("read-each-other");
+	write(dir, {
+		"ssqch.config.js": "export default { filters: { other(name) { return this.data.collections.all.find((p) => p.data.title === name).templateContent.length; } } };\n",
+		"a.jinja": "---\ntitle: a\n---\n{{ \"b\" | other }}\n",
+		"b.jinja": "---\ntitle: b\n---\n{{ \"a\" | other }}\n",
+		"c.md": "hi\n",
+	});
+	const r = ssqch(["build", "--root", dir]);
+	assert.ok(!r.ok && r.log.includes("a.jinja") && r.log.includes("b.jinja") && r.log.includes("other"), r.log);
+	// One that fails on its own is still one error, however many pages show it.
+	write(dir, { "a.jinja": "---\ntitle: a\n---\n{{ 1 | bigfoot }}\n", "ssqch.config.js": read(dir, "ssqch.config.js").replace("filters: {", "filters: { bigfoot() { throw new Error(\"a pine cone in the works\"); },") });
+	const one = ssqch(["build", "--root", dir]);
+	assert.ok(!one.ok && one.log.includes("error: 1 error(s)") && one.log.includes("rendering a.jinja") && !one.log.includes("b.jinja"), one.log);
+});
+
+// Pinia's move (2026-12-30): with the root as the input folder, `--output` made the config's own
+// output input, and the next build read the other folder.
+test("a_build_elsewhere_doesnt_read_other_builds_as_pages", () => {
+	const dir = tempDir("output-elsewhere");
+	write(dir, { "ssqch.config.js": "import { llmsPlugin } from \"ssqch/llms\";\nexport default { dirs: { input: \".\", output: \"dist\" }, plugins: [llmsPlugin({ title: \"Trails\", description: \"Into the Mild\" })] };\n", "a.md": "# A\n" });
+	const build = (...more) => {
+		const r = ssqch(["build", "--root", dir, ...more]);
+		assert.ok(r.ok, r.log);
+		return [/Pages\s+(\d+) written/.exec(r.log)[1], r.log];
+	};
+	assert.equal(build()[0], "1");
+	assert.ok(exists(dir, "dist/a/index.md"), "a Markdown copy, which would be a page");
+	assert.equal(build("--output", "dist-before")[0], "1");
+	const [pages, log] = build();
+	assert.equal(pages, "1", log);
+	assert.ok(log.includes("note: dist-before: left out 2 files an earlier build wrote there."), log);
+	// A page of the site's own in that folder is one, and the note goes with the folder.
+	write(dir, { "dist-before/notes.md": "Mine.\n" });
+	assert.equal(build()[0], "2");
+	fs.rmSync(path.join(dir, "dist-before"), { recursive: true });
+	const [after, quiet] = build();
+	assert.ok(after === "1" && !quiet.includes("left out"), quiet);
+});
+
+test("a_languages_own_404_page_isnt_in_the_sitemap", () => {
+	const dir = tempDir("locale-404");
+	const page = (url, more = "") => `---\npermalink: ${url}\n${more}---\nLost.\n`;
+	write(dir, {
+		"ssqch.config.js": "import { sitemapPlugin } from \"ssqch/sitemap\";\nexport default { locales: [\"en\", \"fr\"], plugins: [sitemapPlugin({ url: \"https://trail.example\" })] };\n",
+		"404.md": page("/404.html"), "fr.md": page("/fr/404.html"), "fa.md": page("/fa/404/", "lang: fa\n"), "errors.md": page("/errors/404/"),
+	});
+	const r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok, r.log);
+	assert.deepEqual([...read(dir, "_site/sitemap.xml").matchAll(/<loc>([^<]*)/g)].map((m) => m[1]), ["https://trail.example/errors/404/"]);
+});

@@ -35,6 +35,35 @@ export function vitepressSlug(text: string): string {
 		.toLowerCase();
 }
 
+/** The settings in a VitePress config that decide heading ids, in its text (scout, and the build's warning). */
+export const VITEPRESS_IDS = {
+	slugify: /\banchor\s*:\s*\{[^}]*\bslugify\b/,
+	attrs: /\battrs\s*:\s*\{[^}]*\b(?:leftDelimiter|rightDelimiter|disable)\b/,
+};
+
+/**
+ * Headings' attributes with the site's own delimiters (`## Moss %{#moss}%`), as ssqch's `{#moss}`.
+ * What's in plain braces at the end of a heading is text there, so its brace is written as an entity.
+ */
+export function vitepressAttributes(source: string, [left, right]: readonly [string, string]): string {
+	const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	const attributes = new RegExp(`${literal(left)}((?:(?!${literal(left)}).)*?)${literal(right)}(\\s*#*\\s*)$`);
+	const lines = source.split("\n");
+	let fence: string | undefined;
+	return lines.map((line, i) => {
+		const mark = FENCE.exec(line)?.[2];
+		if (fence !== undefined) {
+			if (mark && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = undefined;
+			return line;
+		}
+		if (mark) { fence = mark; return line; }
+		const underlined = line.trim() !== "" && /^ {0,3}(?:=+|-+)\s*$/.test(lines[i + 1] ?? "");
+		if (!underlined && !/^ {0,3}#{1,6}\s/.test(line)) return line;
+		if (attributes.test(line)) return line.replace(attributes, "{$1}$2");
+		return line.replace(/\{([^{}]*\}\s*#*\s*)$/, "&#123;$1");
+	}).join("\n");
+}
+
 const FENCE = /^(\s*)(`{3,}|~{3,})/;
 
 /** Vue's parts of a page, out before ssqch reads it: what's inside fences stays as written. */

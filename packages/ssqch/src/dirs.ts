@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Config } from "./config.ts";
-import { slashes } from "./paths.ts";
+import { realPath, slashes } from "./paths.ts";
 
 /** Config file names looked for in the project root, in order. */
 export const CONFIG_FILES = ["ssqch.config.js", "ssqch.config.mjs", "ssqch.config.cjs", "ssqch.config.ts", "ssqch.config.mts"];
@@ -29,6 +29,44 @@ export function dirsOf(config: Config): Dirs {
 		layouts: path.resolve(input, config.layouts ?? config.includes),
 		data: path.resolve(input, config.data),
 	};
+}
+
+/**
+ * Where the build records the files it wrote and copied, from the output folder, so a later
+ * build with `leaveNoTrace` knows which ones are its own.
+ */
+export const OUTPUT_LIST = ".cache/ssqch/output-files.json";
+
+/**
+ * The files earlier builds wrote into folders other than this build's output (`ssqch build
+ * --output dist-before`), by their real path, with the folder as it was given. With the project's
+ * root as the input folder, they'd be read as pages.
+ */
+export function builtBefore(config: Config): Map<string, string> {
+	const found = new Map<string, string>();
+	let list: any;
+	try {
+		const text = fs.readFileSync(path.join(config.root, OUTPUT_LIST), "utf8");
+		// Usually every build went to one folder: seen in the text, without parsing a big site's list.
+		if (text.startsWith(`{\n  "output": ${JSON.stringify(shownOutput(config))},`) && !text.includes("\n  \"outputs\": {")) return found;
+		list = JSON.parse(text);
+	} catch { return found; }
+	if (list === null || typeof list !== "object") return found;
+	const current = realPath(path.resolve(config.root, config.output));
+	const add = (output: unknown, files: unknown) => {
+		if (typeof output !== "string" || !Array.isArray(files)) return;
+		const folder = realPath(path.resolve(config.root, output));
+		if (folder !== current) for (const f of files) if (typeof f === "string") found.set(path.join(folder, f), output);
+	};
+	add(list.output, list.files);
+	if (list.outputs !== null && typeof list.outputs === "object") for (const [output, entry] of Object.entries(list.outputs)) add(output, (entry as { files?: unknown } | null)?.files);
+	return found;
+}
+
+/** Whether `dir` is where this build writes, or where the config says builds do (`--output` names another for one build). */
+export function isOutput(config: Config, dir: string): boolean {
+	const at = path.resolve(dir);
+	return at === path.resolve(config.root, config.output) || (config.configuredOutput !== undefined && at === path.resolve(config.root, config.configuredOutput));
 }
 
 /**

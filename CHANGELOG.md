@@ -9,6 +9,24 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## Unreleased
+
+### Fixed
+
+- A build no longer passes with pages missing. When two pages read each other's `templateContent`
+  and both failed, each was left for the other to report, so neither was. The build now fails and
+  names them.
+- `ssqch build --output dist-before` no longer reads the config's own output folder as pages when
+  the project's root is the input folder, and later builds leave out what it wrote. A note says how
+  many files were left out of which folder.
+- A VitePress site keeps its own heading ids. `vuePlugin()` with `fromVitepress()` now uses
+  `markdown.anchor.slugify` and `markdown.attrs` from the site's VitePress config, so links to its
+  sections still work. When the config can't be read, the build warns about it, and `ssqch scout`
+  lists both settings.
+- `ssqch scout` reads a config that calls `fetch` with a `cache` time, as a build does.
+- `sitemapPlugin()` and `llmsPlugin()` leave out a language's own 404 page (`/fr/404.html`), as they
+  do the site's.
+
 ## 0.24.0 - 2026-12-30
 
 ### Breaking

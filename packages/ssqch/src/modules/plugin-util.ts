@@ -28,3 +28,16 @@ export function isoDay(given: Date): string {
 	const d = shownAsUtc(given);
 	return `${String(d.getUTCFullYear()).padStart(4, "0")}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
 }
+
+/**
+ * Whether a page is a "not found" page: `/404.html` or `/404/`, or a language's own under its
+ * folder (`/fr/404.html`), by the page's `lang` or the config's `locales`. A page elsewhere
+ * that's named 404 (`/errors/404/`) is a page like any other.
+ */
+export function isNotFoundPage(url: string, lang: unknown, locales: string[] | undefined): boolean {
+	const m = /^(?:\/([^/]+))?\/404(?:\.html|\/)$/.exec(url);
+	if (!m) return false;
+	if (m[1] === undefined) return true;
+	const folder = m[1].toLowerCase();
+	return (typeof lang === "string" && lang.toLowerCase() === folder) || (locales?.some((l) => l.toLowerCase() === folder) ?? false);
+}

@@ -18,6 +18,8 @@ import { aboutToBlock, progressed } from "./activity.ts";
 import { rewriteBase } from "./base.ts";
 import type { Config, Dirs, GeneratedFile, GeneratorSite, Hook, PageSummary } from "./config.ts";
 import { shownDir, shownOutput } from "./config.ts";
+import { OUTPUT_LIST } from "./dirs.ts";
+export { OUTPUT_LIST } from "./dirs.ts";
 import type { Data } from "./data.ts";
 import { sourceDateEpoch, STATIC_DATA_EXTENSIONS } from "./data.ts";
 import { renderComponents } from "./components.ts";
@@ -633,8 +635,10 @@ class Renderer {
 	private errors: Array<{ error: unknown; phase: number }> = [];
 	/** Errors that came from rendering a page's own body (not its layouts or what follows). */
 	private bodyErrors = new WeakSet<object>();
-	/** Set when a body that another page asked for failed to render: the page that asked fails too, and only for that. */
-	private borrowedFailure = false;
+	/** The page whose body failed when another asked for it: the page that asked fails too, and only for that. */
+	private borrowedFailure: Page | undefined;
+	/** Pages skipped for a body they borrowed, to report after all when that body's own page renders. */
+	private skipped: Array<{ error: unknown; phase: number; from: Page }> = [];
 	private pending = new Set<Promise<void>>();
 	private waiters: Array<() => void> = [];
 	private folders = new Map<string, Promise<unknown>>();
@@ -791,8 +795,9 @@ class Renderer {
 			try { out = this.body(page); } finally { if (now && was) now.data = was; this.reader = reader; }
 		} catch (e) {
 			this.bodies.delete(page.index);
-			// That page's own turn reports this; the page that asked isn't a second error.
-			this.borrowedFailure = true;
+			// That page's own turn reports this; the page that asked isn't a second error. (The
+			// first page to fail: one that only passes the failure on isn't the one that reports it.)
+			this.borrowedFailure ??= page;
 			throw e;
 		} finally {
 			markdownRendering(before);
@@ -878,8 +883,9 @@ class Renderer {
 	};
 
 	private async renderEach(pages: Page[], late: Set<Page>): Promise<void> {
+		const failed = new Set<Page>();
 		for (const page of pages) {
-			this.borrowedFailure = false;
+			this.borrowedFailure = undefined;
 			// Markdown's warnings (a site's highlighter that failed) name the page.
 			markdownRendering(this.site.display(page.tpl.input));
 			// What a slow call was working on (src/profile.ts): pages render one at a time.
@@ -888,11 +894,15 @@ class Renderer {
 			try {
 				await renderingAs({ data: page.data, pageAt: this.pageAt }, () => this.render(page));
 			} catch (e) {
-				// A page that failed because a body it shows failed isn't reported: that body's page is.
-				if (this.borrowedFailure) continue;
 				const error = e instanceof BuildError || e instanceof Diagnostics ? e : internal(e, page.tpl.rel);
 				const inBody = typeof e === "object" && e !== null && this.bodyErrors.has(e);
-				this.errors.push({ error, phase: inBody ? (late.has(page) ? 1 : 0) : 2 });
+				const phase = inBody ? (late.has(page) ? 1 : 0) : 2;
+				// A page that failed because a body it shows failed isn't reported: that body's page is.
+				if (this.borrowedFailure) this.skipped.push({ error, phase, from: this.borrowedFailure });
+				else {
+					failed.add(page);
+					this.errors.push({ error, phase });
+				}
 			} finally {
 				this.rendering = undefined;
 			}
@@ -901,6 +911,9 @@ class Renderer {
 		this.site.profile.at = undefined;
 		await Promise.all(this.pending);
 		if (this.writeError !== undefined) this.errors.push({ error: this.writeError, phase: 2 });
+		// Two pages that read each other: a body can fail for the page that asks and not in its own
+		// turn. Nobody reported those, and the build passed with the pages missing (PaperMod's move).
+		for (const { error, phase, from } of this.skipped) if (!failed.has(from)) this.errors.push({ error, phase });
 		if (this.errors.length) {
 			const first = Math.min(...this.errors.map((f) => f.phase));
 			throw errorsTogether(this.errors.filter((f) => f.phase === first).map((f) => f.error));
@@ -1761,12 +1774,6 @@ async function passthroughCopy(config: Config, dirs: Dirs, extra: CopyJob[], gen
 }
 
 // ---- leave no trace --------------------------------------------------------------------------
-
-/**
- * Where the build records the files it wrote and copied, from the output folder, so a later
- * build with `leaveNoTrace` knows which ones are its own.
- */
-export const OUTPUT_LIST = ".cache/ssqch/output-files.json";
 
 /** A file's identity, size and modification time as it left the staging folder. A rename keeps these. */
 function pageWriteMark(stat: fs.BigIntStats): string {
