@@ -142,6 +142,16 @@ test("a_missing_value_reaches_a_function_as_null", () => {
 	assert.equal(liquid.render("{{ nope | show }} {{ \"x\" | two: nope }} {{ \"x\" | two }}", {}, site.ctx("page.liquid")), "null x+null x+B");
 });
 
+test("sizes_count_characters_and_expressions_test_truth", async () => {
+	const site = testSite({ "_includes/nav.liquid": "nav" });
+	const liquid = liquidEngine(site.env);
+	const data = { print: "a😀b", trails: [{ name: "Cedar", open: true }, { name: "Old Growth", open: false }, { name: "Stump", open: 0 }] };
+	const render = (source: string) => liquid.render(source, data, site.ctx("page.liquid"));
+	assert.equal(render("{{ print | size }}|{{ print.size }}|{{ 'café' | size }}"), "3|3|4");
+	// 0 is true in Liquid. With liquidjs 10.31.0, a bare name found nothing here.
+	assert.equal(render("{{ trails | where_exp: 't', 't.open' | map: 'name' | join: ',' }}|{{ trails | reject_exp: 't', 't.open' | map: 'name' | join: ',' }}"), "Cedar,Stump|Old Growth");
+});
+
 test("the_smaller_filters_give_0_7s_output", async () => {
 	const site = testSite({ "_includes/nav.liquid": "nav" });
 	const liquid = liquidEngine(site.env);
