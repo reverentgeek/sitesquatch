@@ -1660,3 +1660,16 @@ test("images_in_a_passthrough_folder_are_found", () => {
 	assert.ok(r.log.includes("image not found: /media/gone.png (in ./src/index.md; looked for ./src/media/gone.png and ./static/media/gone.png)"), r.log);
 	assert.ok(!r.log.includes("not found: /media/cone.png"), r.log);
 });
+
+// Added after 0.24.2, from the 2026-12-30 runs: `footnotes` gets a list, and the hook was skipped
+// for anything but an object, so the build stopped with "no template for `hooks/footnotes`".
+test("a_plugins_footnotes_hook_gets_the_list_of_notes", () => {
+	const dir = tempDir("footnotes-hook");
+	write(dir, {
+		"ssqch.config.js": "export default { dirs: { input: \"src\", output: \"dist\" }, plugins: [{ name: \"notes\", markdown: { hooks: { footnotes: (notes) => `<aside>${notes.map((n) => n.label + n.content.trim()).join(\"\")}</aside>` } } }] };\n",
+		"src/index.md": "Pine[^a].\n\n[^a]: Tall.\n",
+	});
+	const r = ssqch(["build", "--root", dir, "-q"]);
+	assert.ok(r.ok, r.log);
+	assert.ok(read(dir, "dist/index.html").includes("<aside>a<p>Tall.</p></aside>"), read(dir, "dist/index.html"));
+});

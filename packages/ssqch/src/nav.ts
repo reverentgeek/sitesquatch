@@ -3,7 +3,7 @@
 //
 // A tree is a list of entries, each an object with `title`, `url` (optional, for a section
 // heading) and children under `children`, `items` or `pages`.
-import { isPlainObject } from "./data.ts";
+import { isPlainObject, setOwn } from "./data.ts";
 import type { Data } from "./data.ts";
 import { compareText } from "./paths.ts";
 
@@ -20,6 +20,23 @@ function children(entry: Entry): [string, Entry[]] | undefined {
 		if (Array.isArray(list) && list.length > 0) return [key, list];
 	}
 	return undefined;
+}
+
+/**
+ * A copy of an entry, without the keys in `leave`. A collection's items are entries too, and their
+ * `templateContent` is a getter that renders the page: it's copied as a getter, not read. Reading
+ * it stopped a build whose Markdown engine is async, for a template that only asked for the next
+ * page's title (the ArchivesSpace docs' move).
+ */
+function copyOf(entry: Data, leave: readonly string[] = []): Data {
+	const out: Data = {};
+	for (const key of Object.keys(entry)) {
+		if (leave.includes(key)) continue;
+		const get = Object.getOwnPropertyDescriptor(entry, key)?.get;
+		if (get === undefined) setOwn(out, key, entry[key]);
+		else Object.defineProperty(out, key, { get: () => get.call(entry), set: (value) => setOwn(out, key, value), enumerable: true, configurable: true });
+	}
+	return out;
 }
 
 /** An entry's `url`, if it is a string. */
@@ -113,7 +130,7 @@ function markPaths(level: Entry[], paths: number[][]): Entry[] {
 		const here = paths.filter((p) => p[0] === i).map((p) => p.slice(1));
 		const current = here.some((p) => p.length === 0);
 		const below = here.filter((p) => p.length > 0);
-		const map: Data = { ...entry };
+		const map = copyOf(entry);
 		if (below.length > 0) {
 			const kids = children(entry);
 			if (kids) map[kids[0]] = markPaths(kids[1], below);
@@ -170,7 +187,7 @@ export function breadcrumbsOf(nav: unknown, url: string): Entry[] {
 /** An entry marked, and whether it or something below it is the current page. */
 function mark(entry: Entry, url: string): [Entry, boolean] {
 	if (!isPlainObject(entry)) return [entry, false];
-	const out: Data = { ...entry };
+	const out = copyOf(entry);
 	const own = urlOf(entry);
 	const current = own !== undefined && sameUrl(own, url);
 	let ancestor = false;
@@ -209,7 +226,7 @@ export function pager(entries: Entry[], url: string): { previous: Entry; next: E
 
 function withoutChildren(e: Entry): Entry {
 	if (!isPlainObject(e)) return e;
-	return Object.fromEntries(Object.entries(e).filter(([k]) => !CHILD_KEYS.includes(k)));
+	return copyOf(e, CHILD_KEYS);
 }
 
 /** The entries from the top of the tree down to the current page. */

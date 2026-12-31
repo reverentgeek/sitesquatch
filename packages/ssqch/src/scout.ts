@@ -2198,6 +2198,18 @@ function waitsForReleaseAge(dir: string, pkg: unknown): boolean {
 
 const TERA_CALLS = rustRegExp(String.raw`\b(get_url|get_section|get_page|get_taxonomy|get_taxonomy_url|get_image_metadata|resize_image|load_data|trans|get_hash)\s*\(`, "g");
 const NAMED_ARGUMENT = rustRegExp(String.raw`\|\s*\w+\(\s*\w+\s*=`, "g");
+/** What Tera has and Jinja can't read: Zola 0.23's components (Tera 2), and Tera's own tags and operators. */
+const TERA_ONLY: ReadonlyArray<readonly [string, RegExp]> = [
+	["components (`{% component name() %}`, Zola 0.23): a macro each (`{% macro name() %}`), imported where it's called", /\{%-?\s*component\s/g],
+	["component calls (`{{< name key=\"x\" />}}`): a call to the macro (`{{ m.name(key=\"x\") }}`)", /\{\{-?<\s*[a-z_]|\{%-?\s*<\s*[a-z_]/g],
+	["`set_global`: a `namespace()` made before the loop (`{% set ns = namespace(n=0) %}`, then `{% set ns.n = 1 %}`)", /\{%-?\s*set_global\s/g],
+	["`a?.b`: `a.b`, which is empty when `a` is", /\{[{%][^{}]*\w\?\.[^{}]*[%}]\}/g],
+	["lists with `...` in them: `a + b`", /\{[{%][^{}]*[[,]\s*\.\.\.[a-z_][^{}]*[%}]\}/g],
+];
+/** A component used in content: `{{< name ... />}}`, or `{% <name ...> %}` around a body. */
+const COMPONENT_CALL = /\{(?:\{-?|%-?\s*)<\s*([a-z_][\w.]*)/g;
+/** `_index.md`, or a translation's `_index.ca.md`. */
+const ZOLA_SECTION = /^_index(?:\.([\w-]+))?\.md$/;
 const SHORTCODE_CALL = rustRegExp(String.raw`\{[{%]\s*([a-z_][a-z0-9_]*)\s*\(`, "g");
 
 /** A Zola page's front matter with ssqch's names: `tags` out of `[taxonomies]` to the top level, and `path` as a `permalink`. */
@@ -2881,17 +2893,22 @@ export function zola(dir: string): Plan {
 	try { config = readToml(configText) as Data; } catch (e) { fail(`config.toml: ${tomlError(e, configText)}`); }
 	const plan: Plan = { from: "Zola", renames: [], edits: [], newFiles: [], byHand: [] };
 	const sections: string[] = [];
+	// `[languages.ca]`: a page's language is in its file's name (`pine.ca.md`).
+	const languages = isPlainObject(config.languages) ? Object.keys(config.languages) : [];
 	const shortcodes = new Set<string>();
+	const components = new Map<string, number>();
+	const translated: string[] = [];
 	let aliases = false, bundles = false;
 	for (const entry of walk(path.join(dir, "content"), () => false, false)) {
 		if (!entry.isFile || extensionOf(entry.name) !== "md") continue;
 		const rel = `content/${entry.rel}`;
 		const text = readUtf8(entry.abs);
 		if (text === undefined) continue;
-		if (entry.name === "_index.md") {
+		if (ZOLA_SECTION.test(entry.name)) {
 			sections.push(rel);
 			continue;
 		}
+		if (languages.some((lang) => entry.name.endsWith(`.${lang}.md`))) translated.push(rel);
 		if (entry.name === "index.md") {
 			let count = 0;
 			try { count = fs.readdirSync(path.dirname(entry.abs)).length; } catch { /* not a bundle, as 0.7 read it */ }
@@ -2899,13 +2916,18 @@ export function zola(dir: string): Plan {
 		}
 		aliases ||= text.includes("\naliases");
 		for (const c of text.matchAll(SHORTCODE_CALL)) shortcodes.add(c[1]);
+		for (const [, name] of text.matchAll(COMPONENT_CALL)) components.set(name, (components.get(name) ?? 0) + 1);
 		if (text.startsWith("---") && text.includes("taxonomies:")) plan.byHand.push([rel, "YAML front matter with `taxonomies`: move `tags` to the top level"]);
 		const [next, changes] = rewriteZolaFrontMatter(text);
 		if (changes.length) plan.edits.push([rel, changes, next]);
 	}
 	for (const section of sections) {
-		let folder = section;
-		while (folder.endsWith("/_index.md")) folder = folder.slice(0, -"/_index.md".length);
+		const folder = path.posix.dirname(section);
+		const lang = ZOLA_SECTION.exec(path.posix.basename(section))?.[1];
+		if (lang !== undefined) {
+			plan.byHand.push([section, `a section's ${lang} translation: an index page of its own that lists the folder's ${lang} pages, with its \`title\` and settings`]);
+			continue;
+		}
 		const name = folder.split("/").pop();
 		plan.byHand.push([section, `a section: its settings (\`sort_by\`, \`paginate_by\`, \`page_template\`) become directory data (${folder}/${name}.json: \`layout\`, \`tags\`, \`permalink\`) and an index page that lists the folder's pages`]);
 	}
@@ -2913,16 +2935,23 @@ export function zola(dir: string): Plan {
 		const shortcode = (ext: string) => isFile(path.join(dir, "templates", "shortcodes", `${name}.${ext}`));
 		if (shortcode("html") || shortcode("md")) plan.byHand.push([`templates/shortcodes/${name}.html`, `a shortcode used in content: make it a config filter (\`filters: { ${name}: ... }\`) or a macro; a body shortcode (\`{% ${name}() %}...{% end %}\`) becomes a \`::: ${name}\` container`]);
 	}
+	for (const [name, uses] of [...components].sort(([a], [b]) => compareText(a, b))) {
+		plan.byHand.push(["content/", `${uses} x \`{{< ${name} />}}\`, a component used in content: a macro (\`{{ ${name}(...) }}\`, imported in the page) or a config filter, and a \`::: ${name}\` container where it has a body`]);
+	}
+	if (translated.length) plan.byHand.push([translated[0], `${translated.length} ${translated.length === 1 ? "page" : "pages"} with a language in the file's name: ssqch doesn't read one there, so a computed \`permalink\` gives each its address (\`ssqch docs --from zola\`, "Keep Zola's addresses")`]);
 	const tera = new Map<string, number>();
+	let stuck = 0;
 	let templateCount = 0;
 	for (const entry of walk(path.join(dir, "templates"), () => false, false)) {
 		if (!entry.isFile) continue;
 		const text = readUtf8(entry.abs);
 		if (text === undefined) continue;
 		templateCount++;
+		if (TERA_ONLY.some(([, pattern]) => text.search(pattern) !== -1)) stuck++;
 		const count = (what: string, n: number) => {
 			if (n > 0) tera.set(what, (tera.get(what) ?? 0) + n);
 		};
+		for (const [what, pattern] of TERA_ONLY) count(what, text.match(pattern)?.length ?? 0);
 		count("Tera functions (get_url, get_section, load_data, resize_image...): filters or data in the config", text.match(TERA_CALLS)?.length ?? 0);
 		count("filters with named arguments (`| date(format=\"%Y\")`): positional in ssqch (`| dateformat(\"%Y\")`)", text.match(NAMED_ARGUMENT)?.length ?? 0);
 		count("`page.content`, `section.content`: `content` in a layout", occurrences(text, "page.content") + occurrences(text, "section.content"));
@@ -2931,7 +2960,7 @@ export function zola(dir: string): Plan {
 		count("`page.permalink`: `page.url`", occurrences(text, "page.permalink") + Math.max(0, occurrences(text, ".permalink") - occurrences(text, "page.permalink")));
 	}
 	if (templateCount > 0) {
-		plan.byHand.push(["templates/", `${templateCount} Tera templates: they run as Jinja (\`htmlEngine: "jinja"\` in the draft config), and these need changing:`]);
+		plan.byHand.push(["templates/", `${templateCount} Tera templates: they run as Jinja (\`htmlEngine: "jinja"\` in the draft config) ${tera.size ? "once these are changed" : "as they are"}${stuck ? `. ${stuck} of them ${stuck === 1 ? "has" : "have"} syntax Jinja can't read, and the build stops at ${stuck === 1 ? "it" : "each"} until then` : ""}`]);
 		for (const [what, n] of [...tera].sort(([a], [b]) => compareText(a, b))) plan.byHand.push(["templates/", `${n} x ${what}`]);
 	}
 
@@ -2964,8 +2993,9 @@ export function zola(dir: string): Plan {
 	if (flag("smart_punctuation")) markdown.push("smartPunctuation: true");
 	let out = `// A first draft, written by \`ssqch scout\` from config.toml.\n// \`ssqch docs --from zola\` has the whole mapping.\n${imports.join("\n")}\n\nexport default defineConfig({\n`;
 	out += `  dirs: { input: "content", output: ${JSON.stringify(text("output_dir") ?? "public")}, includes: "../templates" },\n`;
+	if (stuck || components.size) out += "  // This site has Tera that Jinja can't read (components, `set_global`): the build stops at it until\n  // it's changed. `ssqch scout` lists what and how many.\n";
 	out += "  // Tera templates are close to Jinja: Markdown and the .html templates run through it.\n  templateFormats: [\"md\"],\n  markdownEngine: \"jinja\",\n  htmlEngine: \"jinja\",\n";
-	if (sections.length) out += "  // Section files: their settings go in directory data (see the list `ssqch scout` printed).\n  ignore: [\"**/_index.md\"],\n";
+	if (sections.length) out += `  // Section files: their settings go in directory data (see the list \`ssqch scout\` printed).\n  ignore: [${sections.some((s) => !s.endsWith("/_index.md")) ? "\"**/_index.md\", \"**/_index.*.md\"" : "\"**/_index.md\""}],\n`;
 	if (bundles) out += "  // Pages that are a folder (`post/index.md`) keep the files next to them.\n  pageBundles: true,\n";
 	out += `  markdown: { ${markdown.join(", ")} },\n`;
 	if (isDir(path.join(dir, "static"))) out += "  passthrough: [{ static: \".\" }],\n";

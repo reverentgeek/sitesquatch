@@ -19,7 +19,7 @@ import * as equivalents from "../equivalents.ts";
 import { describeThrown, watchSettle } from "../modules.ts";
 import { closest, closestPath } from "../suggest.ts";
 import * as voice from "../voice.ts";
-import { isDataString } from "./engine.ts";
+import { isDataString, replaced } from "./engine.ts";
 import type { EngineEnv, RenderContext, TemplateEngine } from "./engine.ts";
 import { JINJA_ESCAPE, JINJA_RAW, JinjaError, escapeJinja, installRuntime, jinjaFilters, jinjaGlobals, jinjaTests, markdownAttributes, njkString, pyString, siteArgs } from "./jinja.ts";
 import { undefinedMessage, undefinedOnLine } from "../strict-hint.ts";
@@ -238,7 +238,8 @@ export function nunjucksEngine(env: EngineEnv, flavor: Flavor = "njk"): Template
 		const out = callSite(name, fn, siteArgs(args.map((a) => (a instanceof SafeString ? String(a) : a))), root);
 		return out instanceof Promise ? out.then(back) : back(out);
 	};
-	for (const [name, fn] of functions) njk.addFilter(name, (...args: unknown[]) => call(name, fn, args));
+	const used = replaced(env, flavor === "jinja" ? "Jinja" : "Nunjucks", new Set(Object.keys((njk as unknown as { filters: Record<string, unknown> }).filters)));
+	for (const [name, fn] of functions) njk.addFilter(name, (...args: unknown[]) => { used(name); return call(name, fn, args); });
 	for (const [name, fn] of env.globals) njk.addGlobal(name, (...args: unknown[]) => call(name, fn, args));
 	// `now()` is the build's time (`SOURCE_DATE_EPOCH` pins it): kept like a site's function, so a
 	// render that runs again sees the same one.

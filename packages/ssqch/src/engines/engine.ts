@@ -2,7 +2,8 @@
 // comes from a JavaScript generator gets the bytes it had.
 import type { Config, Dirs, Filter } from "../config.ts";
 import type { Data } from "../data.ts";
-import { BuildError, bail } from "../diagnostics.ts";
+import { BuildError, bail, note } from "../diagnostics.ts";
+import { BUILTIN_FILTERS } from "../filters.ts";
 import { describeThrown } from "../modules.ts";
 
 /**
@@ -35,6 +36,29 @@ export interface EngineEnv {
 	pipeFilters: Map<string, Filter>;
 	/** The config's `strict`: printing an undefined value is an error. */
 	strict: boolean;
+}
+
+/** The filters `replaced` has said already, in this process: a rebuild while serving doesn't say them again. */
+const saidReplaced = new Set<string>();
+
+/**
+ * A site's filter named like one of the template language's own (`length`) takes its place in
+ * every template. A template that uses it says so once, since nothing else would: a new site's
+ * `length`, for trail lengths, made `{% if page.translations | length > 1 %}` false on every page,
+ * and its build, `strict` and `ssqch patrol` all passed. ssqch's own functions (`markdown`, `toc`)
+ * are left out: the docs say how to replace them, and sites do.
+ */
+export function replaced(env: EngineEnv, language: string, theirs: ReadonlySet<string>): (name: string) => void {
+	const { config } = env;
+	const names = new Set([...(config.siteFilters ?? [])].filter((name) => theirs.has(name) && !BUILTIN_FILTERS.some(([own]) => own === name)));
+	return (name) => {
+		if (!names.has(name)) return;
+		names.delete(name);
+		const key = `${config.root}\0${name}`;
+		if (config.quiet || saidReplaced.has(key)) return;
+		saidReplaced.add(key);
+		note("replaced-filter", `\`| ${name}\` in a template is the site's filter from ${config.definedIn.get(`filters.${name}`) ?? "the config"}, which replaces the one built into ${language}. If a template needs the built-in one, give yours another name`);
+	};
 }
 
 export interface RenderContext {

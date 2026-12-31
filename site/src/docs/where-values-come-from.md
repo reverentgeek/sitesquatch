@@ -33,7 +33,9 @@ SiteSquatch reads settings in this order, called the **data cascade**.
 5. **Front matter.**
 6. **`computed`:** worked out last, from everything above. A computed value that reads `collections` sees them as they are without the pages that wait for them, the way a page paginated over a collection does. A computed `layout` can depend on the page (`layout: (data) => data.wide ? "wide.html" : "post.html"`): each page then gets the layouts its value names, with their front matter below the page's data, and `""` or `false` for none. It can't set `page` (ssqch's own: a computed `page` is an error, which names the file).
 
-A higher level replaces what a lower one set. Objects merge key by key and lists are joined (a post's `tags` add to its folder's), unless `deepMerge` is off. `page` and `ssqch` are built in.
+A higher level replaces what a lower one set. Objects merge key by key and lists are joined (a post's `tags` add to its folder's), unless `deepMerge` is off. `ssqch trace` says `joined with` for a list that was joined, and `over` for a value that was replaced. `page` and `ssqch` are built in.
+
+That includes a list in `_data/`. With people in `_data/authors.yml` and `authors: [ada]` in a post, the post's `authors` is everyone in the file, and then `ada`. Give the file a name no page uses (`_data/people.yml`), and look each author up in it. A build prints a note when a page's list of names is joined to a list of records.
 
 ## See all the settings for a page
 

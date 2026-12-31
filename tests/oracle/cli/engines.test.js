@@ -798,3 +798,37 @@ test("strict_reads_a_loop_variable_against_its_list", () => {
 		assert.ok(r.log.includes(said), `${engine}: ${r.log}`);
 	}
 });
+
+// Added after 0.24.2 (the new ranger district's run): a site's `length` replaced Jinja's, and its
+// language links went missing with no word from the build, `strict` or patrol.
+test("a_filter_that_replaces_a_built_in_one_says_so", () => {
+	const dir = tempDir("replaced-filter");
+	const site = (body, ext = "jinja") => {
+		fs.rmSync(path.join(dir, "src"), { recursive: true, force: true });
+		write(dir, {
+			"ssqch.config.js": "export default { dirs: { input: \"src\", output: \"dist\" }, templateFormats: [\"jinja\", \"liquid\"], strict: true, filters: { length: (km) => `${km} km`, size: () => \"big\", toc: () => \"mine\" } };\n",
+			[`src/index.${ext}`]: body, [`src/two.${ext}`]: body,
+		});
+		const r = ssqch(["build", "--root", dir]);
+		assert.ok(r.ok, r.log);
+		return r.log.split("\n").filter((l) => l.includes("replaces"));
+	};
+	assert.deepEqual(site("{{ 3 | length }}"), ["note: `| length` in a template is the site's filter from ssqch.config.js, which replaces the one built into Jinja. If a template needs the built-in one, give yours another name"]);
+	assert.equal(site("{{ \"abc\" | size }}", "liquid").filter((l) => l.includes("built into Liquid")).length, 1);
+	// Not one no template uses as a filter, nor a function of ssqch's own.
+	assert.deepEqual(site("{{ length(3) }}{{ 3 | toc }}"), []);
+});
+
+// Added after 0.24.2 (the ArchivesSpace docs' move): the pager copied each item, which read its
+// `templateContent`, and with an async engine that's an error for a template that never asked.
+test("nav_functions_on_a_collection_render_no_page", () => {
+	const dir = tempDir("nav-async");
+	write(dir, {
+		"ssqch.config.js": "export default { dirs: { input: \"src\", output: \"dist\" }, engines: { md: async (text) => { await null; return text.trim(); } } };\n",
+		"src/_includes/base.jinja": "{% set p = navPager(collections.posts, page.url) %}{{ p.previous.data.title }}<{{ p.next.data.title }}|{% for e in navTree(collections.posts, page.url) %}{{ e.data.title if e.current }}{% endfor %}|{{ (navBreadcrumbs(collections.posts, page.url) | first).data.title }}",
+	});
+	for (const n of [1, 2, 3]) write(dir, { [`src/p${n}.md`]: `---\ntitle: P${n}\ntags: posts\ndate: 2026-01-0${n}\nlayout: base.jinja\n---\nPine\n` });
+	const r = ssqch(["build", "--root", dir, "-q"]);
+	assert.ok(r.ok, r.log);
+	assert.deepEqual([1, 2, 3].map((n) => read(dir, `dist/p${n}/index.html`).trim()), ["&lt;P2|P1|P1", "P1&lt;P3|P2|P2", "P2&lt;|P3|P3"].map((s) => s.replace("&lt;", "<")));
+});

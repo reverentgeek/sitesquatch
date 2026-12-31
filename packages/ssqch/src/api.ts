@@ -90,36 +90,21 @@ export interface FileInfo {
 
 /**
  * `files("images/albums/v1/*.{jpg,png}")`: the files under the project root that a glob matches
- * (ignoring case), sorted by path.
+ * (ignoring case), sorted by path. A list of globs gives the files any of them matches, each once.
  */
 export function files(pattern: unknown, options: { dimensions?: boolean } | null = {}): FileInfo[] {
 	for (const key of Object.keys(options ?? {})) {
 		if (key !== "dimensions") throw new TypeError(`files(): unknown option "${key}" (options: dimensions)`);
 	}
-	const given = String(pattern ?? "");
-	const call = `files(${JSON.stringify(given)})`;
-	const glob = given.trim().replace(/^(\.\/)+/, "");
-	if (glob === "") throw new BuildError(`${call}: give a glob, like files("images/*.jpg")`);
-	if (path.isAbsolute(glob) || glob.split("/").includes("..")) throw new BuildError(`${call}: the glob is from the project root, and can't leave it`);
-	const problem = globProblem(glob);
-	if (problem) throw new BuildError(`${call}: not a glob (error parsing glob '${glob}': ${problem})`);
-	const matches = globToRegExp(glob, { ignoreCase: true });
-	// Walk only below the part of the pattern without wildcards.
-	const base = isGlob(glob) ? globBase(glob) : path.posix.dirname(glob) === "." ? "" : path.posix.dirname(glob);
-	const found: Array<[string, string, fs.Stats]> = [];
-	const walk = (dir: string, rel: string) => {
-		let entries: fs.Dirent[];
-		try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-		for (const entry of entries) {
-			const abs = path.join(dir, entry.name);
-			const p = rel ? `${rel}/${entry.name}` : entry.name;
-			const stat = fs.statSync(abs, { throwIfNoEntry: false });
-			if (!stat) continue;
-			if (stat.isDirectory()) walk(abs, p);
-			else if (stat.isFile() && entry.name !== ".DS_Store" && matches.test(p)) found.push([p, abs, stat]);
-		}
-	};
-	walk(path.join(site.root, base), base);
+	const list = Array.isArray(pattern) ? pattern : [pattern ?? ""];
+	const call = `files(${JSON.stringify(Array.isArray(pattern) ? pattern : String(pattern ?? ""))})`;
+	if (!list.length) throw new BuildError(`${call}: give a glob, like files("images/*.jpg"), or a list with one or more`);
+	const byPath = new Map<string, Found>();
+	for (const given of list) {
+		if (Array.isArray(pattern) && typeof given !== "string") throw new BuildError(`${call}: every item in the list must be a glob, as text`);
+		for (const file of matching(String(given), call)) byPath.set(file[0], file);
+	}
+	const found = [...byPath.values()];
 	found.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 	const sizes = options?.dimensions ? imageSizes(found) : [];
 	for (const [, abs] of found) readFile(abs);
@@ -134,6 +119,42 @@ export function files(pattern: unknown, options: { dimensions?: boolean } | null
 		if (options?.dimensions) [info.width, info.height] = sizes[i] ?? [null, null];
 		return info;
 	});
+}
+
+/** A file `files()` found: its path from the project root, its full path, and its facts. */
+type Found = [string, string, fs.Stats];
+
+/** The files one of `files()`'s globs matches, in the order the folders list them. */
+function matching(given: string, call: string): Found[] {
+	const glob = given.trim().replace(/^(\.\/)+/, "");
+	if (glob === "") throw new BuildError(`${call}: give a glob, like files("images/*.jpg")`);
+	if (path.isAbsolute(glob) || glob.split("/").includes("..")) throw new BuildError(`${call}: the glob is from the project root, and can't leave it`);
+	const problem = globProblem(glob);
+	if (problem) throw new BuildError(`${call}: not a glob (error parsing glob '${glob}': ${problem})`);
+	// `{photos,maps}/*.jpg` is looked for in photos/ and in maps/. From the project root, it went
+	// through node_modules too, which took a second in the ArchivesSpace docs' move.
+	const either = /^\{([^{}[\]\\]+)\}(\/.*)$/.exec(glob);
+	const globs = either ? either[1].split(",").filter(Boolean).map((folder) => folder + either[2]) : [glob];
+	const found: Found[] = [];
+	for (const each of globs) {
+		const matches = globToRegExp(each, { ignoreCase: true });
+		// Walk only below the part of the pattern without wildcards.
+		const base = isGlob(each) ? globBase(each) : path.posix.dirname(each) === "." ? "" : path.posix.dirname(each);
+		const walk = (dir: string, rel: string) => {
+			let entries: fs.Dirent[];
+			try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+			for (const entry of entries) {
+				const abs = path.join(dir, entry.name);
+				const p = rel ? `${rel}/${entry.name}` : entry.name;
+				const stat = fs.statSync(abs, { throwIfNoEntry: false });
+				if (!stat) continue;
+				if (stat.isDirectory()) walk(abs, p);
+				else if (stat.isFile() && entry.name !== ".DS_Store" && matches.test(p)) found.push([p, abs, stat]);
+			}
+		};
+		walk(path.join(site.root, base), base);
+	}
+	return found;
 }
 
 /** Where image sizes are kept between builds, by path, size and modification time (0.7's file and format). */

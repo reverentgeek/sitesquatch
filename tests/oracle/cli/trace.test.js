@@ -375,3 +375,31 @@ test("trace_says_where_git_dates_came_from", () => {
 	r = ssqch(["trace", "/privacy/", "--root", dir]);
 	assert.ok(r.log.includes("`lastModified: \"git\"`, but it has changes that aren't committed"), r.log);
 });
+
+// DELIBERATE (after 0.24.2, the new magazine's run): lists are joined, and trace said "over", as
+// for a value that's replaced. The build says it too when ids are joined to a list of records.
+test("trace_and_the_build_say_when_lists_are_joined", () => {
+	const dir = tempDir("trace-joined");
+	write(dir, {
+		"ssqch.config.js": "export default { dirs: { input: \"src\", output: \"dist\" } };\n",
+		"src/_data/authors.json": "[{ \"id\": \"ada\" }, { \"id\": \"bo\" }]",
+		"src/_data/scripts.json": "[\"/a.js\"]",
+		"src/posts/posts.json": "{ \"level\": \"easy\" }",
+		"src/posts/pine.md": "---\nauthors: [ada]\nscripts: [/b.js]\nlevel: hard\n---\nPine.\n",
+	});
+	let r = ssqch(["trace", "--root", dir, "/posts/pine/"]);
+	const rows = r.stdout.split("\n").map((l) => l.trim().replace(/\s+/g, " "));
+	assert.ok(rows.includes("authors [3 items] front matter (joined with src/_data/authors.json)"), r.log);
+	assert.ok(rows.includes("level \"hard\" front matter (over src/posts/posts.json)"), r.log);
+	r = ssqch(["trace", "--root", dir, "/posts/pine/", "--field", "authors"]);
+	assert.ok(r.stdout.includes("Set by (the lists marked > are joined, in this order):\n  > src/_data/authors.json") && r.stdout.includes("  > front matter"), r.log);
+	r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok && r.log.includes("note: `authors` on 1 page is joined to the site's own `authors` list, so it has all 2 records in that list too."), r.log);
+	assert.ok(!r.log.includes("`scripts`"), r.log);
+	// With `deepMerge: false` the page's list is the only one.
+	write(dir, { "ssqch.config.js": "export default { dirs: { input: \"src\", output: \"dist\" }, deepMerge: false };\n" });
+	r = ssqch(["trace", "--root", dir, "/posts/pine/"]);
+	assert.ok(r.stdout.includes("front matter (over src/_data/authors.json)"), r.log);
+	r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok && !r.log.includes("is joined"), r.log);
+});

@@ -35,6 +35,8 @@ export interface Field {
 	from: string;
 	/** Every level that set it, lowest first. */
 	setBy: SetBy[];
+	/** How many of the last levels in `setBy` gave a list the value joins: 0 when the last one replaced the others. */
+	joined: number;
 }
 
 export interface Trace {
@@ -53,6 +55,8 @@ export interface Trace {
 	/** The collections the page is in. */
 	collections: string[];
 	fields: Field[];
+	/** The config's `deepMerge`: whether levels' lists are joined. */
+	deepMerge: boolean;
 }
 
 const has = (data: unknown, key: string) => data !== null && typeof data === "object" && Object.prototype.hasOwnProperty.call(data, key);
@@ -75,6 +79,17 @@ function globalOrigin(config: Config, dirs: Dirs, key: string): string {
 	return "global data";
 }
 
+/** How many of the last levels gave lists, which the cascade joins (`merge` in data.ts), or 0. */
+function joinedOf(config: Config, name: string, setBy: SetBy[]): number {
+	return config.deepMerge && name !== "render" ? joinedLists(setBy) : 0;
+}
+
+function joinedLists(setBy: SetBy[]): number {
+	let count = 0;
+	while (count < setBy.length && Array.isArray(setBy[setBy.length - 1 - count].value)) count++;
+	return count > 1 ? count : 0;
+}
+
 function fieldsOf(config: Config, dirs: Dirs, global: Data, page: TracedPage): Field[] {
 	const computed = page.data.computed !== null && typeof page.data.computed === "object" && !Array.isArray(page.data.computed) ? page.data.computed : {};
 	const pagination = page.data.pagination;
@@ -88,11 +103,13 @@ function fieldsOf(config: Config, dirs: Dirs, global: Data, page: TracedPage): F
 			if (name === "layout" && from.startsWith("layout ")) continue;
 			if (has(layer, name)) setBy.push({ from, value: layer[name] });
 		}
+		let joined = joinedOf(config, name, setBy);
+		if (name === "page" || name === "pagination" || name === alias || has(computed, name)) joined = 0;
 		if (name === "page") setBy = [{ from: "built in", value }];
 		else if (has(computed, name)) setBy.push({ from: "computed", value });
 		else if (name === alias) setBy.push({ from: "pagination (its `alias`)", value });
 		else if (name === "pagination") setBy.push({ from: "pagination (this page's items and links)", value });
-		out.push({ name, value, from: setBy.length ? setBy[setBy.length - 1].from : "the build", setBy });
+		out.push({ name, value, from: setBy.length ? setBy[setBy.length - 1].from : "the build", setBy, joined });
 	}
 	return out;
 }
@@ -149,6 +166,7 @@ export async function trace(config: Config, target: string): Promise<Trace | Ski
 		lastModified: modified instanceof Date && page.lastModifiedFrom !== undefined ? { value: modified.toISOString().replace(/\.\d{3}Z$/, "Z"), from: page.lastModifiedFrom } : undefined,
 		collections,
 		fields: fieldsOf(config, dirs, global, page),
+		deepMerge: config.deepMerge,
 	};
 }
 
@@ -221,11 +239,13 @@ export function field(traced: Trace, dotted: string): Field | undefined {
 	// `page` is built in, but its `lastModified` has a source worth naming (git, or why not).
 	if (dotted === "page.lastModified" && traced.lastModified) {
 		const value = valueAt(found.value, "lastModified");
-		return { name: dotted, value, from: traced.lastModified.from, setBy: [{ from: traced.lastModified.from, value }] };
+		return { name: dotted, value, from: traced.lastModified.from, setBy: [{ from: traced.lastModified.from, value }], joined: 0 };
 	}
 	const pathIn = (v: unknown) => rest.split(".").reduce<unknown>(valueAt, v);
 	const setBy = found.setBy.filter((s) => !nullish(pathIn(s.value))).map((s) => ({ from: s.from, value: pathIn(s.value) }));
-	return { name: dotted, value: pathIn(found.value), from: setBy.length ? setBy[setBy.length - 1].from : found.from, setBy };
+	// A list inside an object is joined too (`hero.links`); one inside a list isn't.
+	const joined = traced.deepMerge && !/(?:^|\.)\+?\d+(?:\.|$)/.test(rest) ? joinedLists(setBy) : 0;
+	return { name: dotted, value: pathIn(found.value), from: setBy.length ? setBy[setBy.length - 1].from : found.from, setBy, joined };
 }
 
 export function traceText(traced: Trace): string {
@@ -240,7 +260,11 @@ export function traceText(traced: Trace): string {
 	out += "\n  Data (name, value, and the level of the cascade that set it)\n";
 	const width = Math.min(24, Math.max(0, ...traced.fields.map((f) => charCount(f.name))));
 	for (const f of traced.fields) {
-		const overrides = f.setBy.length > 1 ? ` (over ${f.setBy.slice(0, -1).map((s) => s.from).join(", ")})` : "";
+		const names = (levels: SetBy[]) => levels.map((s) => s.from).join(", ");
+		const under = f.setBy.slice(0, -1);
+		const at = f.joined ? under.length - (f.joined - 1) : under.length;
+		const said = [at < under.length ? `joined with ${names(under.slice(at))}` : "", at > 0 ? `over ${names(under.slice(0, at))}` : ""].filter(Boolean);
+		const overrides = said.length ? ` (${said.join(", ")})` : "";
 		out += `    ${padEnd(f.name, width)}  ${padEnd(brief(f.value), 52)}  ${f.from}${overrides}\n`;
 	}
 	return out;
@@ -253,9 +277,9 @@ const pretty = (v: unknown) => prettyJson(toJsonValue(v));
 export function fieldText(f: Field): string {
 	let out = `${f.name} = ${pretty(f.value)}\n`;
 	if (!f.setBy.length) return `${out}  Nothing in the cascade sets it.\n`;
-	out += "\nSet by (the last one wins):\n";
+	out += f.joined ? "\nSet by (the lists marked > are joined, in this order):\n" : "\nSet by (the last one wins):\n";
 	f.setBy.forEach((set, i) => {
-		out += `  ${i + 1 === f.setBy.length ? ">" : " "} ${padEnd(set.from, 40)}  ${brief(set.value)}\n`;
+		out += `  ${i >= f.setBy.length - (f.joined || 1) ? ">" : " "} ${padEnd(set.from, 40)}  ${brief(set.value)}\n`;
 	});
 	return out;
 }

@@ -9,6 +9,42 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## 0.24.3 - 2026-12-31
+
+### Added
+
+- `files()` takes a list of globs: `files(["photos/*.jpg", "maps/*.png"])` has the files any of them
+  matches, each once. A list used to find nothing, with no error.
+- A note when a template uses a filter of the site's that replaced one of the template language's
+  own. A new site named one `length`, for trail lengths, and every `| length` in its templates
+  changed: its language links went missing, and nothing said why.
+- A note when a page's list of names is joined to a list of records in `_data/`. With people in
+  `_data/authors.yml`, a post with `authors: [ada]` got every author.
+- The Zola trailhead covers Zola 0.23's templates and how to keep Zola's addresses.
+
+### Changed
+
+- `ssqch baseline` builds as of today in a folder with no commits, where it was always 2026-01-01. A
+  site that holds back future pages lost everything dated later, and the build stopped on a template
+  that needed one. It also says which time it used, and a `SOURCE_DATE_EPOCH` you set wins.
+- `ssqch trace` says `joined with` for a list that was joined to a lower level's, where it said
+  `over`, as if it had been replaced.
+- `ssqch scout` says how many of a Zola site's templates have syntax Jinja can't read, and counts
+  Zola 0.23's components. It said they all run as they are. It also lists the sections in a site's
+  other languages (`_index.ca.md`) and leaves them out of the draft's pages.
+
+### Fixed
+
+- A plugin's `footnotes` hook is called. Any page with a footnote stopped the build, with ``no
+  template for `hooks/footnotes` ``.
+- `navPager()`, `navTree()`, and `navBreadcrumbs()` on a collection no longer render the pages in it.
+  With an async Markdown or template engine, that stopped the build with an error about
+  `templateContent`, which the template never used.
+- `files("{photos,maps}/*")` looks in those two folders. It went through the whole project,
+  `node_modules` included.
+- The Docusaurus trailhead puts `authors.yml` in `_data/people.yml`, so it doesn't clash with a
+  post's `authors`.
+
 ## 0.24.2 - 2026-12-31
 
 ### Added
