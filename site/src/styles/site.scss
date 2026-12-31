@@ -274,27 +274,21 @@ copy-prompt [role="status"] { position: absolute; clip-path: inset(50%); }
 /* Contour lines: decoration, faint enough that nothing reads over them. */
 .topo { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--heading); opacity: 0.09; pointer-events: none; }
 .hero .wrap { position: relative; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: var(--space-12); align-items: center; padding-top: var(--space-16); padding-bottom: var(--space-16); }
-.hero h1 { margin: 0 0 var(--space-5); font-size: clamp(2rem, 4.15vw, 3.25rem); line-height: 1.04; }
-.hero h1 span { display: block; }
+.hero h1 { margin: 0 0 var(--space-5); font-size: clamp(2rem, 4.15vw, 3.25rem); line-height: 1.04; max-width: 19ch; }
 .hero .lead, .lost .lead { max-width: 36rem; margin: 0 0 var(--space-8); font-size: 1.1875rem; line-height: 1.55; }
 
 /* One entry in the ranger's notebook, with the photograph taped to it. */
-sighting-demo { display: grid; grid-template-columns: 40% minmax(0, 1fr); align-items: center; gap: var(--space-5); width: 100%; max-width: 31rem; justify-self: center; padding: var(--space-6); border: 1px solid var(--border); border-top: 6px solid var(--heading); border-radius: var(--radius-md); background: var(--chrome); box-shadow: 0.35rem 0.45rem 0 var(--selected); }
+.notebook { display: grid; grid-template-columns: 34% minmax(0, 1fr); align-items: center; gap: var(--space-5); width: 100%; max-width: 31rem; justify-self: center; padding: var(--space-6); border: 1px solid var(--border); border-top: 6px solid var(--heading); border-radius: var(--radius-md); background: var(--chrome); box-shadow: 0.35rem 0.45rem 0 var(--selected); }
 .report .kicker { font-size: 0.8125rem; letter-spacing: 0.1em; margin: 0; }
-.report h2 { font-size: clamp(1.625rem, 2.7vw, 2.5rem); margin: var(--space-2) 0 var(--space-3); }
-.copies { grid-column: 1 / -1; font-size: 0.9375rem; }
-.copies div { display: grid; grid-template-columns: 40% 1fr; gap: var(--space-5); border-top: 1px dashed var(--border); padding: var(--space-2) 0; }
-.copies span { font-family: var(--label); color: var(--muted); }
-.copies strong { color: var(--heading); }
-.copies .updated { color: var(--link); }
-@media (prefers-reduced-motion: no-preference) {
-	.report h2 .selected { background: var(--selected); }
-	.report h2 .typing::after { content: ""; border-right: 2px solid var(--marker); }
-	.copies .updated { animation: mark-change 0.8s ease-out; }
-	@keyframes mark-change { from { background: var(--selected); } to { background: transparent; } }
-}
-sighting-demo:not([data-corrected]) .photo .stump, sighting-demo[data-corrected] .photo img:first-child { display: none; }
-.exhibit .photo .stump { width: 72%; margin-bottom: 4%; }
+.report h2 { font-size: clamp(1.35rem, 2.1vw, 1.625rem); margin: var(--space-2) 0 0; }
+.report h2 span { display: block; color: var(--link); }
+.finding { grid-column: 1 / -1; min-width: 0; }
+.finding p { margin: 0 0 var(--space-3); }
+.finding details { border-top: 1px dashed var(--border); }
+.finding summary { cursor: pointer; padding-top: var(--space-3); min-height: var(--control); color: var(--link); font: 700 1.0625rem/1.5 var(--label); }
+.finding summary:hover { text-decoration: underline; }
+.finding details > code { display: block; padding: var(--space-2); overflow-wrap: anywhere; }
+.finding details p:last-child { margin: var(--space-3) 0 0; }
 .hero .actions { margin: 0; }
 /* A print: white photo paper with a gray edge, the same in both modes. */
 .exhibit { position: relative; justify-self: center; width: 100%; margin: 0; padding: 0.55rem 0.55rem 0.3rem; border: 1px solid #ddd9cf; background: #fdfcf9; box-shadow: 0 1px 0 var(--paper-edge), 0.5rem 0.6rem 0 rgb(35 59 43 / 0.14); transform: rotate(-4deg); }
@@ -526,8 +520,8 @@ kbd { padding: 0 var(--space-1); border: 1px solid var(--border); border-radius:
 
 	.hero .wrap { grid-template-columns: minmax(0, 1fr); gap: var(--space-6); padding-top: var(--space-8); padding-bottom: var(--space-8); }
 	.lost .lead { font-size: 1.1875rem; }
-	sighting-demo { padding: var(--space-4); gap: var(--space-4); }
-	.copies div { gap: var(--space-4); }
+	.notebook { padding: var(--space-4); gap: var(--space-5); }
+	.report h2 { font-size: 1.625rem; }
 	.hero h1 { margin-bottom: var(--space-3); }
 	.hero .lead { font-size: 1.0625rem; margin-bottom: var(--space-4); }
 	.hero .button { font-size: 0.9375rem; padding-inline: var(--space-3); }
