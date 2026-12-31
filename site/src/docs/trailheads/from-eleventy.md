@@ -62,7 +62,7 @@ export default defineConfig(({ env }) => ({
 | `addGlobalData` | `data: { name: value or function }` |
 | `addTransform` | `transforms: { name: (content, page) => content }` |
 | `addPassthroughCopy` | `passthrough`: a path, a glob, or `{ from: to }` |
-| `addWatchTarget` | `watch` |
+| `addWatchTarget` | `watch` takes files and folders. For `css/**/*.css` use `watch: ["css"]`. Edits to other files in that folder also rebuild the site. |
 | `watchIgnores` | `serve: { ignore: [...] }`: files only a watcher (Tailwind, PostCSS) reads, so saving one doesn't rebuild |
 | `addPlugin` | `plugins`: objects with any of these keys, or functions that return one |
 | `addLayoutAlias("post", "layouts/post.njk")` | `layoutAliases: { post: "layouts/post.njk" }` |
@@ -80,6 +80,29 @@ Where Eleventy's word means the same thing in ssqch, it works as it is: `ssqch d
 `ssqch serve` reads the config again when it changes, so there's no restart while you port it.
 
 ## Front matter and data
+
+Scout flags `---js` headers. The build stops at a closed header so a draft can't slip into the published site. Neither command runs the header. Scout also points out calls to the previous and next filters without a page, and its draft uses the folder above a watch glob.
+
+Move static declarations into YAML. For example, replace `const draft = true` and `const title = "First tracks"` between `---js` and `---` with this header.
+
+```yaml
+---
+draft: true
+title: First tracks
+---
+```
+
+For a value that needs JavaScript, put a data file next to the post. For `cedar.md`, `cedar.data.js` can say `export default { title: ["Cedar", "Trail"].join(" ") };`. Review the code before moving it. Build in production and check that the draft has no output.
+
+In a post layout, `collections.posts | getPreviousCollectionItem(page)` and `collections.posts | getNextCollectionItem(page)` take the current page explicitly. With the page omitted they now use the page being rendered. In new templates, get both neighbors at once.
+
+```jinja
+{% set links = navPager(collections.posts, page.url) %}
+{% if links.previous %}<a href="{{ links.previous.url }}">Previous</a>{% endif %}
+{% if links.next %}<a href="{{ links.next.url }}">Next</a>{% endif %}
+```
+
+Check a middle post as well as the two ends. Scout reads the source. An item can stay in its report after you've checked the output.
 
 | Eleventy | SiteSquatch |
 | --- | --- |
@@ -321,6 +344,61 @@ export default defineConfig({
 - **`env`:** the instance itself (`engines: { md }`) gets the page's data as `env`, as Eleventy gave it. The wrapper with `cache: true` doesn't, and caching is only right when the output depends on the source alone.
 - **Speed:** the library runs on Node, as it did. On a generated 500-page site of prose and code (an Apple silicon laptop, Node 26), `ssqch build` took about 0.2 s with markdown-it and Prism. ssqch's own Markdown with `highlight: true` took about 1 s with no `.cache/` yet, and 0.11 s with it.
 
+### Keep the old routes and includes
+
+A post at `content/blog/cedar/cedar.md` can pick up a second `cedar` in its address. Set `permalink: /blog/cedar/` on that post. For many posts sharing the same rule, put the rule in [directory data](../where-values-come-from.md) and check a nested post with `ssqch trace`.
+
+A Nunjucks include such as `{% include "css/base.css" %}` looks under the includes folder. Move the file to `_includes/css/base.css` there. To leave a trusted stylesheet at the project root, put `import { readFileSync } from "node:fs";` in the config and add `watch: ["css"], filters: { baseCss: () => readFileSync("css/base.css", "utf8") }`. The layout can then use `<style>{{ baseCss() | safe }}</style>`. If you stage files before a build, write only the ones whose contents changed. Rewriting a watched file on every build can start another build.
+
+### Match the feed as well as the page
+
+A transform on finished pages is too late to change the post HTML a feed reads. For a single known Markdown link, add this object to `plugins`. For many links, use an HTML parser and a map of source paths to permalinks.
+
+```js
+{
+  name: "trail-links",
+  markdown: {
+    after(html) {
+      return html.replaceAll('href="/blog/cedar/cedar.md"', 'href="/blog/cedar/"');
+    }
+  }
+}
+```
+
+To keep custom Atom elements or the old order, use `import { rssPlugin } from "ssqch/rss";` and `plugins: [rssPlugin()]`. Remove the generated feed at the same path. This `feed.jinja` uses the site's `site.url` and a nonempty `posts` collection. Keep the original feed and entry IDs when you move.
+
+```jinja
+---
+permalink: /feed/feed.xml
+layout: false
+---
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Field Notes</title>
+  <id>{{ site.url | escape }}</id>
+  <link rel="self" href="{{ absoluteUrl(page.url, site.url) | escape }}"/>
+  <author><name>Ranger</name></author>
+  <updated>{{ collections.posts | getNewestCollectionItemDate | dateToRfc3339 }}</updated>
+  {% for post in collections.posts | reverse %}
+  {% set link = absoluteUrl(post.url, site.url) %}
+  <entry>
+    <title>{{ post.data.title | escape }}</title>
+    <link href="{{ link | escape }}"/>
+    <id>{{ (post.data.feedId or link) | escape }}</id>
+    <updated>{{ post.date | dateToRfc3339 }}</updated>
+    <content type="html">{{ post.templateContent | htmlToAbsoluteUrls(link) | escape }}</content>
+  </entry>
+  {% endfor %}
+</feed>
+```
+
+With `imagePlugin()`, use `feedHtml(link)` in place of `htmlToAbsoluteUrls(link)` to link the generated pictures. If the old sitemap listed a virtual feed, check for that URL separately. In a sitemap template you can add `<url><loc>{{ absoluteUrl("/feed/feed.xml", site.url) | escape }}</loc></url>` once outside the page loop.
+
+### Where the old tools still matter
+
+- If a selector decides which CSS or JS belongs on each page, keep that bundler for the first comparison. `assetsPlugin()` fingerprints files already on disk. It doesn't collect page bundles.
+- Preserve named image URLs by copying the existing generated files and keeping their references. New encoders can change both the bytes and the names. For exact Prism markup, including `diff-js`, keep the old highlighter.
+- Markdown heading IDs cover the post. Put IDs on headings in the layout too. If duplicate headings anywhere on the finished page must share a numbering sequence, run the old ID pass on the complete HTML in a transform.
+
 ## Packages
 
 ssqch runs a site's JavaScript on Node, so every package that worked with Eleventy works here, at Node's speed, with nothing to port. A few notes:
@@ -335,13 +413,35 @@ Pages render one at a time on one thread (there are no worker threads), so if a 
 
 ## Checking the move
 
-Build the old site with Eleventy and the new one with ssqch, and compare the two output folders. `ssqch baseline` makes Eleventy's build from fresh copies with the clock pinned, three times, and says what changes by itself:
+Build the old site with Eleventy and the new one with ssqch, and compare the two output folders. `ssqch baseline` makes Eleventy's build from fresh copies three times with file times and `SOURCE_DATE_EPOCH` pinned. It reports any differences between builds.
 
 ```sh
 ssqch baseline "npx @11ty/eleventy" --commit <the commit before the import>
 ssqch build
 ssqch diff .cache/ssqch/baseline/ref-1 dist    # or ref-common, when the builds vary
 ```
+
+### A JavaScript clock for the baseline
+
+Install the old site's dependencies once in its clean checkout (`npm ci` for a package lock). Baseline copies can link to that install, so an install inside the build command can change the original. Invoke the local CLI directly.
+
+`SOURCE_DATE_EPOCH` doesn't change `new Date()` or `Date.now()`. If the footer or a virtual page still changes, save this as `clock.cjs` outside the checkout and use its absolute path in the command below. This pins those two calls only in the Node process that loads it. Keep it out of production.
+
+```js
+const RealDate = Date;
+const now = Number(process.env.SOURCE_DATE_EPOCH) * 1000;
+if (!Number.isFinite(now)) throw Error("Set SOURCE_DATE_EPOCH");
+global.Date = class extends RealDate {
+  constructor(...args) { super(...(args.length ? args : [now])); }
+  static now() { return now; }
+};
+```
+
+```sh
+ssqch baseline "node --require /path/to/clock.cjs node_modules/@11ty/eleventy/cmd.cjs" --commit HEAD
+```
+
+Use the old commit for `HEAD`. Run the new build with the same timestamp for any dates it reads from the environment. Compare the feed and sitemap as well as the pages.
 
 If a template disappears after the move, [trace the file](../finding-a-missing-page.md#a-template-went-missing-after-a-move) to see whether a rule copied or ignored it.
 

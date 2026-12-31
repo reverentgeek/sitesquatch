@@ -272,7 +272,7 @@ declare module "ssqch" {
 		before?: (source: string, context: MarkdownStepContext) => string;
 		/** The HTML ssqch's Markdown wrote for the page, before its layouts. */
 		after?: (html: string, context: MarkdownStepContext) => string;
-		/** Render hooks and containers, as functions that return HTML: `heading`, `link`, `image`, `fence`, `code`, `table`, `containers/<name>`. Each gets what the template of the same name would (`heading.level`, `container.content`). A site's own template of the same name (`_includes/hooks/heading.*`) replaces it; a later plugin's replaces an earlier one's. */
+		/** Render hooks and containers, as functions that return HTML: `heading`, `link`, `image`, `fence`, `code`, `table`, `footnote-ref`, `footnotes`, `containers/<name>`. Each gets what the template of the same name would (`heading.level`, `container.content`; `footnotes` gets a list). A site's own template of the same name (`_includes/hooks/heading.*`) replaces it; a later plugin's replaces an earlier one's. */
 		hooks?: Record<string, (value: Record<string, any>, context: MarkdownStepContext) => string>;
 	}
 
@@ -400,8 +400,8 @@ declare module "ssqch" {
 		/** Pixels, with `{ dimensions: true }`; `null` for a file whose size ssqch can't read (it reads PNG, JPEG, GIF, TIFF, WebP, HEIF, AVIF, BMP, PSD, ICO and QOI). */
 		height?: number | null;
 	}
-	/** The files a glob matches, from the project root and ignoring case, sorted by path, as data: `files("images/albums/v1/*.{jpg,png}")`. `{ dimensions: true }` reads each image's width and height from its header, once: they're kept in `.cache/ssqch/image-sizes.json` until the file changes. No match is an empty list. */
-	export function files(pattern: string, options?: { dimensions?: boolean }): FoundFile[];
+	/** The files a glob matches, from the project root and ignoring case, sorted by path, as data: `files("images/albums/v1/*.{jpg,png}")`. A list of globs gives the files any of them matches, each once: `files(["photos/*.jpg", "maps/*.png"])`. `{ dimensions: true }` reads each image's width and height from its header, once: they're kept in `.cache/ssqch/image-sizes.json` until the file changes. No match is an empty list. */
+	export function files(pattern: string | readonly string[], options?: { dimensions?: boolean }): FoundFile[];
 	/** How `slugify` writes a slug. */
 	export interface SlugifyOptions {
 		/** Between words: a dash by default, `"_"` for `taco_bake`. */
@@ -532,6 +532,8 @@ declare module "ssqch/rss" {
 		limit?: number;
 		/** `"atom"` (default) or `"rss"`. */
 		format?: "atom" | "rss";
+		/** A permanent absolute URI for this Atom feed. Defaults to the home URL for the first feed and each additional feed's own URL. */
+		atomId?: string;
 		/** Where it's written: a URL path to a file. Default `"/feed.xml"`. */
 		output?: string;
 		/** The feed's title. Default the site data's `site.title`. */

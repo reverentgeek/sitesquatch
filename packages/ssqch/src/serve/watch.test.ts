@@ -225,3 +225,34 @@ test("polling waits at least its interval, and stops when it's closed", async ()
 		remove(dir);
 	}
 });
+
+for (const failure of ["immediate", "later"]) {
+	test(`a watch that fails ${failure} on an existing root falls back to polling`, async (t) => {
+		const dir = tempDir("watch-failure");
+		const file = path.join(dir, "trail.md");
+		const error = Object.assign(new Error("watch failed"), { code: "EMFILE" });
+		const handle = Object.assign(new EventEmitter(), { close() {} });
+		t.mock.method(fs, "watch", () => {
+			if (failure === "immediate") throw error;
+			return handle;
+		});
+		const changed: string[] = [];
+		const watcher = new Watcher((f) => changed.push(f), "tree");
+		const errors: unknown[] = [];
+		watcher.onPoll = (path, e) => errors.push([path, e]);
+		try {
+			fs.writeFileSync(file, "before");
+			watcher.watch(dir, true);
+			if (failure === "later") handle.emit("error", error);
+			assert.deepEqual(errors, [[dir, error]]);
+			fs.writeFileSync(file, "a longer trail");
+			await until(() => changed.includes(file), () => "missed a save after fallback");
+			watcher.unwatch(dir);
+			if (failure === "later") handle.emit("error", error);
+			assert.equal(watcher.size, 0);
+		} finally {
+			watcher.close();
+			remove(dir);
+		}
+	});
+}

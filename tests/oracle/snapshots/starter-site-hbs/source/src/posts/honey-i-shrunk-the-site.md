@@ -15,11 +15,9 @@ It lists the build by kind of file (pages, images, CSS, feeds), then the heavies
 files. Most of this site's weight is one picture: the stump, from
 [the second entry](/posts/upon-further-review-a-stump/).
 
-The camera's copy, `src/img/stump.jpg`, is 47.9 KB. The build makes six copies of it, three
-widths in WebP and JPEG, 107 KB together, and the footprint weighs every one. A reader carries
-only one: the browser picks the width its screen needs, in WebP when it can read it. On a phone
-or a laptop's sharp screen that's the widest WebP, 14.7 KB, under a third of the camera's copy.
-The JPEG copies are for browsers that can't read WebP.
+The build makes nine copies of `src/img/stump.jpg`, three widths each in AVIF, WebP, and JPEG.
+`ssqch footprint` counts all nine. Your browser picks one that fits the screen and a format it
+can read. The beaver would like to know if this works for tents.
 
 To hear about it when something gets heavy, give each kind of file a budget in
 `ssqch.config.js`:

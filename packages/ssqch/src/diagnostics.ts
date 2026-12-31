@@ -266,7 +266,7 @@ const PATTERNS: Array<[RegExp, Kind]> = [
 	[/invalid (?:JSON|YAML|TOML) in (.+?): [^\n]*?\bline (\d+)/g, "fileLine"],
 	[/invalid (?:JSON|YAML|TOML) in (.+?): /g, "file"],
 	// Front matter: its error counts the file's lines, as the excerpt does.
-	[/\bin (\S+): invalid (?:JSON|YAML|TOML) front matter: [^\n]*?\bline (\d+)/g, "fileLine"],
+	[/\bin (\S+): invalid (?:JSON|YAML|TOML|JavaScript) front matter: [^\n]*?\bline (\d+)/g, "fileLine"],
 	// A permalink or `computed` string: its line isn't a line of the file.
 	[/parse error in (\S+) \(/g, "file"],
 	// A template, innermost first: `parse error in bad.edge: line 3`, then `page.njk:2:`.

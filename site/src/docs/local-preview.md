@@ -62,6 +62,8 @@ The server starts watching before the first build. If you save a file while that
 
 Editing the config or a module it imports reloads both, so your updated filters run on the next build. Builds run in a separate process. Even if the site's code crashes or calls `process.exit()`, the server keeps answering requests. It stops [a build that stops making progress](#a-build-that-stops-making-progress) and tries again on the next edit.
 
+If the system refuses a watch on an existing root folder, `ssqch serve` reports the failure once and polls the folder for changes. This works even if you started with `SSQCH_WATCH=events`. A drive that accepts the watch but silently drops events still needs explicit polling.
+
 **When changes aren't seen.** Some Docker bind mounts, network shares, and Windows drives opened from WSL (`/mnt/c/...`) can miss file events. Under WSL, the server automatically polls sites on Windows drives. Elsewhere, try `SSQCH_WATCH=poll ssqch serve`. On Linux, if the system runs out of watches (`can't watch ...`), raise `fs.inotify.max_user_watches` or use polling.
 
 Polling checks the size and modification time of every watched file. The interval is a quarter of a second or four times the duration of a check, whichever is longer. On one laptop, checking 10,000 pages took 44 ms per pass, about a sixth of one CPU core while serving. The server tells you when it's polling. Set `SSQCH_WATCH=events` to turn polling off.

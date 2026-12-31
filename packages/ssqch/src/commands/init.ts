@@ -342,6 +342,7 @@ export function runInit(options: InitOptions): number {
 	if (written.length === 0 && leftOut.length === 0) out += "Nothing to do: camp is already set up (every starter file is there).\n";
 	else out += `\nCamp is set up. Next: ${isCurrentFolder(dir) ? "" : `cd ${dir} && `}${serveCommand(dir)}, then open http://localhost:8080\n`;
 	const config = written.find((rel) => rel === "ssqch.config.js" || rel === "ssqch.config.mjs");
+	if (config !== undefined && starter === "docs") out += "\nTo check search, run `ssqch docs \"Checking search from a script\"`.\n";
 	const why = config === undefined ? undefined : withoutCommits(dir);
 	if (why !== undefined) out += `\nThe starter dates pages from their commits (lastModified: "git" in ${config}), and ${why}, so until a first commit they use their files' times and a production build says so. ${why.startsWith("the repository") ? "A first commit dates them" : "\`git init\` and a first commit date them"}, or set lastModified and dateFallback to "file".\n`;
 	process.stdout.write(out);

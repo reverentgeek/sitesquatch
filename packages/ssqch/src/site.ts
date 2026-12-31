@@ -18,7 +18,7 @@ import { excerpt, headings } from "./content.ts";
 import { bundledPath } from "./bundled.ts";
 import { buildNav, loadMkdocs, mkdocsFilters, relativeUrl, sitePath } from "./mkdocs.ts";
 import type { MkDocs, NavPage } from "./mkdocs.ts";
-import { withPage } from "./rendering.ts";
+import { currentRendering, withPage } from "./rendering.ts";
 import type { Data } from "./data.ts";
 import { NOT_DATA, buildTime, decodeText, getPath, indentedLines, isPlainObject, loadDataFile, merge, normalizeTags, parseFrontMatter, readText, sameValue, setOwn, shownAsUtc, shownTime, sourceDateEpoch, STATIC_DATA_EXTENSIONS, toDate, dateAdvice } from "./data.ts";
 import type { Diagnostic } from "./diagnostics.ts";
@@ -512,7 +512,8 @@ export class Site {
 				}
 				// `collection | getNextCollectionItem(page)`: the page's neighbour in the list, or nothing.
 				if (row.ssqch === "navPager") {
-					const page = args[1];
+					// Without an argument Eleventy uses the page rendering this layout.
+					const page = args.length === 1 ? currentRendering()?.data.page : args[1];
 					const url = page !== null && typeof page === "object" && typeof (page as { url?: unknown }).url === "string" ? (page as { url: string }).url : "";
 					const pager = target ? (target(args[0], url) as { previous: unknown; next: unknown }) : { previous: null, next: null };
 					return (row.word === "getNextCollectionItem" ? pager.next : pager.previous) ?? undefined;

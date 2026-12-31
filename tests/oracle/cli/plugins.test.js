@@ -1673,3 +1673,39 @@ test("a_plugins_footnotes_hook_gets_the_list_of_notes", () => {
 	assert.ok(r.ok, r.log);
 	assert.ok(read(dir, "dist/index.html").includes("<aside>a<p>Tall.</p></aside>"), read(dir, "dist/index.html"));
 });
+
+// DELIBERATE: the first Atom feed keeps its ID. Later feeds need identities of their own.
+test("atom IDs distinguish feeds, survive moves and leave entry IDs alone", () => {
+	const dir = project({
+		"src/cedar.md": "---\ntags: posts\ndate: 2026-01-01\nfeedId: https://old.example/cedar/\n---\nCedar",
+	}, "atom-ids");
+	const configure = (extra) => write(dir, { "ssqch.config.js": `import { feedPlugin } from "ssqch/rss";
+const feed = (options) => feedPlugin({ url: "https://cedar.example", title: "Cedar", ...options });
+export default {
+	dirs: { input: "src", output: "dist" },
+	schemas: { posts: { fields: {}, unknown: "error" } },
+	plugins: [feed({format:"rss", output:"/news.xml"}), feed({}), feed({output:"/gear.xml"}), feed({output:"/trails.xml", ${extra}})]
+};` });
+	configure('atomId:"urn:cedar:trails"');
+	const result = build(dir, ["--base", "/park"]);
+	assert.ok(result.ok, result.log);
+	for (const [file, id] of [["feed", "https://cedar.example/park/"], ["gear", "https://cedar.example/park/gear.xml"], ["trails", "urn:cedar:trails"]]) {
+		const feed = read(dir, `dist/${file}.xml`);
+		assert.ok(feed.includes(`<id>${id}</id>`) && feed.includes("<id>https://old.example/cedar/</id>"), feed);
+	}
+	for (const [options, error] of [['atomId:"relative"', "absolute URI"], ['atomId:"https://cedar.example/"', "share the ID"], ['atomId:"urn:abc", format:"rss"', "only for Atom"]]) {
+		configure(options);
+		const bad = build(dir);
+		assert.ok(!bad.ok && bad.log.includes(error), bad.log);
+	}
+});
+
+test("a missing feed image in a passthrough folder names the path once", () => {
+	const dir = project({
+		"ssqch.config.js": 'import { feedPlugin } from "ssqch/rss"; export default { dirs: { input:"src" }, passthrough:["src/media"], plugins:[feedPlugin({ title:"Pond", url:"https://pond.example" })] };',
+		"src/media/other.svg": "<svg/>",
+		"src/pond.md": "---\ntags: posts\n---\n![Pond](/media/pond.svg)",
+	}, "feed-image");
+	const r = build(dir);
+	assert.ok(r.ok && r.log.includes("looked for ./src/media/pond.svg)"), r.log);
+});

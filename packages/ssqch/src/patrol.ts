@@ -356,7 +356,7 @@ export function patrol(dir: string): Patrol {
 		else {
 			const before = words(textOf(body.slice(0, content.start))).length;
 			const all = words(textOf(body)).length;
-			if (all > 0 && before / all > 0.5) say("content-late", "pages whose <main> comes after most of their text (navigation first): an agent with a short read sees the menus", file);
+			if (all > 0 && before / all > 0.5) say("content-late", "pages with more than half their words before <main>. Check for a long menu or a short confirmation missing the next step", file);
 		}
 
 		// The copy: the one the page links, or the address llms.txt's v2 proposal gives it.
@@ -391,7 +391,7 @@ export function patrol(dir: string): Patrol {
 			// date) is why the page's side asks for half.
 			const page = words(textOf(own.html.replace(/<nav\b[\s\S]*?<\/nav\s*>/gi, " ")));
 			const copied = words(textOf(markdown(md)));
-			if (page.length >= 20 && (covered(copied, page) < 0.8 || covered(page, copied) < 0.5)) say("copy-differs", "Markdown copies that don't say what their page says (under 80% of the copy's words on the page, or under half the page's in the copy)", copy);
+			if (page.length >= 20 && (covered(copied, page) < 0.8 || covered(page, copied) < 0.5)) say("copy-differs", "Markdown copies that don't say what their page says (under 80% of the copy's words on the page, or under half the page's in the copy). On short posts, check for related links inside <article> that belong in <nav>", copy);
 		}
 	}
 

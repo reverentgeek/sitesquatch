@@ -152,6 +152,10 @@ export function feedPlugin(options: Record<string, unknown> = {}) {
 /** Text for XML: `&`, `<`, `>` and `"` escaped. */
 const xml = (text: unknown) => output(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+// A feed already in someone's reader keeps its ID when another is added.
+// Reserve each ID for its output path, including across rebuilds of this config.
+const atomIds = new WeakMap<Config, Map<string, string>>();
+
 BUILTINS.set("ssqch/feed", (config: Config, given) => {
 	// Eleventy's RSS plugin (v2) has a `feedPlugin` too, with other options: a config moved from it
 	// passes those, so each is named with ssqch's.
@@ -161,7 +165,7 @@ BUILTINS.set("ssqch/feed", (config: Config, given) => {
 			bail("these are the options of Eleventy's feedPlugin, which ssqch's names differently: `type` is `format` (\"atom\" or \"rss\"), `outputPath` is `output`, `collection: { name, limit }` is `collection` and `limit`, and `metadata`'s `base`, `title`, `subtitle` and `author` are `url`, `title`, `description` and `author`. Like feedPlugin({ url: \"https://example.com\", collection: \"posts\", limit: 10 })");
 		}
 	}
-	const o = new Options(given, ["url", "collection", "limit", "format", "output", "title", "description", "author"]);
+	const o = new Options(given, ["url", "collection", "limit", "format", "output", "title", "description", "author", "atomId"]);
 	const url = o.string("url");
 	if (url === undefined || url === "") bail("needs the site's address, like feedPlugin({ url: \"https://example.com\" }): a feed's links are whole addresses, which feed readers need");
 	if (!(url.startsWith("https://") || url.startsWith("http://"))) bail(`url must be the site's address, like "https://example.com" (got ${JSON.stringify(url)})`);
@@ -170,6 +174,11 @@ BUILTINS.set("ssqch/feed", (config: Config, given) => {
 	if (!Number.isInteger(limit) || limit < 0) bail(`limit must be a whole number of entries, like 20, or 0 for all of them (got ${JSON.stringify(o.get("limit"))})`);
 	const format = o.string("format") ?? "atom";
 	if (format !== "atom" && format !== "rss") bail(`format must be "atom" or "rss" (got ${JSON.stringify(format)})`);
+	const atomId = o.string("atomId");
+	if (atomId !== undefined) {
+		if (format !== "atom") bail('atomId is only for Atom feeds. Remove it or use format: "atom"');
+		if (/\s/.test(atomId) || !URL.canParse(atomId)) bail(`atomId must be an absolute URI, like "https://example.com/trails.xml" (got ${JSON.stringify(atomId)})`);
+	}
 	const out = o.string("output") ?? "/feed.xml";
 	if (!out.startsWith("/") || out.endsWith("/")) bail(`output must be a URL path to a file, like "/feed.xml" (got ${JSON.stringify(out)})`);
 	const author = o.get("author");
@@ -194,6 +203,15 @@ BUILTINS.set("ssqch/feed", (config: Config, given) => {
 		const uri = typeof author === "object" && author !== null ? (author as { url?: unknown }).url : undefined;
 		const home = absoluteUrl("/", url, config.base);
 		const self = absoluteUrl(out, url, config.base);
+		let id = atomId ?? home;
+		if (format === "atom") {
+			const ids = atomIds.get(config) ?? new Map<string, string>();
+			atomIds.set(config, ids);
+			if (atomId === undefined && ids.has(home) && ids.get(home) !== out) id = self;
+			const previous = ids.get(id);
+			if (previous !== undefined && previous !== out) bail(`Atom feeds ${previous} and ${out} share the ID ${JSON.stringify(id)}. Give each feed its own atomId`);
+			ids.set(id, out);
+		}
 		// A page in the collection, with an address: one with `permalink: false` has none, and isn't
 		// in a feed (`https://example.com/false`, as the `url` alias once printed in a sitemap).
 		if (items.some((item) => item === null || typeof item !== "object" || !("url" in item) || !("date" in item))) bail(`the collection \`${collection}\` has items that aren't pages (no \`url\` or \`date\`): a feed's entries are pages, like a tag's (\`posts\`)`);
@@ -219,7 +237,7 @@ BUILTINS.set("ssqch/feed", (config: Config, given) => {
 		const updated = entries.reduce<Date | undefined>((latest, e) => (latest === undefined || e.date > latest ? e.date : latest), undefined) ?? new Date(0);
 		let feed: string;
 		if (format === "atom") {
-			feed = `<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom">\n  <title>${xml(title)}</title>\n${description ? `  <subtitle>${xml(description)}</subtitle>\n` : ""}  <link href="${xml(self)}" rel="self"/>\n  <link href="${xml(home)}"/>\n  <id>${xml(home)}</id>\n  <updated>${dateToRfc3339(updated)}</updated>\n  <author><name>${xml(name)}</name>${typeof uri === "string" ? `<uri>${xml(uri)}</uri>` : ""}${typeof email === "string" ? `<email>${xml(email)}</email>` : ""}</author>\n`;
+			feed = `<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom">\n  <title>${xml(title)}</title>\n${description ? `  <subtitle>${xml(description)}</subtitle>\n` : ""}  <link href="${xml(self)}" rel="self"/>\n  <link href="${xml(home)}"/>\n  <id>${xml(id)}</id>\n  <updated>${dateToRfc3339(updated)}</updated>\n  <author><name>${xml(name)}</name>${typeof uri === "string" ? `<uri>${xml(uri)}</uri>` : ""}${typeof email === "string" ? `<email>${xml(email)}</email>` : ""}</author>\n`;
 			for (const e of entries) feed += `  <entry>\n    <title>${xml(e.title)}</title>\n    <link href="${xml(e.link)}"/>\n    <id>${xml(e.id)}</id>\n    <updated>${dateToRfc3339(e.date)}</updated>\n${e.summary ? `    <summary>${xml(e.summary)}</summary>\n` : ""}    <content type="html">${xml(e.content)}</content>\n  </entry>\n`;
 			feed += "</feed>\n";
 		} else {

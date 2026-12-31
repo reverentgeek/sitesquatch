@@ -532,6 +532,8 @@ declare module "ssqch/rss" {
 		limit?: number;
 		/** `"atom"` (default) or `"rss"`. */
 		format?: "atom" | "rss";
+		/** A permanent absolute URI for this Atom feed. Defaults to the home URL for the first feed and each additional feed's own URL. */
+		atomId?: string;
 		/** Where it's written: a URL path to a file. Default `"/feed.xml"`. */
 		output?: string;
 		/** The feed's title. Default the site data's `site.title`. */

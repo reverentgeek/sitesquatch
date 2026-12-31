@@ -292,6 +292,13 @@ export async function serve(args: string[], options: ServeOptions): Promise<numb
 
 async function serving(first: Builder, { args, options, live, site, port, quiet }: { args: string[]; options: ServeOptions; live: Live; site: Served; port: number; quiet: boolean }): Promise<never> {
 	const sayWhere = () => say(banner(site, port, quiet, options.host ?? LOOPBACK));
+	// A configuration reload replaces the watcher. Report the switch only once per server.
+	let reportedFallback = false;
+	const onPoll: Watcher["onPoll"] = (dir, e) => {
+		if (reportedFallback) return;
+		reportedFallback = true;
+		diagnostics.warn(diagnostics.warning("build", `file events failed for ${dir} (${messageOf(e)}). Polling folders where events failed. Set SSQCH_WATCH=poll to start in polling mode.`));
+	};
 	let builder = first;
 	let companions = Companions.none();
 	for (;;) {
@@ -327,7 +334,7 @@ async function serving(first: Builder, { args, options, live, site, port, quiet 
 		};
 		// Returns once a changed configuration has loaded.
 		const toolsQuiet = (ms: number) => companions.printedAndQuiet(ms);
-		builder = await watch({ builder, live, args, quiet, startedTools, firstBuild, sayWhere, restart, toolsQuiet });
+		builder = await watch({ builder, live, args, quiet, startedTools, firstBuild, sayWhere, restart, toolsQuiet, onPoll });
 	}
 }
 
@@ -364,6 +371,7 @@ interface Watching {
 	restart: () => Promise<void>;
 	/** Whether the running tools have printed and then been quiet for a while (`Companions.printedAndQuiet`). */
 	toolsQuiet: (ms: number) => boolean;
+	onPoll: Watcher["onPoll"];
 }
 
 /** Whether this run has said the output holds its development build (after its first build that worked). */
@@ -374,7 +382,7 @@ let saidDevBuild = false;
  * configuration came from changes, it's read again by a new process: if it loads, this returns
  * that builder (the caller has a new configuration to watch with); if not, the watch goes on.
  */
-async function watch({ builder, live, args, quiet, startedTools, firstBuild, sayWhere, restart, toolsQuiet }: Watching): Promise<Builder> {
+async function watch({ builder, live, args, quiet, startedTools, firstBuild, sayWhere, restart, toolsQuiet, onPoll }: Watching): Promise<Builder> {
 	const site: SiteInfo = builder.site;
 	const tools = live.tools.length > 0;
 	const rx = new Channel<string[]>();
@@ -389,6 +397,7 @@ async function watch({ builder, live, args, quiet, startedTools, firstBuild, say
 		if (timing) heard ??= Date.now();
 		rx.send([file]);
 	}, how.strategy);
+	watcher.onPoll = onPoll;
 	watcher.onError = (dir, e) => diagnostics.warn(diagnostics.warning("build", `can't watch ${dir}, or some of the folders beside it: ${messageOf(e)}. A change there won't be seen until the server starts again${outOfWatches(e)}`));
 	try {
 		const watching = (dir: string, recursive: boolean) => {

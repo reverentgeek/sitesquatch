@@ -9,6 +9,41 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## 0.25.0 - 2026-12-31
+
+### Breaking
+
+- A page starting with a closed `---js` header stops the build. Previously the header and body
+  could go live, even for a draft. Move static fields to YAML, including `draft: true`, and
+  computed values to a `.data.js` file. Fence a literal example as code. Scout lists the files.
+
+### Added
+
+- `feedPlugin` takes `atomId`, an absolute URI that stays with the feed when its URL changes.
+  The first Atom feed keeps the home URL as its ID. Further feeds sharing that ID now use their
+  own full URLs. Keep the original first or set its ID explicitly. A repeated ID, a relative
+  path or `atomId` on an RSS feed stops the build. `feedId` still identifies an entry.
+- `ssqch init --help` points to the multilingual example. Starting a docs site also points to
+  the search test. The field guide shows how to put a guide on the homepage.
+- `ssqch docs ics` and `ssqch docs podcast` show how to build calendar files and a podcast feed.
+  The Eleventy trailhead covers routes, includes, feed markup and a repeatable reference build.
+
+### Fixed
+
+- If the system refuses file events for a folder the server starts watching, `ssqch serve`
+  reports the failure and polls the affected root. It still handles a deleted folder separately.
+- Scout drafts folders for Eleventy's wildcard watch targets. It points out page bundles, built-in
+  plugins and pager calls that rely on the current page. A browser script copied as a file no
+  longer gets a build-time date warning. A lockfile naming only `@11ty/eleventy-img` or another
+  plugin no longer counts as an Eleventy install.
+- `getPreviousCollectionItem` and `getNextCollectionItem` use the current page when called without
+  one. Layouts that lost both links now show them. A site that supplies its own `eleventy` data
+  no longer gets a warning that the variable is empty.
+- Strict front matter schemas accept `feedId`. A missing image in a passed-through folder gets
+  one search path per location in the feed warning.
+- Patrol suggests checks for short confirmations and related links on brief posts. The blog
+  starter counts all nine generated images, including AVIF.
+
 ## 0.24.3 - 2026-12-31
 
 ### Added

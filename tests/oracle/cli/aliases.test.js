@@ -244,3 +244,16 @@ test("other_generators_words_get_ssqch_names", async () => {
 	// DELIBERATE (0.11): it names `ssqch scout`, which replaced `ssqch import`.
 	assert.ok(report.warnings[0].message.includes("`ssqch scout` lists what moving it takes and drafts a config (`--write-draft`)"), r.stdout);
 });
+
+// DELIBERATE: an omitted pager argument uses the page rendering the template.
+test("implicit Eleventy neighbors use the current page, including in layouts", () => {
+	const dir = tempDir("implicit-pager");
+	write(dir, {
+		"ssqch.config.js": 'export default { templateFormats: ["njk", "md"], data: { eleventy: { generator: "the site" } } };',
+		"_includes/post.njk": "{{ eleventy.generator }}|{{ (collections.posts | getPreviousCollectionItem).url }}|{{ (collections.posts | getNextCollectionItem).url }}",
+		...Object.fromEntries([1,2,3].map((i) => [`${i}.md`, `---\nlayout: post.njk\ntags: posts\ndate: 2026-01-0${i}\n---\nPost`])),
+	});
+	const r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok && !r.log.includes("prints nothing"), r.log);
+	assert.equal(fs.readFileSync(path.join(dir, "_site/2/index.html"), "utf8"), "the site|/1/|/3/");
+});

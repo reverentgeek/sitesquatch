@@ -77,6 +77,8 @@ A post (`posts/cones.md`, with `layout: post.jinja` and `title: Pine cone season
 - **Values are escaped.** With `note: "Pine cones <em>everywhere</em> & a stump"` in the page's data, `{{ note }}` prints `Pine cones &lt;em&gt;everywhere&lt;/em&gt; &amp; a stump`, and `{{ note | safe }}` prints the `<em>`. With `jinja: { autoescape: false }` in the config, `{{ note }}` prints it as it is, and `{{ note | e }}` is the escaped one: the choice for a theme written for MkDocs, where nothing is escaped unless it asks.
 - **Wrong on purpose:** a block name that's misspelled in the child (`{% block titel %}`) isn't an error, as in Jinja: the base's own `Cedar Ridge` prints. `strict: true` doesn't catch it either, since nothing undefined printed, so a page whose title is the default's is the sign to look for.
 
+To filter a loop, pass the list through a function first, as in `{% for walk in upcoming(events) %}`. See [A calendar file for each event](data-files.md#a-calendar-file-for-each-event-ics) for the function and template.
+
 ## Edge
 
 [Edge.js](https://edgejs.dev) templates (`.edge`) render with edge.js itself (6.5), so what its documentation describes works. Add `"edge"` to `templateFormats`, and `markdownEngine: "edge"` to run Markdown through it (`ssqch init --engine edge` does both). Its components with slots are handy in Markdown: [`component-docs`](https://github.com/reverentgeek/sitesquatch/tree/main/examples/sites/component-docs/) uses them in place of MDX.
