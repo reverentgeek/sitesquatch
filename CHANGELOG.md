@@ -9,7 +9,7 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
-## Unreleased
+## 0.25.1 - 2026-12-31
 
 - The site's search and reference now link commands to their guides. You can type while search
   loads, clear all the results at once, and browse the reference if search fails. Long names wrap
