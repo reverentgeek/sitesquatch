@@ -4,7 +4,7 @@
 // numbers change, this fails until the page says the same.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -90,6 +90,43 @@ test("changing the starter post's title updates the home page, sightings list, a
 		for (const output of ["index.html", "tags/sightings/index.html", "feed.xml"]) {
 			assert.ok(readFileSync(path.join(dir, "dist", output), "utf8").includes("I Know What I Probably Saw"), output);
 		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("the starter passes its link checks even when a rename breaks a bookmark", () => {
+	const dir = mkdtempSync(path.join(tmpdir(), "ssqch-bookmark-"));
+	try {
+		const bin = fileURLToPath(new URL("packages/ssqch/bin/ssqch.ts", repo));
+		const run = (status: number, ...args: string[]) => {
+			const result = spawnSync(process.execPath, [bin, ...args], { cwd: dir, encoding: "utf8" });
+			assert.equal(result.status, status, result.stdout + result.stderr);
+			return result.stdout;
+		};
+		run(0, "init", "--quiet");
+		run(0, "build", "--output", "before");
+		const old = "/posts/i-know-what-i-saw/";
+		const post = path.join(dir, "src/posts/i-know-what-i-probably-saw.md");
+		renameSync(path.join(dir, "src/posts/i-know-what-i-saw.md"), post);
+		const text = readFileSync(post, "utf8").replace("title: I Know What I Saw", "title: I Know What I Probably Saw");
+		writeFileSync(post, text);
+		const build = run(0, "build", "--output", "after");
+		const count = /Links\s+(\d+) checked, 0 broken/.exec(build);
+		assert.ok(count, build);
+		assert.ok(page.includes(count[1] + " links passed."));
+		const diff = run(1, "diff", "before", "after");
+		assert.ok(diff.includes("- " + old + "\n"), diff);
+		assert.match(diff, /feed entries removed/);
+
+		const fix = "permalink: " + old;
+		assert.ok(page.includes(fix));
+		writeFileSync(post, text.replace(/^---/, "---\n" + fix));
+		run(0, "build", "--output", "fixed");
+		const fixed = run(1, "diff", "before", "fixed");
+		assert.match(fixed, /0 removed/);
+		assert.doesNotMatch(fixed, /feed entries removed/);
+		assert.match(readFileSync(path.join(dir, "fixed", old, "index.html"), "utf8"), /I Know What I Probably Saw/);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

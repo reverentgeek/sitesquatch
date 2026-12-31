@@ -1,11 +1,11 @@
 ---
 layout: base.jinja
-fullTitle: "SiteSquatch | Build your site. Spot the surprises."
-description: Build a blog, a docs site, or a directory with SiteSquatch. See which pages changed, which links broke, and what happened to your feed before you publish.
+fullTitle: "SiteSquatch | A website builder that checks its work"
+description: Build a fast website from Markdown and templates. SiteSquatch compares builds so you can catch missing pages, broken bookmarks, and lost feed entries before you publish.
 ---
 {%- from "drawing.jinja" import drawing with context -%}
-{#- Every number on this page is the README's, and every terminal is ssqch's own output, from a
-    real run (an excerpt where a line says "..."). tests/numbers.test.ts checks the benchmarks and the gaps. -#}
+{#- The terminals show real runs, with ... for omitted lines. tests/numbers.test.ts checks
+    the starter example, the benchmarks, and the gaps. -#}
 <section class="hero">
 	<svg class="topo" viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5">
 		<defs><path id="ring" vector-effect="non-scaling-stroke" d="M100,0 C100,60 60,95 5,100 C-55,105 -100,60 -98,0 C-96,-58 -60,-102 0,-100 C58,-98 100,-55 100,0 Z"/></defs>
@@ -18,33 +18,36 @@ description: Build a blog, a docs site, or a directory with SiteSquatch. See whi
 	</svg>
 	<div class="wrap">
 		<div>
-			<p class="kicker">Build your site. Spot the surprises.</p>
-			<h1>Edit one file. <span>See what changed.</span></h1>
-			<p class="lead">Build a blog, a docs site, or a directory with Markdown and templates. Whether you make the edit or ask a coding agent, you can see which pages changed and which disappeared before you publish.</p>
+			<p class="kicker">For developers and coding agents</p>
+			<h1>A website builder that checks its work.</h1>
+			<p class="lead">Turn Markdown and templates into a blog, a docs site, or a directory. Compare builds to catch missing pages, broken bookmarks, and lost feed entries before you publish.</p>
 			<div class="actions">
 				<a class="button" href="{{ links.fieldGuide }}">Build your first site</a>
-				<a class="button quiet" href="{{ links.bookmark }}">Try three edits</a>
+				<a class="button quiet" href="{{ links.bookmark }}#compare">Compare builds</a>
 			</div>
 		</div>
-		{% set headline = "Bigfoot Spotted" %}
-		<sighting-demo ssqch:load="eager" data-correction="It Was a Stump">
+		<section class="notebook" aria-labelledby="bookmark-title">
 			<figure class="exhibit">
 				<div class="photo">
 					{{ drawing("sitesquatch-head-shoulders", 180, alt="A decidedly confident Sasquatch", eager=true) }}
-					{{ drawing("stickers/axe-stump", 180, alt="A stump with an axe in it", class="stump", eager=true) }}
 				</div>
 				<figcaption>Exhibit A</figcaption>
 			</figure>
 			<div class="report">
-				<p class="kicker">Field report</p>
-				<h2><span>{{ headline }}</span></h2>
+				<p class="kicker">From the starter blog</p>
+				<h2 id="bookmark-title">222 links passed. <span>A bookmark broke.</span></h2>
 			</div>
-			<div class="copies">
-				{% for place in ["Home page", "Sightings list", "News feed"] %}
-				<div><span>{{ place }}</span><strong>{{ headline }}</strong></div>
-				{% endfor %}
+			<div class="finding">
+				<p>We renamed the file for <em>I Know What I Saw</em>. Every link on the blog followed the move. A reader’s bookmark didn’t.</p>
+				<p><code>ssqch diff</code> flagged the missing URL.</p>
+				<details>
+					<summary>Show the fix</summary>
+					<p>Keep the new filename and put the old address in the post’s front matter.</p>
+					<code>permalink: /posts/i-know-what-i-saw/</code>
+					<p>The bookmark works again and the feed keeps the same entry ID. <a href="{{ links.bookmark }}">Try all three edits</a>.</p>
+				</details>
 			</div>
-		</sighting-demo>
+		</section>
 	</div>
 </section>
 
@@ -52,12 +55,12 @@ description: Build a blog, a docs site, or a directory with SiteSquatch. See whi
 	<div class="wrap">
 		<div>
 			<p class="kicker">Your first minute</p>
-			<h2 id="first-minute">Two commands, and you've got a website</h2>
-			<p>The starter gives you a working blog, including seven posts with tag pages and a feed. Run <code>npx ssqch serve</code> to preview it on your computer. Edit the title of <em>I Know What I Saw</em> and save. Check the home page to see what else changed.</p>
+			<h2 id="first-minute">Start with a working blog</h2>
+			<p>The starter includes seven posts with tag pages and a feed. Add <em>Probably</em> to the title of <em>I Know What I Saw</em>. Leave the filename alone. The new title appears on the home page, in the sightings list, and in the feed. The bookmark still works.</p>
 			<p><a href="{{ links.fieldGuide }}">Try the title change step by step</a></p>
 			<copy-prompt class="permit" ssqch:load="idle">
-				<span class="permit-label">Add to an existing project</span><span role="status"></span>
-				<code>npm install --save-dev ssqch</code><button class="button quiet compact" type="button" hidden><span class="icon icon-copy"></span>Copy</button>
+				<span class="permit-label">Create a new site</span><span role="status"></span>
+				<code>npx ssqch init my-site</code><button class="button quiet compact" type="button" hidden><span class="icon icon-copy"></span>Copy</button>
 			</copy-prompt>
 			<p class="permit-note">Needs Node.js {{ latest.node }} or newer. Also on Homebrew: <code>brew install reverentgeek/tap/ssqch</code></p>
 		</div>
@@ -68,15 +71,15 @@ description: Build a blog, a docs site, or a directory with SiteSquatch. See whi
 <span class="v">Camp is set up.</span> Next: cd my-site &amp;&amp; ssqch serve, then open http://localhost:8080
 <span class="p">$</span> cd my-site &amp;&amp; npx ssqch serve
 <span class="c">...</span>
-<span class="v">First confirmed sighting.</span> Built in 187 ms (development)
-  Pages   15 written from 11 templates, 51.6 KB (15 changed)
+<span class="v">First confirmed sighting.</span> Built in 274 ms (development)
+  Pages   15 written from 11 templates, 57.1 KB (15 changed)
 <span class="c">  ...</span>
-  Links   219 checked, 0 broken
+  Links   222 checked, 0 broken
 <span class="c">  ...</span>
 Serving dist at http://localhost:8080/. <span class="v">Squatch Watch is on.</span>
 <span class="v">Fresh tracks</span> in src/posts/i-know-what-i-saw.md
-Built in 30.0 ms (development)
-  Pages   15 written from 11 templates, 51.6 KB (1 changed)
+Built in 17.6 ms (development)
+  Pages   15 written from 11 templates, 57.1 KB (3 changed)
 <span class="c">  ...</span></pre>
 		</figure>
 	</div>
