@@ -48,13 +48,21 @@ ssqch build --format json
 - **`stale`** is an array of output-relative paths in a successful production report. It lists files tracked by earlier successful builds that this build left in the output with `leaveNoTrace` off. The report omits the field when no tracked stale files remain. The text summary's `Stale` line gives their count and an example when the list has entries. Files outside ssqch's tracking are outside this report. [Drafts after a failed build](configuring.md#drafts-after-a-failed-build) explains how to publish from a fresh folder.
 - **Standard output is only the report.** The lines a person would have read (an image's `[ssqch] Encoded ...`, and with `--verbose`, `[ssqch] Writing ...` for each page), `console.log` from your config and the output of `beforeBuild` commands go to standard error; `--quiet` leaves the progress lines out.
 
+## Check what your version supports
+
 `ssqch capabilities --format json` says what the installed ssqch supports, so nothing has to be guessed from the documentation of another version: its `version`, `commands`, `json` (every command that prints JSON with `--format json`, and `serve --ready-file`), `features` (`avif`, `fetch`, `sass` and each template language, listed only when this build can do them), `templateLanguages` with their extensions, `configFiles`, `configOptions`, `defaults` (the template formats and engines a config that says nothing gets), `frontMatter` and `dataFiles` (the formats each can be written in), the built-in `modules` with what each exports, `templateFunctions` (the built-in ones, and each plugin's), `nodeModules` (Node's built-in modules), `globals`, `imageFormats`, `starters` and `starterEngines` (what `ssqch init` can write), and `importers` (the generators `ssqch scout` reads). Without `--format json` it prints the same as text, under "What's in the pack".
+
+## Look up a command or option
 
 `ssqch docs` is this documentation, from the package, so it matches the version that's installed and works without the network. Alone, it lists every command, config option, template function and module export with one line each. `ssqch docs base` (or `imagePlugin`, `toc`, `serve`) prints what these docs say about that name and which other sections mention it, `ssqch docs "content schemas"` prints a section, `ssqch docs "On a host > Netlify"` a section inside another (for a title two pages share; a section's list of what's in it writes them that way), and other words search the text. `--all` prints a section with every section under it (`ssqch docs "Configuring a site" --all`), and alone, the whole documentation as one text, to read or to save beside a site. Another generator's word gets ssqch's (`ssqch docs pathPrefix`), and `ssqch docs --from eleventy` lists that generator's words with ssqch's for each, then its trailhead. `--format json` has the same, with each answer's `names`, `section` and `also`.
 
 For a shared dataset, run `ssqch docs "Validating a catalog" --all` for the [worked catalog](validating-a-catalog.md), from source diagnostics through types and pagination. For a new docs starter, run `ssqch docs "Checking the docs sidebar"` to [fix missing or duplicate sidebar entries](field-guide.md#checking-the-docs-sidebar).
 
+## Set up a project for a coding agent
+
 `ssqch init` writes an `AGENTS.md` for coding agents, with a one-line `CLAUDE.md` that imports it: what each file is, and the commands above for looking a name up, checking a change and comparing builds. It's about 1 KB, since an agent carries it through a whole session, and `init` never replaces one a site already has. For a site that doesn't have one, `ssqch docs agents > AGENTS.md` writes it, or `ssqch init` in the site's folder: beside a config of the site's own, it writes `AGENTS.md`, `CLAUDE.md` and the editor types and leaves the starter's pages out (`left out the starter's 17 files in src/: they need the starter's config, and ssqch.config.js is this site's own`), since they'd need the starter's config to build.
+
+## Start a preview from a script
 
 `ssqch serve --ready-file <file>` writes a file once the first build is done and the site is being served, so a script can wait for the file instead of reading the server's output or sleeping:
 
@@ -77,6 +85,8 @@ ssqch serve --port 0 --ready-file .cache/ready.json &
 `ok` is whether that first build worked (the server keeps running either way, and rebuilds when a file changes). The file is deleted when the server starts, so one from an earlier run never counts, and it's written again when a changed config loads, since `output` and `base` can change with it. `pid` is the server's own process: stop it with `kill <pid>` (or `taskkill /PID <pid>` on Windows). On Windows, stopping the process that started the server (`npx`, a terminal) sends the server nothing, so it watches that process and stops within a couple of seconds once it's gone.
 
 If a save never triggers a rebuild in a sandbox, restart with `SSQCH_WATCH=poll ssqch serve --port 0 --ready-file .cache/ready.json`. If the sandbox blocks signals from another session, stop the server in the session that started it. See [preview troubleshooting](local-preview.md#a-page-that-looks-out-of-date).
+
+## Read other JSON reports
 
 The other commands with JSON are [`ssqch trace --format json`](where-values-come-from.md) (where a page's data came from), [`ssqch diff --format json`](comparing-builds.md) (what a change did to the output; it exits with 0, 1 or 2 like `diff`), [`ssqch footprint --format json`](footprint.md) (what the build weighs), [`ssqch patrol --format json`](patrol.md) (what agents and crawlers find in it), `ssqch new --format json` (the file it made), `ssqch scout --format json` (what a move takes) and `ssqch docs --format json`. `ssqch capabilities --format json` lists them all as `json`.
 

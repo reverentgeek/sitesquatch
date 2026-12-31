@@ -331,14 +331,16 @@ function passages(all: Section[], name: string, ownRows = false): [number, strin
 		if (s.searched === false) return;
 		const list = blocks(s.body);
 		for (const [k, written] of list.entries()) {
-			// A paragraph that ends with a colon introduces the example under it, which goes with
-			// it: `ssqch docs fence` said a hook writes its own `<pre><code>` and left out how (rdx2 #20).
-			const next = list[k + 1];
-			const block = /:\s*$/.test(written) && !written.startsWith("|") && next?.startsWith("```") ? `${written}\n\n${next}` : written;
 			const n = mentions(written, name);
 			const leads = leadsWith(written, name);
 			if (n === 0 && !leads) continue;
 			const at = firstMention(written, name);
+			// A paragraph starting with `imagePlugin(options)` explains the function. A migration
+			// note can mention it twice just to show the old and new calls side by side.
+			const signature = !ownRows && at === 0 && /^(?:[-*] )?`(\w+)\(\w+(?:, \w+)*\)`/.exec(written)?.[1] === name;
+			// Keep the example under a function's signature or a paragraph ending in a colon.
+			const next = list[k + 1];
+			const block = (signature || /:\s*$/.test(written)) && !written.startsWith("|") && next?.startsWith("```") ? `${written}\n\n${next}` : written;
 			const defines = (at !== undefined && at < 60) || leads;
 			if (defines) defining.push([i, block]);
 			// For a plugin's option (`ownRows`: not one of ssqch's own names), its table row
@@ -346,7 +348,7 @@ function passages(all: Section[], name: string, ownRows = false): [number, strin
 			// names it; a paragraph labelled with the name still beats the row, which may only point
 			// at it.
 			const own = !ownRows ? 0 : leads ? 1000 : block.startsWith("|") && ownRow(block, name) ? 500 : 0;
-			const score = n + (defines ? 1000 : 0) + own + mentions(s.title, name) * 100;
+			const score = n + (signature ? 10 : 0) + (defines ? 1000 : 0) + own + mentions(s.title, name) * 100;
 			if (best === undefined || score > best[1]) best = [i, score, block];
 		}
 	});
@@ -474,8 +476,13 @@ export function answer(grammar: Grammar, all: Section[], known: Name[], rawQuery
 	query = query.trim();
 	if (query === "") return undefined;
 	const blank: Answer = { query, names: [], passages: [], also: [] };
-	const matching = known.filter((n) => n.name === query || (n.kind === "command" && n.name.toLowerCase() === query.toLowerCase()));
+	// Like the site's search, accept `imagePlugin()` as a request for the function by name.
+	const call = query.endsWith("()") ? query.slice(0, -2) : undefined;
+	const matching = call
+		? known.filter((n) => n.name === call && (n.kind === "module export" || n.kind === "template function"))
+		: known.filter((n) => n.name === query || (n.kind === "command" && n.name.toLowerCase() === query.toLowerCase()));
 	if (matching.length) {
+		if (call) query = call;
 		// `serve` is a command and a config option: its --help, then the README on the option.
 		const command = matching.find((n) => n.kind === "command");
 		const help = command && helpOf(grammar, command.name);

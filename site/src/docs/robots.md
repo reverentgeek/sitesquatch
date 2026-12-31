@@ -24,7 +24,7 @@ export default defineConfig({
 
 ## robots.txt
 
-`robotsPlugin(options)` from `ssqch/robots` writes `/robots.txt`. With the options above:
+`robotsPlugin(options)` from `ssqch/robots` writes `/robots.txt`. For example, `robotsPlugin({ ai: { training: false } })` asks crawlers that collect pages for training to skip the site. With the sitemap at `https://example.com/sitemap.xml`, the file looks like this.
 
 ```text
 User-agent: *
