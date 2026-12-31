@@ -59,6 +59,7 @@ code and commands. Capitals are for kickers and callout titles.
 | `.choice` | Picking one of a few, with its input inside | A row you can press anywhere | A bare radio button beside its text |
 | `.permit` | One command to copy | `npm install --save-dev ssqch` | A paragraph |
 | `.terminal` | What ssqch really printed | A real run, with `...` for cut lines | Output you made up |
+| `.highlights` | Short answers below the headline, each with a link to the details | A build time linked to its benchmark | A second row of buttons |
 | Cards (`.pack`, `.sites`, `.campsites`) | Things of one kind, side by side | Three examples | A box around a single paragraph |
 | `.tag` | What happened to a page | An icon and "Removed" | A red dot |
 | Callouts (`> [!NOTE]`) | What a reader would regret missing | "Everything in the output folder is replaced." | A second introduction |

@@ -35,6 +35,13 @@ test("each mileage board's figure and its conditions are in the docs' Benchmarks
 	for (const phrase of benchmarks.conditionsBackedBy) assert.ok(text.includes(phrase), `Benchmarks doesn't say "${phrase}"`);
 });
 
+test("the fast build summary uses the time on the 10,000-page board", () => {
+	const board = benchmarks.boards.find((item) => item.says.includes("10,000 synthetic pages"));
+	assert.ok(board);
+	assert.equal(benchmarks.buildTime, board.figure.replace(" ", ""));
+	assert.ok(page.includes("10,000 pages in {{ benchmarks.buildTime }} on one thread."));
+});
+
 test("the Node version the page asks for is the package's and the docs'", () => {
 	assert.match(latest.node, /^\d+(\.\d+)?$/);
 	assert.ok(readme.includes(`[Node.js](https://nodejs.org) ${latest.node} or newer`), `Install doesn't ask for Node.js ${latest.node}`);
@@ -42,9 +49,6 @@ test("the Node version the page asks for is the package's and the docs'", () => 
 
 // [what the landing page says, what the docs say]
 const claims: [string, string, string][] = [
-	["Uncharted territory: known gaps", "about 0.5 s from a save to the browser on a 10,000-page site", "a 10,000-page site takes about 0.5 s"],
-	["Uncharted territory: known gaps", "Pages render one at a time on one thread", "pages render one at a time on one thread"],
-	["Uncharted territory: known gaps", "HDR photos need converting to sRGB first", "converting the source to sRGB once fixes it"],
 	["Has the stump moved? Comparing two builds", "No differences: 148 pages and 4,730 other files are the same.", "No differences: 148 pages and 4,730 other files are the same."],
 	["Content schemas", "`hero.src` is \"cedar.jpg\", but there's no such file next to the page (looked for src/posts/cedar.jpg) (schema `posts`)", "`hero.src` is \"cedar.jpg\", but there's no such file next to the page (looked for src/posts/cedar.jpg) (schema `posts`)"],
 	["Field guide: build your first site", "seven posts with tag pages and a feed", "seven posts, a page for each tag, a tag index, an Atom feed"],
@@ -95,8 +99,8 @@ test("changing the starter post's title updates the home page, sightings list, a
 	}
 });
 
-test("the starter passes its link checks even when a rename breaks a bookmark", () => {
-	const dir = mkdtempSync(path.join(tmpdir(), "ssqch-bookmark-"));
+function withStarter(check: (dir: string, run: (status: number, ...args: string[]) => string) => void) {
+	const dir = mkdtempSync(path.join(tmpdir(), "ssqch-starter-"));
 	try {
 		const bin = fileURLToPath(new URL("packages/ssqch/bin/ssqch.ts", repo));
 		const run = (status: number, ...args: string[]) => {
@@ -106,6 +110,27 @@ test("the starter passes its link checks even when a rename breaks a bookmark", 
 		};
 		run(0, "init", "--quiet");
 		run(0, "build", "--output", "before");
+		check(dir, run);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+test("the agent's footer edit reaches the 404 page and leaves the feed alone", () => {
+	withStarter((dir, run) => {
+		const layout = path.join(dir, "src/_includes/layout.jinja");
+		const line = "Follow the Cedar Trail.";
+		writeFileSync(layout, readFileSync(layout, "utf8").replace("<footer>", "<footer>" + line));
+		assert.ok(JSON.parse(run(0, "build", "--format", "json")).ok);
+		const diff = JSON.parse(run(1, "diff", "before", "dist", "--format", "json"));
+		assert.ok(page.includes("on " + diff.summary.changed + " pages, including the 404 page"));
+		assert.ok(readFileSync(path.join(dir, "dist/404.html"), "utf8").includes(line));
+		assert.deepEqual(readFileSync(path.join(dir, "before/feed.xml")), readFileSync(path.join(dir, "dist/feed.xml")));
+	});
+});
+
+test("the starter passes its link checks even when a rename breaks a bookmark", () => {
+	withStarter((dir, run) => {
 		const old = "/posts/i-know-what-i-saw/";
 		const post = path.join(dir, "src/posts/i-know-what-i-probably-saw.md");
 		renameSync(path.join(dir, "src/posts/i-know-what-i-saw.md"), post);
@@ -127,7 +152,5 @@ test("the starter passes its link checks even when a rename breaks a bookmark", 
 		assert.match(fixed, /0 removed/);
 		assert.doesNotMatch(fixed, /feed entries removed/);
 		assert.match(readFileSync(path.join(dir, "fixed", old, "index.html"), "utf8"), /I Know What I Probably Saw/);
-	} finally {
-		rmSync(dir, { recursive: true, force: true });
-	}
+	});
 });
