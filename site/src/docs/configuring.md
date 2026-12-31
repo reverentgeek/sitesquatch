@@ -126,9 +126,6 @@ A custom `afterBuild` hook might use data kept in memory while pages render. By 
 
 ## What a filter sees
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 **A filter named like a built-in one replaces it.** A `length` of yours, for trail lengths, is what every `| length` in your templates then calls, the ones you copied from these docs included. The first template that uses it gets a note that names the filter (`replaced-filter` in `--format json`'s `notes`), so rename yours if you didn't mean to. ssqch's own functions (`markdown`, `toc`, `slugify`) can be replaced the same way, with no note.
 
 A filter's arguments are what the template passes it. Two more things make the filters a theme from another generator calls (MkDocs' page-relative `url`, a `toc` that writes HTML) work as they're written:
