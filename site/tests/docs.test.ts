@@ -113,6 +113,20 @@ test("every name `ssqch capabilities` lists is on the reference page, with the p
 	}
 });
 
+test("exact search results lead to the instructions for each command or plugin", () => {
+	const entries = JSON.parse(reference().namesJson);
+	for (const [name, url] of [
+		["imagePlugin", "/docs/images/"],
+		["ssqch docs", "/docs/agents/#look-up-a-command-or-option"],
+		["ssqch build", "/docs/field-guide/#step-4-build-it"],
+		["ssqch serve", "/docs/local-preview/"],
+		["serve", "/docs/configuring/"],
+		["ssqch trace", "/docs/where-values-come-from/"],
+	]) {
+		assert.equal(entries.find((entry: { name: string }) => entry.name === name)?.url, url, name);
+	}
+});
+
 test("the sidebar is nav.yml's groups and pages, in order", () => {
 	const sidebar: Array<{ title: string; pages: Array<{ url: string }> }> = nav();
 	assert.deepEqual(sidebar.flatMap((g) => g.pages.map((p) => p.url)), pages().map((p) => p.url));

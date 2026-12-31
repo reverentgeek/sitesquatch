@@ -84,6 +84,10 @@ test("docs_answer_for_every_name", async () => {
 
 	// The schema and helper answers include how to use them, beyond the names on the card.
 	for (const [name, phrases] of [
+		// DELIBERATE: a function's definition answers before examples that only mention it.
+		["imagePlugin", ["`imagePlugin(options)`", 'import { imagePlugin } from "ssqch/image"', "widths: [400, 800, 1600]"]],
+		["redirectsPlugin", ["`redirectsPlugin(options)`", "aliases", "hostFile"]],
+		["robotsPlugin", ["`robotsPlugin(options)`", "training: false", "User-agent: GPTBot"]],
 		["atomId", ["absolute URI", "feedId", "outings.xml"]],
 		["ics", ["DTSTART", "timeZone"]],
 		["podcast", ["enclosure", "dateToRfc822"]],
@@ -103,6 +107,7 @@ test("docs_answer_for_every_name", async () => {
 		assert.equal(answer.found, true, JSON.stringify(answer));
 		for (const phrase of phrases) assert.ok(answer.section?.text?.includes(phrase), JSON.stringify(answer));
 	}
+	assert.deepEqual((await json("imagePlugin()")).section, (await json("imagePlugin")).section);
 	const ids = await json("your own heading ids");
 	assert.equal(ids.trailhead?.generator, "vitepress", JSON.stringify(ids));
 	for (const phrase of ["`markdown.anchor.slugify`", "`leftDelimiter`", "Only `vuePlugin()` can read that config", "markdown: { headingIds: slugify }"]) assert.ok(ids.trailhead.text.includes(phrase), JSON.stringify(ids));

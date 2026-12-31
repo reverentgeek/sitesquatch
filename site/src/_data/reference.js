@@ -1,10 +1,28 @@
 // The reference page: every name `ssqch docs` lists (the commands, config options, template
 // functions and module exports), with its one line and a link to the page that explains it.
-// The names, their lines and where each is explained come from `ssqch docs` itself (its
-// module, from this repository), so the page answers as the command does.
+// The names and summaries come from `ssqch docs` itself.
 import { GRAMMAR } from "../../../packages/ssqch/src/cli.ts";
 import { answer, names, sections } from "../../../packages/ssqch/src/commands/docs.ts";
 import { headingUrl } from "../../lib/docs.ts";
+
+// The CLI answers a command with --help. On the site link to the guide that shows how to use
+// it. Searching for the bare word "docs" used to find a section about a site's docs sidebar.
+const commands = {
+	build: "Step 4: Build it",
+	serve: "Previewing your site",
+	new: "Starting a new page",
+	trace: "Following the tracks: where a value comes from",
+	completions: "Install for all projects",
+	diff: "Has the stump moved? Comparing two builds",
+	footprint: "A build's footprint",
+	patrol: "Patrol: what agents and crawlers find",
+	init: "Field guide: build your first site",
+	types: "Generate a record type",
+	scout: "Scouting a site",
+	baseline: "Reference builds",
+	capabilities: "Check what your version supports",
+	docs: "Look up a command or option",
+};
 
 /** The first sentence, outside code spans: the card's line. */
 function firstSentence(text) {
@@ -19,14 +37,12 @@ function firstSentence(text) {
 export default function () {
 	const all = sections();
 	const known = names(GRAMMAR).filter((n) => n.kind !== "flag");
-	// A command's answer is its --help; the README's section about it is where it's written as a name.
-	const prose = known.filter((n) => n.kind !== "command");
-	const where = (name) => {
-		const found = answer(GRAMMAR, all, known, name)?.section ?? answer(GRAMMAR, all, prose, name)?.section;
-		const url = found === undefined ? undefined : headingUrl(all[found].title);
-		return url === undefined ? undefined : { title: all[found].title, url };
+	const where = ({ name, kind }) => {
+		const title = kind === "command" ? commands[name] : all[answer(GRAMMAR, all, known, name)?.section]?.title;
+		const url = title && headingUrl(title);
+		return url ? { title, url } : undefined;
 	};
-	const entry = (n) => ({ name: n.name, id: `${n.kind.replace(/ /g, "-")}-${n.module ? `${n.module.replace(/\W+/g, "-")}-` : ""}${n.name}`, summary: firstSentence(n.summary).replace(/([^.!?])$/, "$1."), where: where(n.name) });
+	const entry = (n) => ({ name: n.name, id: `${n.kind.replace(/ /g, "-")}-${n.module ? `${n.module.replace(/\W+/g, "-")}-` : ""}${n.name}`, summary: firstSentence(n.summary).replace(/([^.!?])$/, "$1."), where: where(n) });
 	const groups = [
 		{ title: "Commands", prefix: "ssqch ", names: known.filter((n) => n.kind === "command").map(entry) },
 		{ title: "Config options", names: known.filter((n) => n.kind === "config option").map(entry) },

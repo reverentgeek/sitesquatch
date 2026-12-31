@@ -11,6 +11,15 @@ where that version matches.
 
 ## Unreleased
 
+- The site's search and reference now link commands to their guides. You can type while search
+  loads, clear all the results at once, and browse the reference if search fails. Long names wrap
+  on a phone.
+
+- `ssqch docs imagePlugin` now shows how to configure the plugin, including an example. The site's
+  search and reference link to the Images guide. The same fix points `robotsPlugin` and
+  `redirectsPlugin` to their own instructions. The CLI also accepts function names with parentheses,
+  as in `ssqch docs "imagePlugin()"`.
+
 - The homepage shows how coding agents can compare builds and how to check a migration.
   `ssqch docs benchmarks` includes the 10,000-page and v8.dev results for 0.25.0.
 
