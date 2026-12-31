@@ -9,6 +9,11 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## Unreleased
+
+- The homepage shows how coding agents can compare builds and how to check a migration.
+  `ssqch docs benchmarks` includes the 10,000-page and v8.dev results for 0.25.0.
+
 ## 0.25.0 - 2026-12-31
 
 ### Breaking

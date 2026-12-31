@@ -1,7 +1,9 @@
-// The landing page's mileage boards. Every number is the README's ("Benchmarks"), and
-// tests/numbers.test.ts checks that each `backedBy` is in it word for word, so when the README's
-// measurements change, a test says so instead of the page falling behind.
+// The summary and the mileage board share the time measured in the Benchmarks guide.
+// tests/numbers.test.ts checks the figures and conditions against that guide.
+const buildTime = "1.26 s";
+
 export default {
+	buildTime: buildTime.replace(" ", ""),
 	boards: [
 		{
 			figure: "0.83 s",
@@ -9,9 +11,9 @@ export default {
 			backedBy: ["**0.83 s**", "174 HTML pages", "5,193 files"],
 		},
 		{
-			figure: "1.23 s",
+			figure: buildTime,
 			says: "for 10,000 synthetic pages, rendered on one thread.",
-			backedBy: ["the 10,000 pages build in 1.23 s", "built on one thread"],
+			backedBy: ["the 10,000 pages built in " + buildTime, "built on one thread"],
 		},
 		{
 			figure: "2.93 s",
@@ -19,6 +21,6 @@ export default {
 			backedBy: ["9,001 Markdown pages", "9,000-entry sidebar", "| Edge | 2.93 s |", "checks 1.4 million links"],
 		},
 	],
-	conditions: "Measured on an Apple M5 Pro with ssqch 0.23.1 on Node 26. The same blog's first build, with every image still to encode, takes 26.1 s.",
-	conditionsBackedBy: ["Apple M5 Pro", "ssqch 0.23.1 on Node 26", "**26.1 s**"],
+	conditions: "Measured on an Apple M5 Pro with Node 26. The 10,000-page test used ssqch 0.25.0. The blog and documentation builds used 0.23.1. The blog’s first build, including image encoding, took 26.1 s.",
+	conditionsBackedBy: ["Apple M5 Pro", "ssqch 0.25.0 on Node 26", "ssqch 0.23.1 on Node 26", "**26.1 s**"],
 };
