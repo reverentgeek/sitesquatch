@@ -86,9 +86,6 @@ The blog starter (`ssqch init`) uses it, and [A feed for a blog](#a-feed-for-a-b
 
 ### Keep a feed's ID with `atomId`
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 A reader remembers an Atom feed by its `<id>`. The first feed keeps the site's home URL, including `base`. Once a feed claims that ID, the others at the same site get their own full feed URLs. Keep the original feed first. To move a feed or reorder the plugins, set `atomId` to the exact ID readers already have. ssqch writes it as given, without adding `base`.
 
 ```js

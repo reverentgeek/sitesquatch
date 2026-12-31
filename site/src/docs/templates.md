@@ -84,10 +84,7 @@ A counter that changes when a visitor clicks needs code in the browser. Use a cu
 
 ## Front matter keys
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
->
-> A closed `---js` header at the start of a page stops the build. Older releases could publish the header and the body, even for a draft. [Move the fields to YAML or a data file](trailheads/from-eleventy.md#front-matter-and-data). To show the header as an example, put it inside a fenced code block.
+A closed `---js` header at the start of a page stops the build. Older releases could publish the header and the body, even for a draft. [Move the fields to YAML or a data file](trailheads/from-eleventy.md#front-matter-and-data). To show the header as an example, put it inside a fenced code block.
 
 
 ### `draft`

@@ -81,10 +81,7 @@ Where Eleventy's word means the same thing in ssqch, it works as it is: `ssqch d
 
 ## Front matter and data
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
->
-> Scout flags `---js` headers. The build stops at a closed header so a draft can't slip into the published site. Neither command runs the header. Scout also points out calls to the previous and next filters without a page, and its draft uses the folder above a watch glob.
+Scout flags `---js` headers. The build stops at a closed header so a draft can't slip into the published site. Neither command runs the header. Scout also points out calls to the previous and next filters without a page, and its draft uses the folder above a watch glob.
 
 Move static declarations into YAML. For example, replace `const draft = true` and `const title = "First tracks"` between `---js` and `---` with this header.
 
