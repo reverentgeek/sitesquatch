@@ -863,12 +863,15 @@ const TEXT: Record<string, (...args: any[]) => unknown> = {
 		for (const item of input) if (!kept.some((k) => same(k, item))) kept.push(item);
 		return kept;
 	},
-	// A string's size is JavaScript's (see the changelog); anything else that prints is its text's.
+	// A string's size is its characters, as in Ruby and as liquidjs counts `.size` (from 10.31.1): an
+	// emoji is 1. Anything else that prints is its text's.
 	size: (input: unknown) => {
 		if (input === undefined || input === null) return 0;
 		if (Array.isArray(input)) return input.length;
 		if (isPlainObject(input)) return Object.keys(input).length;
-		return text(input).length;
+		let count = 0;
+		for (const _ of text(input)) count++;
+		return count;
 	},
 	// Shopify's `pluralize`: `{{ n | pluralize: "pine cone", "pine cones" }}`.
 	pluralize: (n: unknown, singular: unknown, plural: unknown) => {
