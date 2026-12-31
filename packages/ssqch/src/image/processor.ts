@@ -822,7 +822,7 @@ export class ImageProcessor {
 	private lookedFor(src: string, file: string): string {
 		const clean = percentDecode(src.split(/[?#]/)[0]);
 		const places = clean.startsWith("/") ? this.placesFor(clean) : [file];
-		return places.map((place) => this.display(place)).join(" and ");
+		return [...new Set(places.map((place) => this.display(place)))].join(" and ");
 	}
 
 	/** A site path as a file in the input folder: `/content/logo.png` (or `content/logo.png`) is `<input>/content/logo.png`. `undefined` for a remote or `data:` URL. */

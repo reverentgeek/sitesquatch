@@ -75,6 +75,7 @@ Your layout links it: `<link rel="alternate" type="application/atom+xml" href="/
 | `limit` | `20` | How many of the newest entries; `0` for all. |
 | `format` | `"atom"` | `"atom"` or `"rss"`. |
 | `output` | `"/feed.xml"` | Where it's written. |
+| `atomId` | Home URL, then feed URL | An absolute URI that identifies this Atom feed. |
 | `title` | `title` in the site's data | The feed's title. |
 | `description` | `description` in the site's data | The feed's subtitle. |
 | `author` | the title | A name, or `{ name, email, url }`, where `url` is the author's page, Atom's `<uri>`, which an RSS feed has no place for. |
@@ -82,6 +83,86 @@ Your layout links it: `<link rel="alternate" type="application/atom+xml" href="/
 A collection that isn't there is an error that lists the ones that are; so is a missing `url`, a `format` it doesn't write, and a page of your own at the same address.
 
 The blog starter (`ssqch init`) uses it, and [A feed for a blog](#a-feed-for-a-blog), below, builds one from the start, with the feed it writes.
+
+### Keep a feed's ID with `atomId`
+
+> [!NOTE]
+> **Not released yet.** This ships with the next version of ssqch.
+
+A reader remembers an Atom feed by its `<id>`. The first feed keeps the site's home URL, including `base`. Once a feed claims that ID, the others at the same site get their own full feed URLs. Keep the original feed first. To move a feed or reorder the plugins, set `atomId` to the exact ID readers already have. ssqch writes it as given, without adding `base`.
+
+```js
+import { feedPlugin } from "ssqch/rss";
+
+const url = "https://ranger.example";
+export default {
+  plugins: [
+    feedPlugin({ url, title: "Field Notes" }),
+    feedPlugin({ url, title: "Walks", collection: "walks", output: "/outings.xml", atomId: "https://ranger.example/walks.xml" })
+  ]
+};
+```
+
+Use a different absolute URI for each feed. A relative path, a repeated ID or `atomId` on an RSS feed stops the build. To keep a single **entry's** ID, set `feedId` in that post's front matter instead. A page schema with `unknown: "error"` accepts `feedId`.
+
+## A podcast feed
+
+- `podcast` episodes need an RSS `<enclosure>` with the recording's full address, byte count and media type. Write the XML in a template and let `rssPlugin()` format the dates.
+
+Put a recording at `src/media/cedar.mp3`. In `ssqch.config.js`, copy the recording and load the filters.
+
+```js
+import { rssPlugin } from "ssqch/rss";
+
+export default {
+  dirs: { input: "src", output: "dist" },
+  passthrough: ["src/media"],
+  plugins: [rssPlugin()]
+};
+```
+
+In `src/_data/episodes.js`, read the file size at build time. Set `seconds` to the recording's duration and keep the same `id` if you move the file.
+
+```js
+import { statSync } from "node:fs";
+
+export default [{
+  id: "cedar-1", number: 1, title: "A walk & a whistle", seconds: 7,
+  published: new Date("2026-06-19T14:30:00Z"),
+  audio: "/media/cedar.mp3",
+  bytes: statSync(new URL("../media/cedar.mp3", import.meta.url)).size
+}];
+```
+
+In `src/podcast.jinja`, replace `https://ranger.example` with the site's address. Add another `<item>` by adding a record to the list, newest first.
+
+```jinja
+---
+permalink: /podcast/feed.xml
+layout: false
+---
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+<channel>
+{% set home = "https://ranger.example" %}
+<title>Trail recordings</title>
+<link>{{ absoluteUrl("/", home) | escape }}</link>
+<description>Sounds from the Cedar Trail.</description>
+{% for ep in episodes %}
+<item>
+  <title>{{ ep.title | escape }}</title>
+  <guid isPermaLink="false">{{ ep.id | escape }}</guid>
+  <pubDate>{{ ep.published | dateToRfc822 }}</pubDate>
+  <enclosure url="{{ absoluteUrl(ep.audio, home) | escape }}" length="{{ ep.bytes }}" type="audio/mpeg"/>
+  <itunes:episode>{{ ep.number }}</itunes:episode>
+  <itunes:duration>{{ ep.seconds }}</itunes:duration>
+</item>
+{% endfor %}
+</channel>
+</rss>
+```
+
+Run `ssqch build`. Check that the enclosure in `dist/podcast/feed.xml` points to the published MP3 and its `length` matches the size of `dist/media/cedar.mp3` in bytes. Add any extra tags your podcast directory asks for.
 
 ## Fingerprinting CSS and JS
 

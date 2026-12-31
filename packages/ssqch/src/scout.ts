@@ -22,7 +22,7 @@ import path from "node:path";
 import nunjucks from "nunjucks";
 import { TomlError } from "smol-toml";
 import { CONFIG_FILES, findConfig } from "./config.ts";
-import { isPlainObject, parseDate, parseFrontMatter, parseYaml, readToml, tomlReason } from "./data.ts";
+import { isPlainObject, javascriptFrontMatter, parseDate, parseFrontMatter, parseYaml, readToml, tomlReason } from "./data.ts";
 import type { Data } from "./data.ts";
 import { printJsonFailure, red } from "./diagnostics.ts";
 import { TABLE } from "./equivalents.ts";
@@ -36,6 +36,7 @@ import { baselineTime } from "./commands/baseline.ts";
 import { BUILTIN_FILTERS } from "./filters.ts";
 import { JsonText } from "./json-edit.ts";
 import { compareText, isDir, isFile, slashes } from "./paths.ts";
+import { globBase, isGlob } from "./glob.ts";
 import { rustRegExp } from "./rust-regex.ts";
 import { VERSION } from "./version.ts";
 
@@ -901,7 +902,7 @@ const NAVIGATION_FILTER = rustRegExp(String.raw`\|\s*eleventyNavigation(?:Breadc
 const DATA_FILE = rustRegExp(String.raw`\.11tydata\.(js|cjs|mjs|json|ya?ml|toml)$`);
 const IMAGE_ATTR = rustRegExp(String.raw`\beleventy:(widths|ignore)\b`, "g");
 const TEMPLATE_GLOBAL = rustRegExp(String.raw`\beleventy\.(generator|version)\b`, "g");
-const CALL = rustRegExp(String.raw`\.\s*(addFilter|addAsyncFilter|addNunjucksFilter|addLiquidFilter|addNunjucksAsyncFilter|addShortcode|addAsyncShortcode|addNunjucksShortcode|addNunjucksAsyncShortcode|addLiquidShortcode|addPairedShortcode|addPairedAsyncShortcode|addPairedNunjucksShortcode|addPairedNunjucksAsyncShortcode|addPairedLiquidShortcode|addNunjucksTag|addLiquidTag|addNunjucksGlobal|addMarkdownHighlighter|addCollection|addTransform|addGlobalData|addPlugin|addPassthroughCopy|addWatchTarget|setLibrary|addDataExtension|addTemplateFormats|setTemplateFormats|addLayoutAlias|on)\s*\(\s*(?:["'\x60]([^"'\x60]*)["'\x60]|([A-Za-z_$][\w$.]*))?`, "g");
+const CALL = rustRegExp(String.raw`\.\s*(addFilter|addAsyncFilter|addNunjucksFilter|addLiquidFilter|addNunjucksAsyncFilter|addShortcode|addAsyncShortcode|addNunjucksShortcode|addNunjucksAsyncShortcode|addLiquidShortcode|addPairedShortcode|addPairedAsyncShortcode|addPairedNunjucksShortcode|addPairedNunjucksAsyncShortcode|addPairedLiquidShortcode|addNunjucksTag|addLiquidTag|addNunjucksGlobal|addMarkdownHighlighter|addCollection|addTransform|addGlobalData|addPlugin|addPassthroughCopy|addWatchTarget|addBundle|setLibrary|addDataExtension|addTemplateFormats|setTemplateFormats|addLayoutAlias|on)\s*\(\s*(?:["'\x60]([^"'\x60]*)["'\x60]|([A-Za-z_$][\w$.]*))?`, "g");
 const SETTING = rustRegExp(String.raw`\b(input|output|includes|layouts|data|markdownTemplateEngine|htmlTemplateEngine|pathPrefix)\s*:\s*["'\x60]([^"'\x60]*)["'\x60]`, "g");
 const FORMATS = rustRegExp(String.raw`templateFormats\s*:\s*\[([^\]]*)\]`);
 const REQUIRE = rustRegExp(String.raw`(?:require\(\s*|from\s+)["'](@11ty/[\w./-]+|markdown-it[\w-]*|eleventy-[\w-]+|@[\w-]+/eleventy-[\w-]+)["']`, "g");
@@ -999,6 +1000,19 @@ export function eleventy(dir: string): Plan {
 		const text = readUtf8(entry.abs);
 		if (text === undefined) continue;
 		if (template) extensions.add(ext === "markdown" ? "md" : ext);
+		if (template && javascriptFrontMatter(text)) {
+			plan.byHand.push([`${rel}:1`, "JavaScript front matter (`---js`) stops the build. Move static fields to YAML, especially `draft: true`, and computed values to a .data.js file. See `ssqch docs --from eleventy`"]);
+			// A patch mustn't edit JavaScript as though it were YAML.
+			continue;
+		}
+		if (template && text.includes("CollectionItem")) {
+			for (const tag of text.matchAll(TEMPLATE_CODE)) {
+				const implicit = /\|\s*(get(?:Previous|Next)CollectionItem)\b\s*(?:\(\s*\)\s*)?(?=[.|%}\-])/.exec(tag[0]);
+				if (!implicit) continue;
+				plan.byHand.push([`${rel}:${occurrences(text.slice(0, tag.index), "\n") + 1}`, `\`${implicit[1]}\` uses the current page. Check the previous and next links. To choose another page, pass it to the filter. See \`ssqch docs navPager\``, { status: "ssqch", docs: "navPager" }]);
+				break;
+			}
+		}
 		let [next, changes] = template ? rewriteTemplate(text, ext === "md" || ext === "markdown", keep) : rewriteData(text, keep);
 		// Eleventy's `dataTemplateEngine` rendered a data file's strings; ssqch doesn't. A string
 		// that's only a literal through `url` is that literal (a11yproject.com: 27 in 4 files).
@@ -1213,6 +1227,7 @@ const ELEVENTY_FILTERS: Record<string, { say: string; port?: string }> = {
 	dateToRfc822: { say: "the RSS plugin's: `rssPlugin()` from \"ssqch/rss\" has it" },
 	absoluteUrl: { say: "the RSS plugin's: `rssPlugin()` from \"ssqch/rss\" has it" },
 	htmlToAbsoluteUrls: { say: "the RSS plugin's: `rssPlugin()` from \"ssqch/rss\" has it (or `feedHtml`)" },
+	htmlBaseUrl: { say: "Eleventy's HtmlBasePlugin. Use `absoluteUrl(path, site.url)` for a whole address or `base` for a subpath" },
 	eleventyNavigationBreadcrumb: { say: "eleventy-navigation's: `navBreadcrumbs(nav, page.url)` with `nav` front matter (`ssqch docs navBreadcrumbs`)" },
 	eleventyNavigationToHtml: { say: "eleventy-navigation's: `navTree(nav, page.url)` and a template that writes the list (`ssqch docs navTree`)" },
 	eleventyNavigationToMarkdown: { say: "eleventy-navigation's: `navTree(nav, page.url)` and a template that writes the list (`ssqch docs navTree`)" },
@@ -1394,6 +1409,7 @@ function otherBuildTools(dir: string, plan: Plan): void {
 function outputChanges(entries: Entry[], configText: string, input: string, plan: Plan): void {
 	const line = (text: string, at: number) => occurrences(text.slice(0, at), "\n") + 1;
 	const inInput = (rel: string) => input === "." || rel.startsWith(`${input}/`);
+	const passed = [...blankComments(configText).matchAll(/addPassthroughCopy\(\s*["'\x60]([^"'\x60*{]+)["'\x60]/g)].map((m) => m[1].replace(/^\.\//, "").replace(/\/+$/, ""));
 	const bare: Array<[string, number]> = [];
 	for (const entry of entries) {
 		if (!entry.isFile) continue;
@@ -1409,7 +1425,7 @@ function outputChanges(entries: Entry[], configText: string, input: string, plan
 			const p = /^pagination:\s*\n(?:[ \t]+.*\n)*?[ \t]+data:\s*["']?collections["']?\s*$/m.exec(text);
 			if (p) plan.byHand.push([`${entry.rel}:${line(text, p.index)}`, "`pagination: { data: collections }` pages over the collections' names, which come in another order in ssqch (the order they're defined, not Eleventy's): page over a list of names you make in data, in the order you want"]);
 		}
-		if (code) {
+		if (code && !passed.some((p) => entry.rel === p || entry.rel.startsWith(p + "/"))) {
 			const js = blankComments(text);
 			for (const m of js.matchAll(/\.(toLocaleDateString|toLocaleString|toLocaleTimeString)\(([^()]*)\)|DateTime\.fromJSDate\(([^()]*)\)/g)) {
 				const args = m[2] ?? m[3] ?? "";
@@ -1423,7 +1439,6 @@ function outputChanges(entries: Entry[], configText: string, input: string, plan
 		plan.byHand.push([bare[0][0], `\`{{ date }}\` prints a Date as it is (in ${bare.length} ${bare.length === 1 ? "template" : "templates"}, ${total} ${total === 1 ? "time" : "times"}; this is the first): Eleventy wrote \`Date.toString()\` (\`Mon Mar 08 2021 00:00:00 GMT+0000 (Coordinated Universal Time)\`, in the machine's time zone), ssqch writes ISO 8601. Format it (\`| dateformat("iso")\`), so the page doesn't depend on the machine; \`ssqch diff\` groups the two forms as dates`]);
 	}
 	// Folders passed through, from the project root: a template inside one is copied, not rendered.
-	const passed = [...blankComments(configText).matchAll(/addPassthroughCopy\(\s*["'\x60]([^"'\x60*{]+)["'\x60]/g)].map((m) => m[1].replace(/^\.\//, "").replace(/\/+$/, ""));
 	for (const folder of new Set(passed)) {
 		const inside = entries.filter((e) => e.isFile && e.rel.startsWith(`${folder}/`) && TEMPLATE_EXTENSIONS.includes(asciiLower(extensionOf(e.name))));
 		if (inside.length) plan.byHand.push([folder, `is passed through, and has ${inside.length} ${inside.length === 1 ? "template" : "templates"} (${inside.slice(0, 3).map((e) => e.rel).join(", ")}${inside.length > 3 ? ", ..." : ""}): Eleventy rendered ${inside.length === 1 ? "it" : "them"}, ssqch copies ${inside.length === 1 ? "it" : "them"} as ${inside.length === 1 ? "it is" : "they are"}. Move ${inside.length === 1 ? "it" : "them"} out of the folder, or pass through only the other files`]);
@@ -1756,10 +1771,20 @@ export function draftConfig(name: string, text: string, extensions: ReadonlySet<
 				else byHand.push([at, "addPassthroughCopy with a variable or a computed value -> `passthrough: [{ from: to }]`"]);
 				break;
 			}
-			case "addWatchTarget":
-				if (quoted !== undefined) watch.push(`"${quoted}"`);
-				else byHand.push([at, "addWatchTarget -> `watch`"]);
+			case "addBundle":
+				byHand.push([at, `addBundle("${arg}") collects page assets. Keep the bundler or collect them in a transform. \`assetsPlugin()\` fingerprints files already written. See \`ssqch docs --from eleventy\``]);
 				break;
+			case "addWatchTarget": {
+				if (quoted === undefined || quoted.startsWith("!")) {
+					byHand.push([at, "addWatchTarget -> `watch`: list the files or folders to watch"]);
+					break;
+				}
+				// A literal wildcard path never gets a watcher. Watch the whole folder above it.
+				const folder = isGlob(quoted) ? globBase(quoted) || "." : quoted;
+				if (folder !== quoted) byHand.push([at, `addWatchTarget("${quoted}") -> the draft watches all of \`${folder}\`. Narrow \`watch\` to specific files or folders if that rebuilds too often`]);
+				watch.push(JSON.stringify(folder));
+				break;
+			}
 			case "addFilter": case "addAsyncFilter": case "addNunjucksFilter": case "addLiquidFilter":
 				if (!port()) {
 					todo.push(`filters: ${arg}`);
@@ -1805,6 +1830,17 @@ export function draftConfig(name: string, text: string, extensions: ReadonlySet<
 			case "addPlugin": {
 				// A plugin from a package ssqch knows is listed below; one of the site's own isn't read.
 				const pkg = pluginPackage(code, arg);
+				if (pkg === "@11ty/eleventy") {
+					const help: Record<string, string> = {
+						HtmlBasePlugin: "use `base` for a subpath and `absoluteUrl` for a whole URL",
+						InputPathToUrlTransformPlugin: "replace source paths with page URLs before feed generation",
+						IdAttributePlugin: "Markdown headings get IDs. Add IDs to layout headings in the layout or a transform",
+					};
+					if (Object.hasOwn(help, arg)) {
+						byHand.push([at, `addPlugin(${arg}) -> ${help[arg]}. See \`ssqch docs --from eleventy\``]);
+						break;
+					}
+				}
 				const known = pkg !== undefined && `require("${pkg}")`.search(REQUIRE) !== -1 && replacement(pkg) !== undefined;
 				const from = pkg === undefined ? "" : ` (from ${pkg})`;
 				if (known) byHand.push([at, `addPlugin(${arg})${from} -> see its package below`, defines(...packageDefines(pkg))]);
@@ -1906,7 +1942,7 @@ export function draftConfig(name: string, text: string, extensions: ReadonlySet<
 	if (dataEngine) byHand.push([name, `dataTemplateEngine: "${dataEngine}" -> ssqch doesn't render data files' strings. The ones that were only a literal through \`url\` (\`{{ '/about/' | url }}\`) are the literal now; the files with other template code are listed`]);
 	// The same entry twice (a11yproject.com's `logo-192x192.png`) is copied once.
 	if (passthrough.length) entries.push(`${ind}passthrough: ${styleList(style, [...new Set(passthrough)])}`);
-	if (watch.length) entries.push(`${ind}watch: ${styleList(style, watch)}`);
+	if (watch.length) entries.push(`${ind}watch: ${styleList(style, [...new Set(watch)])}`);
 	let filters = `\n${ind}filters: {\n`;
 	if (ported.length) {
 		filters += `${ind}${ind}// From ${name}, as written.\n`;
@@ -2172,7 +2208,7 @@ function packageFiles(dir: string, plan: Plan, entries: Entry[] = []): void {
 			const file = path.join(dir, lockfile);
 			if (!isFile(file)) continue;
 			let mentions = false;
-			try { mentions = fs.readFileSync(file).includes("@11ty/eleventy"); } catch { /* as 0.7: an unreadable lockfile doesn't mention it */ }
+			try { mentions = /@11ty\/eleventy(?![\w-])/.test(fs.readFileSync(file, "utf8")); } catch { /* as 0.7: an unreadable lockfile doesn't mention it */ }
 			if (manager !== pm) plan.byHand.push([lockfile, `${manager}'s lockfile, but the site uses ${pm}: delete it (a host that installs from it gets ${mentions ? "Eleventy" : "old packages"} and no ssqch)`]);
 			else if (mentions || edited) plan.byHand.push([lockfile, `run \`${pm} install\` to update it for ssqch`]);
 		}

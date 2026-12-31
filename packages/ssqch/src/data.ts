@@ -37,11 +37,17 @@ export const typeOf = (v: unknown): string => typeof v;
 
 // ---- front matter --------------------------------------------------------------------------
 
+/** Eleventy's JavaScript header can contain a draft flag. Never evaluate it or print it as body text. */
+export function javascriptFrontMatter(src: string): boolean {
+	return /^\uFEFF?---[ \t]*js[ \t]*\r?\n/.test(src) && /^---[ \t]*\r?$/m.test(src);
+}
+
 /**
  * Splits front matter from a template body: `---` YAML (or `---yaml`, `---json`, `---toml`), or
  * `+++` TOML. A file without front matter is all body.
  */
 export function parseFrontMatter(src: string): { data: Data; body: string; duplicate?: { key: string; line: number }; indented?: number[] } {
+	if (javascriptFrontMatter(src)) throw new BuildError("invalid JavaScript front matter: ssqch can't read `---js` at line 1. Move static fields to YAML between `---` lines (including `draft: true`) and computed values to a .data.js file. See `ssqch docs --from eleventy`");
 	let format: "yaml" | "json" | "toml";
 	let fence: string;
 	let rest: string;

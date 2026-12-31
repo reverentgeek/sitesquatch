@@ -62,6 +62,65 @@ export default readData("data/albums.json").map((album) => ({ ...album, slug: sl
 
 - `slugger({ separator })`: a function that slugifies like `slugify(text, { separator })` and counts what it has made: the first `Misc Pictures` is `misc-pictures`, the next `misc-pictures-1`, then `misc-pictures-2`, skipping a number another title already took. Each `slugger()` counts on its own, so make one per list, where the list is made: one made outside a data file's exported function, and called inside it, keeps counting from one `ssqch serve` rebuild to the next. In the template, `permalink: "photos/{{ album.slug }}/"` and the index page's `<a href="/photos/{{ album.slug }}/">` agree. `slugify(text, { separator })` from `ssqch` is the template filter, for data files.
 
+## A calendar file for each event (.ics)
+
+- `ics` files let visitors add a walk to their calendar. Give each event a stable ID and turn its local start time into UTC. In `ssqch.config.js`, set the park's time zone and add a function for the list of walks.
+
+```js
+export default {
+  dirs: { input: "src", output: "dist" },
+  timeZone: "America/Denver",
+  filters: { upcoming: events => events.filter(event => !event.past) }
+};
+```
+
+In `src/_data/events.js`, leave the offset off a local time. June 19 at 8:30 in Denver is 14:30 UTC. The list keeps today's walks until local midnight.
+
+```js
+export default function () {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const walks = [{ slug: "cedar", title: "Cedar walk", local: "2027-06-19T08:30" }];
+  return walks.map(({ slug, title, local }) => {
+    const start = new Date(local);
+    const utc = start.toISOString().replace(/[-:]/g, "").replace(".000", "");
+    const calendar = [
+      "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Rangers//Walks//EN",
+      "BEGIN:VEVENT", "UID:" + slug + "@ranger.example", "DTSTAMP:20261201T120000Z",
+      "DTSTART:" + utc, "DURATION:PT1H", "SUMMARY:" + title,
+      "END:VEVENT", "END:VCALENDAR", ""
+    ].join("\r\n");
+    return { slug, title, past: start < today, calendar };
+  });
+}
+```
+
+Use the date you prepared this edition for `DTSTAMP`. The sample has short, plain titles. For arbitrary text, use an iCalendar library to escape punctuation and line breaks and fold long lines.
+
+In `src/calendar.jinja`, paginate over **all** events so old links keep working. The last `-` trims the template's own newline. The file already ends in a carriage return and line feed.
+
+```jinja
+---
+pagination:
+  data: events
+  size: 1
+  alias: event
+permalink: /calendar/{{ event.slug }}.ics
+layout: false
+---
+{{ event.calendar | safe -}}
+```
+
+In `src/index.jinja`, filter the list before the loop. Jinja here doesn't take an `if` inside the `for` tag.
+
+```jinja
+{% for walk in upcoming(events) %}
+  <a href="/calendar/{{ walk.slug }}.ics">{{ walk.title | escape }}</a>
+{% endfor %}
+```
+
+Run `ssqch build`. In `dist/calendar/cedar.ics` look for `DTSTART:20270619T143000Z`. For two languages, give the translations different file paths and keep the same `UID` for the same walk.
+
 ## Reporting source locations
 
 JavaScript and TypeScript data loaders can point errors at the original file. Both helpers are named exports from `ssqch` and are also available on its default export.

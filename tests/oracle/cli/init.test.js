@@ -50,6 +50,9 @@ test("init_creates_a_site_that_builds", () => {
 	assert.ok(fs.readFileSync(path.join(dir, "src/img/stump.jpg")).subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])), "a JPEG");
 	// DELIBERATE (0.18.0): AVIF first, then WebP.
 	assert.ok(read(dir, "dist/posts/upon-further-review-a-stump/index.html").includes("<picture><source type=\"image/avif\""), r.log);
+	// DELIBERATE: the starter's example counts every format it builds.
+	assert.match(read(dir, "dist/posts/honey-i-shrunk-the-site/index.html"), /nine copies/);
+	assert.equal(fs.readdirSync(path.join(dir, "dist/img")).filter((f) => /\.(avif|webp|jpe?g)$/.test(f)).length, 9);
 	// The tab icon: the footprint, linked from every page.
 	assert.ok(isFile(dir, "dist/favicon.svg") && read(dir, "dist/index.html").includes("<link rel=\"icon\" href=\"/favicon.svg\" type=\"image/svg+xml\">"), r.log);
 	assert.ok(read(dir, "dist/tags/stumps/index.html").includes("<title>Tagged stumps | Field Notes</title>") && read(dir, "dist/tags/index.html").includes("<a href=\"/tags/trails/\">trails</a> (2)"), r.log);
@@ -129,7 +132,10 @@ const NO_SEARCH = { SEARCH: "0" };
 test("init_starts_a_docs_site", async () => {
 	const dir = fresh("init-docs");
 	const d = dir;
+	// DELIBERATE: point to the bundled example and search test from init.
+	assert.match(ssqch(["init", "--help"]).log, /bundled\/examples\/multilingual/);
 	let r = ssqch(["init", d, "--starter", "docs"]);
+	assert.match(r.log, /Checking search from a script/);
 	assert.ok(r.ok, r.log);
 	for (const file of ["ssqch.config.js", "src/_data/nav.yml", "src/_includes/doc.jinja", "src/assets/docs.css", "src/docs/guides/writing.md", "ssqch.d.ts", ".gitignore"]) {
 		assert.ok(isFile(dir, file), `${file} wasn't created:\n${r.log}`);

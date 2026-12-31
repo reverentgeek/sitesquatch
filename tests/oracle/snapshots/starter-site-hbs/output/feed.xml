@@ -20,11 +20,9 @@
 &lt;p&gt;It lists the build by kind of file (pages, images, CSS, feeds), then the heaviest pages and
 files. Most of this site's weight is one picture: the stump, from
 &lt;a href=&quot;https://example.com/posts/upon-further-review-a-stump/&quot;&gt;the second entry&lt;/a&gt;.&lt;/p&gt;
-&lt;p&gt;The camera's copy, &lt;code&gt;src/img/stump.jpg&lt;/code&gt;, is 47.9 KB. The build makes six copies of it, three
-widths in WebP and JPEG, 107 KB together, and the footprint weighs every one. A reader carries
-only one: the browser picks the width its screen needs, in WebP when it can read it. On a phone
-or a laptop's sharp screen that's the widest WebP, 14.7 KB, under a third of the camera's copy.
-The JPEG copies are for browsers that can't read WebP.&lt;/p&gt;
+&lt;p&gt;The build makes nine copies of &lt;code&gt;src/img/stump.jpg&lt;/code&gt;, three widths each in AVIF, WebP, and JPEG.
+&lt;code&gt;ssqch footprint&lt;/code&gt; counts all nine. Your browser picks one that fits the screen and a format it
+can read. The beaver would like to know if this works for tents.&lt;/p&gt;
 &lt;p&gt;To hear about it when something gets heavy, give each kind of file a budget in
 &lt;code&gt;ssqch.config.js&lt;/code&gt;:&lt;/p&gt;
 &lt;pre class=&quot;highlight&quot;&gt;&lt;code class=&quot;language-js&quot;&gt;&lt;span class=&quot;hl-type&quot;&gt;budgets&lt;/span&gt;: { &lt;span class=&quot;hl-type&quot;&gt;pages&lt;/span&gt;: &lt;span class=&quot;hl-string&quot;&gt;&amp;quot;50 KB&amp;quot;&lt;/span&gt;&lt;span class=&quot;hl-operator&quot;&gt;,&lt;/span&gt; images: &lt;span class=&quot;hl-string&quot;&gt;&amp;quot;40 KB&amp;quot;&lt;/span&gt; }&lt;span class=&quot;hl-operator&quot;&gt;,&lt;/span&gt;

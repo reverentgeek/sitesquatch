@@ -25,7 +25,7 @@ Open `my-site/src/posts/i-know-what-i-saw.md` in your editor. Replace the line t
 title: I Know What I Probably Saw
 ```
 
-Save the file. Now check where the new title appears.
+Save the file. Look for `Fresh tracks` in the terminal. If nothing happens, restart with `SSQCH_WATCH=poll npx ssqch serve` and save another change. See [local preview](local-preview.md) for PowerShell and other checks. Now check where the new title appears.
 
 1. **Home page.** Find the new title in the list of posts. Follow the link to read the post.
 2. **Topic list.** Choose **Tags**, then **sightings**. A tag groups related posts. This one puts your post in the sightings list.
@@ -149,6 +149,18 @@ The config is an ES module. In a fresh project, `init` sets `"type": "module"` i
 **Choosing a template language.** The layout and home page use [Jinja](template-languages.md#jinja-and-nunjucks) by default. You can pass `--engine edge`, `--engine liquid`, `--engine njk` (Nunjucks), `--engine hbs` (Handlebars), or `--engine ejs`. The config lists that engine in `templateFormats` and runs Markdown through it. `--engine` works with `--starter docs` too.
 
 Writing documentation? `npx ssqch init my-docs --starter docs` creates a docs site instead. One `nav.yml` drives the sidebar, breadcrumbs, and previous/next links, so changing the order there changes navigation throughout the site. Pages include a table of contents, notes, tabs, and highlighted code. A schema checks front matter, a link checker catches broken paths, and production builds add Pagefind search. The pages are plain HTML that reads without JavaScript (a small script turns tab sections into tabs), and every file is yours to edit: there's no theme package underneath.
+
+## Put a guide on the docs homepage
+
+The docs starter indexes four guides for search. The guide layout adds the **View as Markdown** link and copy button. The landing page and 404 use a different layout. To open the Introduction at `/` with the guide layout, keep `src/404.md` and make these changes together.
+
+1. Remove the starter landing page, `src/index.md`. Add `permalink: /` to the front matter in `src/docs/index.md`.
+2. In `src/_data/nav.yml` change only the Introduction's URL from `/docs/` to `/`.
+3. In `src/_includes/base.jinja` and `src/404.md` change links to `/docs/` to `/`. Leave links to `/docs/install/` and the other guides alone.
+
+Run `npx ssqch build`, then `npx ssqch serve --built --port 0`. Open the address it prints. Search for a phrase from the Introduction and follow the result back to `/`. [Checking search from a script](deploying.md#checking-search-from-a-script) tests the index at that address. The live preview skips indexing.
+
+For a site in two languages, see `node_modules/ssqch/bundled/examples/multilingual/` and `ssqch docs multilingual`.
 
 ## Checking the docs sidebar
 

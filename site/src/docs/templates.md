@@ -84,6 +84,12 @@ A counter that changes when a visitor clicks needs code in the browser. Use a cu
 
 ## Front matter keys
 
+> [!NOTE]
+> **Not released yet.** This ships with the next version of ssqch.
+>
+> A closed `---js` header at the start of a page stops the build. Older releases could publish the header and the body, even for a draft. [Move the fields to YAML or a data file](trailheads/from-eleventy.md#front-matter-and-data). To show the header as an example, put it inside a fenced code block.
+
+
 ### `draft`
 
 `draft: true` builds the page in development (`ssqch serve` or `ssqch build --env development`) and leaves it out of production builds and their collections. Use `draft: false` to publish a page, including one whose folder sets `draft: true`.
@@ -353,6 +359,8 @@ permalink: "{{ listing.href }}"
 ```
 
 With 40 packs, that's `/categories/packs/` with 24 and `/categories/packs/2/` with 16, each with the numbers 1 and 2, and a brand's pages are the same file with `p.brand`. The link checker checks every one of them, as it does any page. A link to a category's first page elsewhere (a product's breadcrumb) is `/categories/{{ product.category | slugify }}/`.
+
+For a magazine, make the same list in a collection. Start with `pages.byTag("posts")` so drafts and scheduled posts follow the build's visibility rules. Group by `post.data.section`, slice each group as above and return the combined list as `sectionPages`. Paginate over `collections.sectionPages` and link each post with `{{ p.url }}` and `{{ p.data.title }}`.
 
 ## Money and units
 

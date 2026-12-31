@@ -1362,7 +1362,8 @@ function checkForeignGlobals(site: Site): void {
 	const defines = (data: Data, key: string) => data.site !== undefined && data.site !== null && data.site[key] !== undefined;
 	// With `jekyllTemplates`, Jekyll's `site` is there: its words aren't another generator's then.
 	const jekyll = site.config.jekyllTemplates;
-	const rows = equivalents.TABLE.filter((e) => e.kind === "global" && (!e.word.startsWith("site.") || (!jekyll && !defines(site.global, e.word.slice(5)))));
+	const provided = (data: Data, word: string) => word === "eleventy." ? data.eleventy != null : word.startsWith("site.") && (jekyll || defines(data, word.slice(5)));
+	const rows = equivalents.TABLE.filter((e) => e.kind === "global" && !provided(site.global, e.word));
 	if (!rows.length) return;
 	// Each template's text, with the pages it makes (none for layouts and includes).
 	const sources: Array<[string, string, Tpl | undefined]> = [];
@@ -1408,12 +1409,11 @@ function checkForeignGlobals(site: Site): void {
 		}
 	}
 	// Whether the pages a source renders for have the value: its own pages, or any page for a layout or include.
-	const hasValue = (key: string, tpl: Tpl | undefined) => site.pages.some((p) => (tpl === undefined || p.tpl === tpl) && defines(p.data, key));
+	const hasValue = (word: string, tpl: Tpl | undefined) => site.pages.some((p) => (tpl === undefined || p.tpl === tpl) && provided(p.data, word));
 	for (const row of rows) {
-		const key = row.word.startsWith("site.") ? row.word.slice(5) : undefined;
 		const files = [...new Set(sources
 			.filter(([, text]) => text.includes(row.word) && (tagCodeMentions(text, row.word) || edgeCodeMentions(text, row.word)))
-			.filter(([, , tpl]) => key === undefined || !hasValue(key, tpl))
+			.filter(([, , tpl]) => !hasValue(row.word, tpl))
 			.map(([file]) => file.replace(/^\.\//, "")))].sort(compareText);
 		if (!files.length) continue;
 		const word = row.word.replace(/\.+$/, "");

@@ -81,6 +81,9 @@ test("each kind of trouble has its code", () => {
 	const codes = patrol(dir).findings.map((f) => f.code).sort();
 	assert.deepEqual(codes, ["content-late", "copy-differs", "copy-fence", "copy-missing", "h1s", "llms-broken", "llms-html", "llms-shape", "no-404", "no-description", "no-main", "no-robots", "no-sitemap", "relative-links"].sort());
 	const p = patrol(dir);
+	// DELIBERATE: explain what to check on a short page without changing the thresholds.
+	assert.match(p.findings.find((f) => f.code === "content-late")!.message, /short confirmation/);
+	assert.match(p.findings.find((f) => f.code === "copy-differs")!.message, /related links.*<nav>/);
 	assert.deepEqual(p.findings.find((f) => f.code === "copy-missing")?.files, ["other/index.html"]);
 	assert.equal(p.pages, 4, "the redirect isn't a page");
 });

@@ -131,6 +131,7 @@ interface Folder {
 }
 
 interface Watched {
+	root: string;
 	recursive: boolean;
 	/** Each folder with a watcher, by its path. With `tree`, the top. */
 	folders: Map<string, Folder>;
@@ -151,6 +152,8 @@ export class Watcher {
 	pollEvery = POLL_MS;
 	/** The real folders of linked trees `followLinks` watches, outside the folders asked for: sources too. */
 	readonly linked = new Set<string>();
+	/** A native watch failed on a folder that's still there. */
+	onPoll: (dir: string, e: unknown) => void = () => {};
 	/** A folder below a watched one that couldn't be watched itself. */
 	onError: (dir: string, e: unknown) => void = () => {};
 
@@ -161,11 +164,11 @@ export class Watcher {
 
 	/**
 	 * Watch `dir`: the files in it, and with `recursive` everything below it. A folder that's
-	 * watched already stays as it is, unless this asks for more of it. A folder that can't be
-	 * watched throws; one below it that can't goes to `onError`.
+	 * watched already stays as it is, unless this asks for more of it. Missing folders
+	 * throw. A root that can't get events falls back to polling.
 	 */
 	watch(dir: string, recursive: boolean): void {
-		if (this.strategy === "poll") {
+		if (this.strategy === "poll" || this.polled.has(dir)) {
 			const had = this.polled.get(dir);
 			if (had && (had.recursive || !recursive)) return;
 			// A folder that isn't there throws, as a watcher's does.
@@ -177,11 +180,27 @@ export class Watcher {
 		const had = this.watched.get(dir);
 		if (had && (had.recursive || !recursive)) return;
 		if (had) this.unwatch(dir);
-		const top: Watched = { recursive, folders: new Map(), real: new Set() };
-		if (this.strategy === "tree" || !recursive) this.listen(top, dir, recursive && this.strategy === "tree");
-		else this.walk(top, dir, true);
-		if (this.strategy === "tree" && recursive) this.followLinks(top, dir);
+		const top: Watched = { root: dir, recursive, folders: new Map(), real: new Set() };
 		this.watched.set(dir, top);
+		try {
+			if (this.strategy === "tree" || !recursive) this.listen(top, dir, recursive && this.strategy === "tree");
+			else this.walk(top, dir, true);
+			if (this.strategy === "tree" && recursive) this.followLinks(top, dir);
+		} catch (e) {
+			if (!isDir(dir)) {
+				this.unwatch(dir);
+				throw e;
+			}
+			this.fallback(top, e);
+		}
+	}
+
+	private fallback(top: Watched, error: unknown): void {
+		const { root, recursive } = top;
+		this.unwatch(root);
+		this.polled.set(root, { recursive, seen: snapshot(root, recursive) });
+		this.schedule();
+		this.onPoll(root, error);
 	}
 
 	unwatch(dir: string): void {
@@ -230,8 +249,13 @@ export class Watcher {
 
 	private listen(top: Watched, dir: string, tree: boolean, real?: string): void {
 		const watcher = fs.watch(dir, { recursive: tree }, (event, name) => this.changed(top, dir, name === null ? undefined : String(name), tree, event === "rename"));
-		// A folder that's deleted ends its watch, on Windows with an error.
-		watcher.on("error", () => this.forget(top, dir));
+		// Windows can report an error on deletion. On macOS a sandbox can instead
+		// reject the watch after fs.watch returned successfully, leaving every save unseen.
+		watcher.on("error", (error) => {
+			if (this.watched.get(top.root) !== top || top.folders.get(dir)?.watcher !== watcher) return;
+			if (isDir(dir)) this.fallback(top, error);
+			else this.forget(top, dir);
+		});
 		top.folders.set(dir, { watcher, real, children: new Set() });
 		// Every folder below the top is found from the one it's in (`walk`).
 		if (path.dirname(dir) !== dir) top.folders.get(path.dirname(dir))?.children.add(dir);

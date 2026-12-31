@@ -84,6 +84,9 @@ test("docs_answer_for_every_name", async () => {
 
 	// The schema and helper answers include how to use them, beyond the names on the card.
 	for (const [name, phrases] of [
+		["atomId", ["absolute URI", "feedId", "outings.xml"]],
+		["ics", ["DTSTART", "timeZone"]],
+		["podcast", ["enclosure", "dateToRfc822"]],
 		["permalink", ["front matter", "permalink: /posts/i-know-what-i-saw/", "ssqch trace src/posts/i-know-what-i-probably-saw.md", "permalink: false"]],
 		["schemas", ["catalog.products"]],
 		["data schemas", ["catalog.products"]],

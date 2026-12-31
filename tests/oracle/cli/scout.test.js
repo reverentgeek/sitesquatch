@@ -473,3 +473,50 @@ test("scout_reads_a_config_that_fetches_with_a_cache", () => {
 	const r = ssqch(["scout", dir, "--format", "json"]);
 	assert.equal(JSON.parse(r.stdout).configError, null, r.stdout);
 });
+
+// DELIBERATE: a closed JS header can hide a draft. Neither command runs the code.
+test("scout finds JavaScript front matter and a production build refuses it", () => {
+	const dir = tempDir("js-header");
+	write(dir, {
+		"eleventy.config.js": "export default {}",
+		"ssqch.config.js": 'export default { dirs: { input: "src", output: "dist" } };',
+		"src/draft.md": "---js\r\nconst draft = true;\r\nthrow Error('ran the header');\r\n---\r\nOffline",
+		"src/page.md": "---json\n{}\n---\n---js\nAn example\n---",
+	});
+	const scout = ssqch(["scout", dir, "--from", "eleventy", "--format", "json"]);
+	assert.ok(scout.ok, scout.log);
+	const headers = JSON.parse(scout.stdout).todo.filter((item) => item.what.includes("---js"));
+	assert.deepEqual(headers.map((item) => item.at), ["src/draft.md:1"]);
+	const result = ssqch(["build", "--root", dir]);
+	assert.ok(!result.ok && result.log.includes("draft.md") && result.log.includes("draft: true") && result.log.includes("---js"), result.log);
+	assert.match(result.log, /draft\.md:1/);
+	assert.ok(!exists(dir, "dist/draft/index.html"));
+});
+
+test("the Eleventy draft watches directories and recognizes plugin helpers", () => {
+	const dir = tempDir("watch-targets");
+	write(dir, {
+		"eleventy.config.js": `import { HtmlBasePlugin } from "@11ty/eleventy";
+export default c => {
+	c.addWatchTarget("css/**/*.css");
+	c.addWatchTarget("css/*.scss");
+	c.addWatchTarget("content/**/*.{svg,jpg}");
+	c.addWatchTarget("*.txt");
+	c.addWatchTarget("trails.csv");
+	c.addPlugin(HtmlBasePlugin);
+	c.addBundle("css");
+	c.addPassthroughCopy("./static/app.js");
+};`,
+		"index.njk": "{% set prev = collections.posts | getPreviousCollectionItem %}{{ path | htmlBaseUrl }}",
+		"static/app.js": "new Date().toLocaleDateString()",
+		"package.json": '{"devDependencies":{"ssqch":"0.24.3","@11ty/eleventy-img":"7.1.1"}}',
+		"package-lock.json": '{"packages":{"node_modules/@11ty/eleventy-img":{},"node_modules/ssqch":{}}}',
+	});
+	const result = ssqch(["scout", dir, "--write-draft"]);
+	assert.ok(result.ok, result.log);
+	assert.match(read(dir, "ssqch.config.js"), /watch: \[\s*"css", "content", "\.", "trails.csv"\s*\]/);
+	assert.match(result.log, /current page/);
+	assert.match(result.log, /addBundle/);
+	assert.match(result.log, /HtmlBasePlugin/);
+	assert.doesNotMatch(result.log, /nothing defines|toLocaleDateString|update it for ssqch/);
+});
