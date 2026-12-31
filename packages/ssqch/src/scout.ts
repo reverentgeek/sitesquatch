@@ -35,7 +35,7 @@ import * as api from "./api.ts";
 import { baselineTime } from "./commands/baseline.ts";
 import { BUILTIN_FILTERS } from "./filters.ts";
 import { JsonText } from "./json-edit.ts";
-import { compareText, isDir, isFile } from "./paths.ts";
+import { compareText, isDir, isFile, slashes } from "./paths.ts";
 import { rustRegExp } from "./rust-regex.ts";
 import { VERSION } from "./version.ts";
 
@@ -307,7 +307,7 @@ export interface Report {
 }
 
 /** The site's ssqch config as it's written (its default export, and its source), to see what a move has done already. */
-export interface SiteConfig { config?: Record<string, unknown>; source?: string; error?: string; dir?: string }
+export interface SiteConfig { config?: Record<string, unknown>; source?: string; error?: string; dir?: string; /** The text of the site's own modules the config imports, for the packages they import. */ modules?: string }
 export async function siteConfig(dir: string): Promise<SiteConfig> {
 	const file = findConfig(dir);
 	if (!file) return {};
@@ -332,13 +332,30 @@ export async function siteConfig(dir: string): Promise<SiteConfig> {
 		// calls it: what it returns for a production build is what's read here.
 		if (typeof value === "function") value = await value(Object.freeze({ env: "production", serving: false }));
 		const source = readUtf8(file);
-		return isPlainObject(value) ? { config: value as Record<string, unknown>, dir, ...(source === undefined ? {} : { source }) } : { error: `${path.basename(file)}'s default export isn't an object (or a function that returns one)` };
+		return isPlainObject(value) ? { config: value as Record<string, unknown>, dir, ...(source === undefined ? {} : { source, modules: ownModules(file, source) }) } : { error: `${path.basename(file)}'s default export isn't an object (or a function that returns one)` };
 	} catch (e) {
 		return { error: `${path.basename(file)}: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}` };
 	} finally {
 		process.emitWarning = emitWarning;
 		Object.assign(api.site, was);
 	}
+}
+
+/** The text of the site's own files a config imports (`./port/assets.js`), and the ones they do: a move with esbuild or sharp in a file of its own has them as much as one with them in its config. */
+function ownModules(file: string, source: string): string {
+	const seen = new Map<string, string>([[file, ""]]);
+	const follow = (from: string, code: string) => {
+		for (const m of code.matchAll(IMPORTED)) {
+			if (!m[1].startsWith(".")) continue;
+			const at = path.resolve(path.dirname(from), m[1]);
+			if (seen.has(at) || !/\.[cm]?[jt]s$/.test(at) || !isFile(at)) continue;
+			const text = blankComments(readUtf8(at) ?? "");
+			seen.set(at, text);
+			follow(at, text);
+		}
+	};
+	follow(file, blankComments(source));
+	return [...seen.values()].join("\n");
 }
 
 /**
@@ -348,31 +365,37 @@ export async function siteConfig(dir: string): Promise<SiteConfig> {
 export function definedIn(site: SiteConfig, defines: readonly string[]): string | undefined {
 	const config = site.config;
 	if (!config) return undefined;
-	const code = site.source === undefined ? "" : blankComments(site.source);
+	const includes = site.dir === undefined ? [] : includesOf(site.dir, config);
+	const code = site.source === undefined ? "" : blankComments(site.source) + (site.modules ?? "");
 	for (const want of defines) {
 		// `file:src/_includes/components/Badge.*`: a template the move made (`*` is any extension).
 		if (want.startsWith("file:")) {
 			if (site.dir === undefined) continue;
 			const rel = want.slice("file:".length);
-			const folder = path.join(site.dir, ...path.posix.dirname(rel).split("/"));
 			const base = path.posix.basename(rel);
-			let names: string[] = [];
-			try { names = fs.readdirSync(folder); } catch { /* no folder yet */ }
-			const found = base.endsWith(".*") ? names.find((n) => n.startsWith(base.slice(0, -1)) && n.length > base.length - 1) : names.find((n) => n === base);
-			if (found !== undefined) return path.posix.join(path.posix.dirname(rel), found);
+			for (const folder of foldersFor(path.posix.dirname(rel), includes)) {
+				let names: string[] = [];
+				try { names = fs.readdirSync(path.join(site.dir, ...folder.split("/"))); } catch { /* no folder yet */ }
+				const found = base.endsWith(".*") ? names.find((n) => n.startsWith(base.slice(0, -1)) && n.length > base.length - 1) : names.find((n) => n === base);
+				if (found !== undefined) return path.posix.join(folder, found);
+			}
 			continue;
 		}
 		// `reads:src/_includes:outline`: a template in that folder (any depth) has the word, so the
 		// site's layout does it (the theme's front matter, `head`): the vuejs.org rerun's move did 11
-		// of scout's 17 to-dos in files scout didn't read.
+		// of scout's 17 to-dos in files scout didn't read. Several words, a line each: all of them,
+		// between the folder's files.
 		if (want.startsWith("reads:")) {
 			if (site.dir === undefined) continue;
-			const [, folder, word] = /^reads:([^:]+):(.*)$/.exec(want) ?? [];
-			if (folder === undefined) continue;
-			const root = path.join(site.dir, ...folder.split("/"));
-			const files = (() => { try { return fs.readdirSync(root, { recursive: true }).map(String); } catch { return []; } })();
-			const hit = files.find((f) => { const full = path.join(root, f); try { return fs.statSync(full).isFile() && fs.readFileSync(full, "utf8").includes(word); } catch { return false; } });
-			if (hit !== undefined) return `${folder}/${hit.split(path.sep).join("/")}`;
+			const [, named, words] = /^reads:([^:]+):([\s\S]*)$/.exec(want) ?? [];
+			if (named === undefined) continue;
+			for (const folder of foldersFor(named, includes)) {
+				const root = path.join(site.dir, ...folder.split("/"));
+				const files = (() => { try { return fs.readdirSync(root, { recursive: true }).map(String).sort(); } catch { return []; } })();
+				const has = (f: string, word: string) => { const full = path.join(root, f); try { return fs.statSync(full).isFile() && fs.readFileSync(full, "utf8").includes(word); } catch { return false; } };
+				const hits = words.split("\n").map((word) => files.find((f) => has(f, word)));
+				if (hits.every((hit) => hit !== undefined)) return `${folder}/${hits[0]!.split(path.sep).join("/")}`;
+			}
 			continue;
 		}
 		// `has:ignore:**/*.data.ts`: a list at that path with the value in it (several values, a line
@@ -405,6 +428,22 @@ export function definedIn(site: SiteConfig, defines: readonly string[]): string 
 		}
 	}
 	return undefined;
+}
+
+/** The folders the site's templates are in, from its root: the config's `dirs.includes` and `dirs.layouts` (from the input folder), and its themes' `_includes`. */
+function includesOf(dir: string, config: Record<string, unknown>): string[] {
+	const dirs = isPlainObject(config.dirs) ? config.dirs as Record<string, unknown> : {};
+	const text = (value: unknown) => (typeof value === "string" && value !== "" ? value : undefined);
+	const input = path.resolve(dir, text(dirs.input) ?? ".");
+	const themes = [config.theme].flat().filter((theme): theme is string => typeof theme === "string" && !/^[a-z+]+:\/\//i.test(theme)).map((theme) => path.resolve(dir, theme, "_includes"));
+	const own = [path.resolve(input, text(dirs.includes) ?? "_includes"), ...(text(dirs.layouts) === undefined ? [] : [path.resolve(input, dirs.layouts as string)])];
+	return [...own, ...themes].map((folder) => slashes(path.relative(dir, folder)) || ".");
+}
+
+/** Where to look for `folder`: there, and for one in `_includes` (`_includes/containers`), in each folder the site's config says its templates are in. */
+function foldersFor(folder: string, includes: readonly string[]): string[] {
+	const below = /^(?:.*\/)?_includes(\/.*)?$/.exec(folder);
+	return below ? [...new Set([folder, ...includes.map((at) => path.posix.join(at, below[1] ?? ""))])] : [folder];
 }
 const IMPORTED = /(?:\brequire\(\s*|\bimport\s*\(\s*|\bfrom\s+|^\s*import\s+)["']([^"']+)["']/gm;
 
@@ -2980,6 +3019,19 @@ const HUGO_FUNCTIONS: Array<[RegExp, string, string, NonNullable<Todo["status"]>
 	[/\.Paginate\b|\.Paginator\b/, "`.Paginate`: ssqch's pagination is `pagination` in front matter (`ssqch docs pagination`)", "hugo-paginate", "ssqch"],
 ];
 
+/** What in a site's config does the work of a Hugo function (`Todo.defines`), by its to-do's code. `.GetPage` has none: nothing in a config says a page finds another. */
+const HUGO_DONE: Record<string, string[]> = {
+	"hugo-js-build": ["plugin:ssqch/assets", "import:esbuild", "beforeBuild"],
+	"hugo-tailwind": ["beforeBuild"],
+	"hugo-sass": ["plugin:ssqch/sass", "import:sass"],
+	"hugo-fingerprint": ["plugin-option:ssqch/assets.fingerprint"],
+	"hugo-images": ["plugin:ssqch/image", "import:sharp"],
+	"hugo-related": ["filters.related", "collections.related"],
+	"hugo-i18n": ["filters.i18n", "filters.t", "filters.T", "data.i18n"],
+	"hugo-highlight": ["markdown.highlight"],
+	"hugo-paginate": ["reads:_includes:pagination."],
+};
+
 /** Hugo's config, from whichever file the site has, or `{}`. */
 function readHugoConfig(dir: string): [string | undefined, Data] {
 	for (const file of ["hugo.toml", "hugo.yaml", "hugo.yml", "hugo.json", "config.toml", "config/_default/hugo.toml", "config/_default/config.toml", "config/_default/hugo.yaml"]) {
@@ -3049,7 +3101,9 @@ export function hugo(dir: string): Plan {
 		const [at, key] = publishing.renamed;
 		plan.byHand.push([at, `${pagesHave(publishing.toRename)} a publishing date under a name ssqch doesn't read (this is the first: \`${key}\`): write \`${HUGO_DATES[key.toLowerCase()]}\`, or a production build publishes the page`, { code: "hugo-date-names", status: "site", files: publishing.toRename, docs: "Expired and scheduled pages" }]);
 	}
-	if (publishing.first) plan.byHand.push([publishing.first, `${pagesHave(publishing.dated)} a \`publishDate\` or an \`expiryDate\` (this is the first): production builds leave a page out before the one and after the other, as Hugo does${buildsAll("buildExpired") ? ". The site sets `buildExpired`, which ssqch has no option for: take `expiryDate` out of the pages to keep" : ""}`, { code: "hugo-publish-dates", status: buildsAll("buildExpired") ? "site" : "ssqch", files: publishing.dated, docs: "Expired and scheduled pages" }]);
+	if (publishing.first) plan.byHand.push([publishing.first, `${pagesHave(publishing.dated)} a \`publishDate\` or an \`expiryDate\` (this is the first): production builds leave a page out before the one and after the other, as Hugo does${buildsAll("buildExpired") ? ". The site sets `buildExpired`, which ssqch has no option for: take `expiryDate` out of the pages to keep" : ""}`, { code: "hugo-publish-dates", status: buildsAll("buildExpired") ? "site" : "ssqch", files: publishing.dated, docs: "Expired and scheduled pages", ...(buildsAll("buildExpired") ? {} : { defines: ["plugin:fromHugo"] }) }]);
+	// A container's template, wherever the config says the templates are, is a shortcode done.
+	const container = (name: string) => ({ defines: [`file:_includes/containers/${name}.*`] });
 	const shortcodeFiles = new Map(entries.filter((e) => e.isFile && /(?:^|\/)layouts\/_?shortcodes\//.test(e.rel)).map((e) => [e.rel.replace(/^.*\/_?shortcodes\//, "").replace(/\.[^./]+$/, "").replace(/\.[^./]+$/, ""), e.rel]));
 	const calls = blockCalls.sorted();
 	if (calls.length || inlineCalls.seen.size) {
@@ -3060,7 +3114,7 @@ export function hugo(dir: string): Plan {
 		const own = shortcodeFiles.get(name);
 		const whose = own ? `the site's own (${own})` : HUGO_BUILT_IN_SHORTCODES.has(name) ? "Hugo's" : "nobody's (no template for it)";
 		const draft = own && /^[\w-]+$/.test(name) ? `_includes/containers/${name}.jinja` : undefined;
-		plan.byHand.push([first, `\`{{< ${name} >}}\`, ${whose} (${uses(count, files.size)}): a container${draft ? `; port its template into ${draft} (in the draft)` : `; write \`_includes/containers/${name}.jinja\``}`, { code: "hugo-shortcode", status: own ? "site" : "ssqch", count, files: files.size, docs: "containers" }]);
+		plan.byHand.push([first, `\`{{< ${name} >}}\`, ${whose} (${uses(count, files.size)}): a container${draft ? `; port its template into ${draft} (in the draft)` : `; write \`_includes/containers/${name}.jinja\``}`, { code: "hugo-shortcode", status: own ? "site" : "ssqch", count, files: files.size, docs: "containers", ...container(name) }]);
 		if (draft) plan.newFiles.push([draft, `a container for the ${name} shortcode, to port from ${own}`, `{#- The ${name} shortcode (${own}), as a container: port its Go template here.\n    container.args is what the call wrote after the name, container.props its named\n    parameters (key="value"), and container.content the inside, rendered. -#}\n<div class="${name}">{{ container.content | safe }}</div>\n`]);
 	}
 	// Inside a line of text, the same template renders it in place, with `container.inline` true.
@@ -3069,18 +3123,18 @@ export function hugo(dir: string): Plan {
 		const whose = own ? `the site's own (${own})` : HUGO_BUILT_IN_SHORTCODES.has(name) ? "Hugo's" : "nobody's (no template for it)";
 		const draft = own && /^[\w-]+$/.test(name) ? `_includes/containers/${name}.jinja` : undefined;
 		const drafted = draft !== undefined && plan.newFiles.some(([file]) => file === draft);
-		plan.byHand.push([first, `\`{{< ${name} >}}\` inside a line of text, ${whose} (${uses(count, files.size)}): its container template renders it in place, with \`container.inline\` true${draft ? `; port its template into ${draft} (in the draft)` : `; write \`_includes/containers/${name}.jinja\``}`, { code: "hugo-inline-shortcode", status: own ? "site" : "ssqch", count, files: files.size, docs: "shortcodes" }]);
+		plan.byHand.push([first, `\`{{< ${name} >}}\` inside a line of text, ${whose} (${uses(count, files.size)}): its container template renders it in place, with \`container.inline\` true${draft ? `; port its template into ${draft} (in the draft)` : `; write \`_includes/containers/${name}.jinja\``}`, { code: "hugo-inline-shortcode", status: own ? "site" : "ssqch", count, files: files.size, docs: "shortcodes", ...container(name) }]);
 		if (draft && !drafted) plan.newFiles.push([draft, `a container for the ${name} shortcode, to port from ${own}`, `{#- The ${name} shortcode (${own}), as a container: port its Go template here.\n    It's called inside a line of text, so container.inline is true and what it writes goes in\n    the line. container.args is what the call wrote after the name, container.props its\n    named parameters (key="value"), and container.content what's between its tags, rendered. -#}\n<span class="${name}">{{ container.content | safe }}</span>\n`]);
 	}
 	if (templated) plan.byHand.push([templated, `\`{{ }}\` or \`{% %}\` as text in ${templatedCount} ${templatedCount === 1 ? "page" : "pages"} (this is the first): Hugo prints them as they are, and so does ssqch with \`markdownEngine: false\` (in the draft)`, { code: "hugo-template-text", status: "option", files: templatedCount, option: "markdownEngine: false" }]);
-	if (sections) plan.byHand.push([contentDir, `${sections} ${sections === 1 ? "section" : "sections"} (\`_index.md\`): ssqch's sections are folders with directory data (\`<folder>/<folder>.json\` for layout and permalink) and a collection (\`tags\`), and the section page a page of its own`, { code: "hugo-sections", status: "ssqch", count: sections, files: sections, docs: "directory data" }]);
+	if (sections) plan.byHand.push([contentDir, `${sections} ${sections === 1 ? "section" : "sections"} (\`_index.md\`): ssqch's sections are folders with directory data (\`<folder>/<folder>.json\` for layout and permalink) and a collection (\`tags\`), and the section page a page of its own`, { code: "hugo-sections", status: "ssqch", count: sections, files: sections, docs: "directory data", defines: ["collections"] }]);
 	if (cascades) plan.byHand.push([contentDir, `\`cascade\` in ${cascades} ${cascades === 1 ? "page's" : "pages'"} front matter: ssqch's is directory data, which every page below it gets`, { code: "hugo-cascade", status: "ssqch", files: cascades, docs: "directory data" }]);
 	for (const entry of entries.filter((e) => e.isFile && /(?:^|\/)layouts\/(?:_default\/)?_markup\/render-/.test(e.rel))) {
 		const kind = /render-([a-z]+)(?:-([\w-]+))?\./.exec(entry.name);
 		const ours = kind && HUGO_HOOKS[kind[1]];
-		plan.byHand.push([entry.rel, ours ? `a render hook: ssqch's is \`_includes/hooks/${ours}${kind![2] ? `-${kind![2]}` : ""}.<ext>\` (\`ssqch docs hooks\`), written in the site's template language` : `a ${kind?.[1] ?? "render"} hook: not in ssqch yet (its hooks are heading, link, image, code, fence and footnotes)`, { code: "hugo-render-hook", status: ours ? "site" : "not-yet", docs: "hooks" }]);
+		plan.byHand.push([entry.rel, ours ? `a render hook: ssqch's is \`_includes/hooks/${ours}${kind![2] ? `-${kind![2]}` : ""}.<ext>\` (\`ssqch docs hooks\`), written in the site's template language` : `a ${kind?.[1] ?? "render"} hook: not in ssqch yet (its hooks are heading, link, image, code, fence and footnotes)`, { code: "hugo-render-hook", status: ours ? "site" : "not-yet", docs: "hooks", ...(ours ? { defines: [`file:_includes/hooks/${ours}${kind![2] ? `-${kind![2]}` : ""}.*`] } : {}) }]);
 	}
-	if (layouts.length) plan.byHand.push([layouts[0].rel.replace(/\/.*$/, ""), `${layouts.length} Go ${layouts.length === 1 ? "template" : "templates"} to port: ssqch doesn't run Go templates. Jinja is closest: \`define\` and \`block\` map onto \`extends\` and \`block\`, and \`{{- -}}\` trims the same way, so the minifier sees the same text`, { code: "hugo-templates", status: "site", files: layouts.length, docs: "--from hugo" }]);
+	if (layouts.length) plan.byHand.push([layouts[0].rel.replace(/\/.*$/, ""), `${layouts.length} Go ${layouts.length === 1 ? "template" : "templates"} to port: ssqch doesn't run Go templates. Jinja is closest: \`define\` and \`block\` map onto \`extends\` and \`block\`, and \`{{- -}}\` trims the same way, so the minifier sees the same text`, { code: "hugo-templates", status: "site", files: layouts.length, docs: "--from hugo", defines: ["reads:_includes:<html"] }]);
 	for (const [pattern, what, code, status] of HUGO_FUNCTIONS) {
 		let first: string | undefined;
 		const files = new Set<string>();
@@ -3091,13 +3145,13 @@ export function hugo(dir: string): Plan {
 			files.add(entry.rel);
 			first ??= lineAt(entry, text, m.index);
 		}
-		if (first) plan.byHand.push([first, `${what} (in ${files.size} ${files.size === 1 ? "template" : "templates"})`, { code, status, files: files.size }]);
+		if (first) plan.byHand.push([first, `${what} (in ${files.size} ${files.size === 1 ? "template" : "templates"})`, { code, status, files: files.size, ...(HUGO_DONE[code] ? { defines: [...HUGO_DONE[code], ...(code === "hugo-paginate" ? [`reads:${contentDir}:pagination:`] : [])] } : {}) }]);
 	}
 	const highlight = hugoKey(config, "markup") as Data | undefined;
 	const noClasses = isPlainObject(highlight) && isPlainObject(highlight.highlight) ? highlight.highlight.noClasses !== false : true;
-	if (noClasses && entries.some((e) => e.isFile && /\.(md|markdown)$/.test(e.name) && /^```/m.test(readUtf8(e.abs) ?? ""))) plan.byHand.push([configFile ?? ".", "code is highlighted with inline styles (Hugo's `noClasses`, its default): not in ssqch yet; the draft uses classes with Pygments' (and Chroma's) names, for a stylesheet (`hugo gen chromastyles`)", { code: "hugo-inline-styles", status: "not-yet" }]);
+	if (noClasses && entries.some((e) => e.isFile && /\.(md|markdown)$/.test(e.name) && /^```/m.test(readUtf8(e.abs) ?? ""))) plan.byHand.push([configFile ?? ".", "code is highlighted with inline styles (Hugo's `noClasses`, its default): not in ssqch yet; the draft uses classes with Pygments' (and Chroma's) names, for a stylesheet (`hugo gen chromastyles`)", { code: "hugo-inline-styles", status: "not-yet", defines: ["reads:_includes:highlight.css", "reads:_includes:.chroma", "reads:assets:.chroma", "reads:static:.chroma"] }]);
 	const hasDir = (rel: string) => entries.some((e) => e.rel === rel && !e.isFile);
-	if (hasDir("assets")) plan.byHand.push(["assets", "Hugo Pipes' sources: ssqch copies files with `passthrough` and processes them with its plugins (`ssqch docs assets`)", { code: "hugo-assets", status: "ssqch", docs: "assets" }]);
+	if (hasDir("assets")) plan.byHand.push(["assets", "Hugo Pipes' sources: ssqch copies files with `passthrough` and processes them with its plugins (`ssqch docs assets`)", { code: "hugo-assets", status: "ssqch", docs: "assets", defines: ["plugin:ssqch/assets", "plugin:ssqch/sass", "import:esbuild", "beforeBuild"] }]);
 
 	// The draft: Hugo's content read as it's written, the site's settings as data.
 	const baseURL = typeof hugoKey(config, "baseURL") === "string" ? (hugoKey(config, "baseURL") as string).replace(/\/$/, "") : undefined;
@@ -3371,11 +3425,12 @@ function vitepressConfigText(dir: string, file: string): string {
 	return files.map((f) => blankComments(readUtf8(path.join(dir, f)) ?? "")).join("\n");
 }
 
-/** A page's text with its fenced code and inline code blanked (newlines kept): what VitePress reads as Markdown and Vue. */
+/** A page's text with its fenced code, inline code and HTML comments blanked (newlines kept): what VitePress reads as Markdown and Vue. All 41 uses of the biggest component on pinia.vuejs.org's list were in comments. */
 function prose(text: string): string {
 	return text
 		.replace(/^([ \t]*)(`{3,}|~{3,})[^\n]*\n[\s\S]*?^\1\2[ \t]*$/gm, (m) => m.replace(/[^\n]/g, " "))
-		.replace(/`[^`\n]+`/g, (m) => " ".repeat(m.length));
+		.replace(/`[^`\n]+`/g, (m) => " ".repeat(m.length))
+		.replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, " "));
 }
 
 /** A glob from VitePress's `srcExclude` (`tutorial/**\/description.md`) as a test of a path from the source folder. */
@@ -3510,12 +3565,14 @@ export function vitepress(dir: string): Plan {
 		if (!clean) plan.byHand.push([configFile, "`cleanUrls` is off (VitePress's default), so pages are `/guide/intro.html`: `urls: \"html\"` (in the draft)", { code: "vitepress-urls", status: "option", option: 'urls: "html"' }]);
 		const hostname = /\bsitemap\s*:\s*\{[^}]*\bhostname\s*:\s*["'`]([^"'`]+)["'`]/.exec(configText)?.[1];
 		if (hostname) plan.byHand.push([configFile, `\`sitemap\`: \`sitemapPlugin({ url: "${hostname}" })\` (in the draft) lists the same URLs; the file is ssqch's own, so \`ssqch diff\` shows sitemap.xml as changed`, { code: "vitepress-sitemap", status: "ssqch", defines: ["plugin:ssqch/sitemap"] }]);
-		const head = /\bhead\s*:\s*\[/.exec(configText);
-		if (head) {
-			const close = closingBracket(configText, head.index + head[0].length - 1);
-			const body = close === undefined ? "" : configText.slice(head.index, close);
-			const tags = (body.match(/\[\s*["'`](?:meta|link|script|style)["'`]/g) ?? []).length;
-			if (tags) plan.byHand.push([configFile, `\`head\` (${tags} ${tags === 1 ? "tag" : "tags"}${/["'`]script["'`]/.test(body) ? ", scripts among them" : ""}): VitePress writes them into every page's \`<head>\`; put them in the layout`, { code: "vitepress-head", status: "site", count: tags, defines: [`reads:${includes}:<head`] }]);
+		// The site's `head`, and each locale's.
+		const body = [...configText.matchAll(/\bhead\s*:\s*\[/g)].map((head) => configText.slice(head.index, closingBracket(configText, head.index + head[0].length - 1) ?? head.index)).join("\n");
+		if (body) {
+			const tags = (body.match(/\[\s*["'`](?:meta|link|script|style|base|noscript)["'`]/g) ?? []).length;
+			// A layout that writes the tags by hand has what each one says. A `<head>` alone was enough
+			// before, and a draft with none of Pinia's 13 tags counted as done.
+			const said = [...new Set([...body.matchAll(/["']?\b(?:content|href|src)["']?\s*:\s*(["'])((?:(?!\1)[^\\\n])+)\1/g)].map((m) => m[2]))];
+			if (tags) plan.byHand.push([configFile, `\`head\` (${tags} ${tags === 1 ? "tag" : "tags"}${/["'`]script["'`]/.test(body) ? ", scripts among them" : ""}): \`<VitePressHead />\` in the layout (in the draft) writes them, with each page's title, description and language, from this config; or write them in the layout`, { code: "vitepress-head", status: "ssqch", count: tags, docs: "keeping your vitepress theme", defines: [`reads:${includes}:<VitePressHead`, ...(said.length ? [`reads:${includes}:${said.join("\n")}`] : [])] }]);
 		}
 		if (VITEPRESS_IDS.slugify.test(configText)) plan.byHand.push([configFile, "`markdown.anchor.slugify`, the site's own heading ids: `vuePlugin()` with `fromVitepress()` (both in the draft) uses it from here", { code: "vitepress-slugify", status: "ssqch", defines: ["plugin:ssqch/vue", "markdown.headingIds"] }]);
 		if (VITEPRESS_IDS.attrs.test(configText)) plan.byHand.push([configFile, "`markdown.attrs`, the site's own delimiters for attributes: `vuePlugin()` with `fromVitepress()` (both in the draft) reads them on headings; anywhere else they print as text", { code: "vitepress-attrs", status: "ssqch", defines: ["plugin:ssqch/vue"] }]);
@@ -3582,8 +3639,7 @@ export function vitepress(dir: string): Plan {
 			"",
 		];
 		plan.newFiles.push(["ssqch.config.js", `a first draft, from ${configFile}`, lines.join("\n")]);
-		const appearance = /\bappearance\s*:\s*(false|["'`]([\w-]+)["'`])/.exec(configText);
-		plan.newFiles.push([`${includes}/vitepress.njk`, "the layout: the theme around each page", vitepressLayout(siteTitle ?? "VitePress", siteDescription, configFile, appearance?.[1] === "false" ? undefined : appearance?.[2] ?? "auto")]);
+		plan.newFiles.push([`${includes}/vitepress.njk`, "the layout: the theme around each page", VITEPRESS_LAYOUT]);
 		if (!entries.some((e) => fromSrc(e.rel) === "404.md")) plan.newFiles.push([src === "." ? "404.njk" : `${src}/404.njk`, "the theme's \"page not found\"", "---\npermalink: /404.html\n---\n"]);
 	} else {
 		plan.byHand.push([".", `no VitePress config here (${VITEPRESS_CONFIGS.slice(0, 4).join(", ")}): is this the site's folder?`]);
@@ -3591,32 +3647,21 @@ export function vitepress(dir: string): Plan {
 	return plan;
 }
 
-/** The layout for `vuePlugin({ theme: true })`: VitePress's `<head>` in short, and the theme. The script is before the page shows, so a dark page doesn't flash white. */
-function vitepressLayout(title: string, description: string | undefined, configFile: string, appearance: string | undefined): string {
-	const safe = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;").replace(/\{(?=[{%#])/g, "&#123;");
-	const dark = appearance === undefined ? [] : appearance.startsWith("force-")
-		? (appearance === "force-dark" ? ["\t<script>document.documentElement.classList.add(\"dark\");</script>"] : [])
-		: [`\t<script>(() => { const saved = localStorage.getItem("vitepress-theme-appearance") || "${appearance === "dark" ? "dark" : "auto"}"; if (saved === "dark" || (saved === "auto" && matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark"); })();</script>`];
-	return [
-		"<!DOCTYPE html>",
-		"{%- set heading = title or (page.headings[0].text if page.headings.length) %}",
-		"<html lang=\"en-US\" dir=\"ltr\">",
-		"<head>",
-		"\t<meta charset=\"utf-8\">",
-		"\t<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">",
-		`\t<title>{% if heading %}{{ heading }} | {% endif %}${safe(title)}</title>`,
-		`\t<meta name="description" content="{% if description %}{{ description }}{% else %}${safe(description ?? "")}{% endif %}">`,
-		"\t<link rel=\"stylesheet\" href=\"/assets/vue.css\">",
-		...dark,
-		`\t{# What \`head\` in ${configFile} has goes here. #}`,
-		"</head>",
-		"<body>",
-		"\t<div id=\"app\"><VitePressTheme>{{ content | safe }}</VitePressTheme></div>",
-		"</body>",
-		"</html>",
-		"",
-	].join("\n");
-}
+/** The layout for `vuePlugin({ theme: true })`: VitePress's `<head>`, from the site's config, and the theme. */
+const VITEPRESS_LAYOUT = [
+	"<!DOCTYPE html>",
+	"<html>",
+	"<head>",
+	"\t<meta charset=\"utf-8\">",
+	"\t<VitePressHead />",
+	"\t<link rel=\"stylesheet\" href=\"/assets/vue.css\">",
+	"</head>",
+	"<body>",
+	"\t<div id=\"app\"><VitePressTheme>{{ content | safe }}</VitePressTheme></div>",
+	"</body>",
+	"</html>",
+	"",
+].join("\n");
 
 /**
  * Docusaurus, Astro, Hexo, Gatsby and Next.js: what their pages use, counted, with ssqch's way to do

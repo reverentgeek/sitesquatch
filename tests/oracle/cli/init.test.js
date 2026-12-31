@@ -374,3 +374,14 @@ test("init_starters_canonical_links_keep_the_base", async () => {
 		assert.ok(home.includes("<link rel=\"canonical\" href=\"https://example.com/repo/\">"), `${starter} in ${engine}: ${home}`);
 	});
 });
+
+// The blog rerun on 0.24.1: a post with no date took its file's time and led the home page.
+test("the_blog_starter_stops_at_a_post_with_no_date", () => {
+	const dir = fresh("init-undated-post");
+	assert.ok(ssqch(["init", dir]).ok);
+	const first = ssqch(["build", "--root", dir]);
+	assert.ok(first.ok && !first.log.includes("run ssqch types"), first.log);
+	write(dir, { "src/posts/pine-cones.md": "---\ntitle: Too many pine cones\n---\nHelp.\n" });
+	const r = ssqch(["build", "--root", dir]);
+	assert.ok(!r.ok && r.log.includes("src/posts/pine-cones.md: `date` is required"), r.log);
+});

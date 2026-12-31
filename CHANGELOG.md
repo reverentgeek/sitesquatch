@@ -9,6 +9,35 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## 0.24.2 - 2026-12-31
+
+### Added
+
+- `<VitePressHead />`, with `vuePlugin({ theme: true })`, writes a VitePress site's `<head>`: each
+  page's title, description, and language, the config's `head` tags with the locale's and the page's
+  over them, what `transformPageData()` and `transformHead()` add, and the dark mode script. The
+  layout `ssqch scout` drafts uses it, where it left every tag to copy by hand, wrote one
+  description for every page, and said `en-US` on all of them.
+
+### Changed
+
+- The blog starter checks its posts: one with no `title` or `date` stops the build. A post with no
+  date took its file's time and went to the top of the home page. A blog you already have can add
+  the same `schemas` to its config.
+
+### Fixed
+
+- `ssqch scout` marks more of a move as done. For Hugo it now sees shortcode and hook templates,
+  layouts, collections, plugins, and packages that the config's own modules import, in the folders
+  the config names, a theme's included. Its list barely changed from the first run to the last.
+- `ssqch scout` no longer counts a VitePress site's `head` as done because the layout has a
+  `<head>`. Its tags have to be there. It also counts the tags in every locale's `head`.
+- `ssqch scout` leaves out Vue components and VitePress syntax inside HTML comments.
+- An input folder outside the project (`dirs: { input: "../content" }`) works with `byGlob`, which
+  matched nothing, and `page.inputPath` is `../content/about.md`, where it was the full path on your
+  computer. A template that printed it published your folders' names.
+- A component in a layout can read `page.headings` and `page.excerpt`, which were empty there.
+
 ## 0.24.1 - 2026-12-30
 
 ### Fixed

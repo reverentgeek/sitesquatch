@@ -690,7 +690,7 @@ declare module "ssqch/vue" {
 		hydrate?: false | "load" | "idle" | "visible";
 		/** Where the components' styles go: a path like `"/assets/vue.css"` (the default), for the layout to link, or `false`. */
 		css?: string | false;
-		/** Render the site's VitePress theme (its `.vitepress/theme`, or VitePress's default theme): in a layout, `<VitePressTheme>{{ content | safe }}</VitePressTheme>` is the theme around the page, with the nav, sidebar and the rest of `.vitepress/config`. Needs `fromVitepress()`. Default `false`. */
+		/** Render the site's VitePress theme (its `.vitepress/theme`, or VitePress's default theme): in a layout, `<VitePressTheme>{{ content | safe }}</VitePressTheme>` is the theme around the page, with the nav, sidebar and the rest of `.vitepress/config`; `<VitePressHead />` in its `<head>` writes the title, description, language and `head` tags that config gives the page. Needs `fromVitepress()`. Default `false`. */
 		theme?: boolean;
 		/** Vite's options to add (`resolve.alias`, more `plugins`), as a Vite config has them. */
 		vite?: Record<string, unknown>;

@@ -15,6 +15,16 @@ export function displayPath(root: string, file: string): string {
 	return file.startsWith(root + path.sep) ? `./${slashes(file.slice(root.length + 1))}` : file;
 }
 
+/**
+ * `displayPath` for a page or its folder's files, where the input folder can be beside the project
+ * (`dirs: { input: "../content" }`): `../content/a.md`, from the project as the config writes it. As
+ * a full path it matched no `byGlob`, and a page that printed `page.inputPath` published the
+ * computer's own folders.
+ */
+export function inputPathOf(root: string, input: string, file: string): string {
+	return isInside(root, file) || !isInside(input, file) ? displayPath(root, file) : slashes(path.relative(root, file));
+}
+
 /** `displayPath` without the `./` in front: how errors and warnings name a file. */
 export const shown = (root: string, file: string) => displayPath(root, file).replace(/^\.\//, "");
 

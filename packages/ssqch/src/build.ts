@@ -979,11 +979,11 @@ class Renderer {
 					this.renderMs += performance.now() - layoutStart;
 					if (site.profile.detailed) site.profile.add("layouts", layout.name, performance.now() - layoutStart, false);
 				}
+				// A layout's own components (`<SiteNav />`), which read `page.headings` as the layout does; the page's were rendered with its body.
+				if (this.componentsIn(page)) content = this.components(content, site.mkdocs ? this.data(page) : { ...this.data(page), page: data.page }, page);
 			} finally {
 				if (had === undefined && !this.keep) this.bodies.delete(page.index);
 			}
-			// A layout's own components (`<SiteNav />`); the page's were rendered with its body.
-			if (this.componentsIn(page)) content = this.components(content, this.data(page), page);
 		}
 
 		const output = page.output;

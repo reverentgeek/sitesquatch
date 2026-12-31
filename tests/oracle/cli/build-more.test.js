@@ -554,3 +554,34 @@ test("a_languages_own_404_page_isnt_in_the_sitemap", () => {
 	assert.ok(r.ok, r.log);
 	assert.deepEqual([...read(dir, "_site/sitemap.xml").matchAll(/<loc>([^<]*)/g)].map((m) => m[1]), ["https://trail.example/errors/404/"]);
 });
+
+// A layout's component read `page.headings` as an empty list: the page's body was let go before it rendered.
+test("a_layouts_component_reads_the_pages_headings", () => {
+	const dir = tempDir("layout-component-headings");
+	write(dir, {
+		"ssqch.config.js": "export default { data: { layout: \"base.njk\" } };\n",
+		"_includes/base.njk": "<TrailMap />{{ content | safe }}\n",
+		"_includes/components/TrailMap.njk": "<nav>{% for h in page.headings %}{{ h.text }};{% endfor %}</nav>",
+		"index.md": "# Cedar\n\n## Summit\n", "moss.md": "# Moss\n",
+	});
+	const r = ssqch(["build", "--root", dir]);
+	assert.ok(r.ok, r.log);
+	assert.ok(read(dir, "_site/index.html").startsWith("<nav>Cedar;Summit;</nav>") && read(dir, "_site/moss/index.html").startsWith("<nav>Moss;</nav>"), read(dir, "_site/index.html"));
+});
+
+// The PaperMod rerun on 0.24.1: a second config beside the site, `input: "../content"`. `byGlob` found
+// nothing and said nothing, and an "edit this page" link had the home folder's name in it.
+test("an_input_folder_beside_the_project_names_its_pages_from_the_project", () => {
+	const dir = tempDir("input-beside");
+	write(dir, {
+		"port/ssqch.config.js": "export default { dirs: { input: \"../content\", output: \"public\" }, templateFormats: [\"md\", \"njk\"], collections: { trails: (pages) => pages.byGlob(\"../content/trails/**/*.md\") } };\n",
+		"content/trails/cedar.md": "Cedar\n", "content/trails/north/moss.md": "Moss\n", "content/about.md": "About\n",
+		"content/index.njk": "{{ page.inputPath }}{% for t in collections.trails %} {{ t.inputPath }}{% endfor %}\n",
+	});
+	const root = path.join(dir, "port");
+	const r = ssqch(["build", "--root", root]);
+	assert.ok(r.ok, r.log);
+	assert.equal(read(dir, "port/public/index.html").trim(), "../content/index.njk ../content/trails/cedar.md ../content/trails/north/moss.md");
+	const traced = ssqch(["trace", "../content/about.md", "--root", root, "--format", "json"]);
+	assert.equal(JSON.parse(traced.stdout).inputPath, "../content/about.md", traced.log);
+});

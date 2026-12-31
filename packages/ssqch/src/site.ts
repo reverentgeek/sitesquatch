@@ -36,7 +36,7 @@ import * as equivalents from "./equivalents.ts";
 import { builtinFilters } from "./filters.ts";
 import { globSet, globToRegExp, isGlob } from "./glob.ts";
 import { describeThrown, loadedFiles, settle } from "./modules.ts";
-import { comparePaths, compareText, displayPath, isDir, isFile, isInside, readFollowing, realPath, relative, shown, slashes, walkFiles } from "./paths.ts";
+import { comparePaths, compareText, displayPath, inputPathOf, isDir, isFile, isInside, readFollowing, realPath, relative, shown, slashes, walkFiles } from "./paths.ts";
 import { closest } from "./suggest.ts";
 import { Profile } from "./profile.ts";
 import type { DataOrigin, DataPath } from "./schema.ts";
@@ -432,7 +432,7 @@ export class Site {
 
 	/** From the project root with `./` in front: how templates and logs name a file. */
 	display(file: string): string {
-		return displayPath(this.dirs.root, file);
+		return inputPathOf(this.dirs.root, this.dirs.input, file);
 	}
 
 	/** The folder `file` is a page of: the theme it's in, or the input folder. */

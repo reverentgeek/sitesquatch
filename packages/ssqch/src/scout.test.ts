@@ -746,6 +746,38 @@ test("scout_lists_what_a_hugo_site_uses", () => {
 	assert.equal(plan.pages, 3);
 });
 
+// The PaperMod reruns: "24 to do" with the port finished, because nothing said what does each one.
+test("scout_counts_what_a_hugo_move_has_done", async () => {
+	const dir = site("hugo-done", {
+		"hugo.toml": "baseURL = \"https://example.com/\"\n[markup.highlight]\nnoClasses = false\n",
+		"content/trails/_index.md": "---\ntitle: Trails\n---\n",
+		"content/trails/cedar.md": "---\ntitle: Cedar\nexpiryDate: 2099-01-01\n---\n{{< note >}}\nPack water\n{{< /note >}}\n\nSee {{< ref \"old-growth\" >}}.\n",
+		"layouts/baseof.html": "{{ $js := resources.Get \"app.js\" | js.Build }}{{ .GetPage \"/\" }}\n",
+		"layouts/shortcodes/note.html": "<aside>{{ .Inner }}</aside>",
+		"layouts/_markup/render-link.html": "<a href=\"{{ .Destination }}\">{{ .Text }}</a>",
+	});
+	const report = async () => scoutReport(hugo(dir), dir, "hugo", "hugo.toml", await siteConfig(dir));
+	const before = await report();
+	assert.equal(before.done.length, 0);
+	// The move, with its templates in a theme's folder, as PaperMod's were.
+	fs.writeFileSync(path.join(dir, "ssqch.config.mjs"), "export default { dirs: { input: \"content\" }, theme: \"port\", markdownEngine: false, dateFallback: \"git\", collections: { trails: (pages) => pages.all() }, plugins: [{ name: \"fromHugo\" }, { name: \"ssqch/assets\" }] };\n");
+	assert.ok((await report()).todo.some((t) => t.code === "hugo-shortcode"), "no template yet");
+	for (const [file, text] of [["layout.jinja", "<html>{{ content | safe }}</html>"], ["containers/note.jinja", "<aside></aside>"], ["containers/ref.jinja", "x"], ["hooks/link.jinja", "<a></a>"]]) {
+		fs.mkdirSync(path.dirname(path.join(dir, "port/_includes", file)), { recursive: true });
+		fs.writeFileSync(path.join(dir, "port/_includes", file), text);
+	}
+	const after = await report();
+	assert.equal(after.done.find((d) => d.code === "hugo-shortcode")?.option, "port/_includes/containers/note.jinja");
+	// Nothing in a config says a page finds another, so that one stays for a person.
+	assert.deepEqual(after.todo.map((t) => t.code), ["hugo-getpage"], JSON.stringify(after.todo));
+	assert.equal(after.done.length, before.todo.length - 1);
+	// A package the config's own module imports is there too.
+	fs.writeFileSync(path.join(dir, "port/scripts.mjs"), "import { build } from \"esbuild\";\nexport default () => build;\n");
+	fs.writeFileSync(path.join(dir, "ssqch.config.mjs"), "import \"./port/more.mjs\";\nexport default { dirs: { input: \"content\" } };\n");
+	fs.writeFileSync(path.join(dir, "port/more.mjs"), "export const load = () => import(\"./scripts.mjs\");\n");
+	assert.equal((await report()).done.find((d) => d.code === "hugo-js-build")?.option, "import \"esbuild\"");
+});
+
 test("scout_says_which_hugo_pages_have_publishing_dates", () => {
 	const page = (front: string) => `---\ntitle: Stump\n${front}\n---\nText\n`;
 	const content = {
@@ -954,7 +986,7 @@ test("scout_reads_a_vitepress_site_and_drafts_its_config", async () => {
 	const draft = plan.newFiles.find(([file]) => file === "ssqch.config.js")![2];
 	assert.ok(draft.includes("dirs: { input: \"src\", output: \"dist\" },") && draft.includes("urls: \"html\",") && draft.includes("ignore: [\"api/api.data.ts\", \"tutorial/**/description.md\", \".vitepress/**\", \"public/**\"],") && draft.includes("passthrough: { \"src/public/**\": \".\" },") && draft.includes("markdown: { highlight: true },") && draft.includes("import { fromVitepress } from \"ssqch/from-vitepress\";") && draft.includes("\t\tfromVitepress(),") && draft.includes("vuePlugin({ theme: true, hydrate: \"load\", components: { Badge: \".vitepress/theme/components/Badge.vue\" } }),") && draft.includes("data: { layout: \"vitepress.njk\" },") && draft.includes("sitemapPlugin({ url: \"https://trail.example\" }),"), draft);
 	const layout = plan.newFiles.find(([file]) => file === "src/_includes/vitepress.njk")![2];
-	assert.ok(layout.includes("<VitePressTheme>{{ content | safe }}</VitePressTheme>") && layout.includes("vitepress-theme-appearance"), layout);
+	assert.ok(layout.includes("<VitePressTheme>{{ content | safe }}</VitePressTheme>") && layout.includes("\t<VitePressHead />\n"), layout);
 	assert.ok(plan.newFiles.some(([file, , text]) => file === "src/404.njk" && text.includes("permalink: /404.html")));
 	// With the draft and a template for `<Badge>`, those are done.
 	fs.writeFileSync(path.join(dir, "ssqch.config.js"), draft.replace(/^import .*\n/gm, "").replace(/\tplugins: \[[\s\S]*?\n\t\],\n/, "\tplugins: [{ name: \"ssqch/sitemap\" }, { name: \"fromVitepress\" }],\n"));
@@ -964,7 +996,11 @@ test("scout_reads_a_vitepress_site_and_drafts_its_config", async () => {
 	fs.writeFileSync(path.join(dir, "src/_includes/base.njk"), "<html><head><title>{{ title }}</title></head><body class=\"{{ layout }}\">{{ content | safe }}</body></html>");
 	const after = scoutReport(vitepress(dir), dir, "vitepress", ".vitepress", await siteConfig(dir));
 	const done = after.done.map((d) => d.code);
-	for (const code of ["vitepress-script-setup", "vitepress-indented-container", "vitepress-containers", "vitepress-urls", "vitepress-loaders", "vitepress-sitemap", "vitepress-public", "vitepress-component", "vitepress-head", "vitepress-theme", "vitepress-front-matter"]) assert.ok(done.includes(code), `${code} done: ${JSON.stringify(after.done)}`);
+	for (const code of ["vitepress-script-setup", "vitepress-indented-container", "vitepress-containers", "vitepress-urls", "vitepress-loaders", "vitepress-sitemap", "vitepress-public", "vitepress-component", "vitepress-theme", "vitepress-front-matter"]) assert.ok(done.includes(code), `${code} done: ${JSON.stringify(after.done)}`);
+	// A `<head>` of the site's own isn't VitePress's tags (the Pinia rerun: 13 of them missing, and "done").
+	assert.ok(!done.includes("vitepress-head"), JSON.stringify(after.done));
+	fs.writeFileSync(path.join(dir, "src/_includes/vitepress.njk"), layout);
+	assert.ok(scoutReport(vitepress(dir), dir, "vitepress", ".vitepress", await siteConfig(dir)).done.some((d) => d.code === "vitepress-head" && d.option === "src/_includes/vitepress.njk"));
 	assert.ok(after.todo.some((t) => t.what.startsWith("`<Counter>`")), "Counter has no template yet");
 });
 
@@ -977,18 +1013,37 @@ test("scout_keeps_vitepresss_default_theme", () => {
 	const plan = vitepress(dir);
 	assert.ok(plan.byHand.some(([at, what, meta]) => meta?.code === "vitepress-theme" && at === ".vitepress/config.ts" && what.includes("VitePress's default theme") && what.includes("vuePlugin({ theme: true })")), JSON.stringify(plan.byHand));
 	assert.deepEqual(plan.newFiles.map(([file]) => file), ["ssqch.config.js", "_includes/vitepress.njk", "404.njk"]);
-	const layout = plan.newFiles[1][2];
-	assert.ok(layout.includes("|| \"dark\";") && layout.includes("Into the Mild") && layout.includes("Trails &amp;"), layout);
-	// `appearance: false` has no dark mode, and no script for it.
-	fs.writeFileSync(path.join(dir, ".vitepress/config.ts"), "export default { appearance: false }\n");
-	assert.ok(!vitepress(dir).newFiles[1][2].includes("<script>"));
+	// What the config says (title, description, dark mode, `head`) is `<VitePressHead>`'s to write, not copied into the layout.
+	assert.ok(plan.newFiles[1][2].includes("<VitePressHead />") && !plan.newFiles[1][2].includes("Into the Mild"), plan.newFiles[1][2]);
 	// The Pinia run: a config that's a folder was no config at all.
 	fs.rmSync(path.join(dir, ".vitepress/config.ts"));
 	fs.mkdirSync(path.join(dir, ".vitepress/config"));
 	fs.writeFileSync(path.join(dir, ".vitepress/config/index.ts"), "import { shared } from './shared'\nexport default { ...shared }\n");
 	fs.writeFileSync(path.join(dir, ".vitepress/config/shared.ts"), "export const shared = { title: 'Trail Guide', cleanUrls: true }\n");
 	const folder = vitepress(dir);
-	assert.ok(folder.newFiles[1][2].includes("Trail Guide</title>") && !folder.newFiles[0][2].includes("urls: \"html\""), folder.newFiles[0][2]);
+	assert.ok(!folder.newFiles[0][2].includes("urls: \"html\""), folder.newFiles[0][2]);
+});
+
+// The Pinia rerun on 0.24.1: the biggest component on the list was in comments, all 41 uses, and a
+// layout with a `<head>` of its own and none of the site's tags was done.
+test("scout_leaves_out_what_is_commented_out_and_checks_head_tags", async () => {
+	const dir = site("vitepress-comments", {
+		".vitepress/config.ts": "export default {\n  head: [['link', { rel: 'icon', href: '/cone.svg' }]],\n  locales: { fr: { head: [['meta', { property: 'og:title', content: 'Sentier' }]] } },\n}\n",
+		"index.md": "# Trails\n\n<!-- <Snack /> -->\n\n<!--\n<Snack />\n-->\n\n<Stump />\n",
+		"ssqch.config.mjs": "export default { dirs: { includes: \"theme\" } };\n",
+		"theme/base.njk": "<html><head><link rel=\"icon\" href=\"/cone.svg\"></head></html>\n",
+	});
+	const plan = vitepress(dir);
+	const said = plan.byHand.map(([at, what]) => `${at}: ${what}`);
+	assert.ok(!said.some((line) => line.includes("<Snack>")), said.join("\n"));
+	// The line is the page's own: what's blanked keeps its lines.
+	assert.ok(said.some((line) => line.startsWith("index.md:9: `<Stump>`")), said.join("\n"));
+	assert.ok(said.some((line) => line.includes("`head` (2 tags)")), said.join("\n"));
+	const report = async () => scoutReport(vitepress(dir), dir, "vitepress", ".vitepress", await siteConfig(dir));
+	assert.ok((await report()).todo.some((t) => t.code === "vitepress-head"));
+	// With every tag in the layouts, by hand, it's done, in the folder the config names.
+	fs.writeFileSync(path.join(dir, "theme/head.njk"), "<meta property=\"og:title\" content=\"Sentier\">\n");
+	assert.equal((await report()).done.find((d) => d.code === "vitepress-head")?.option, "theme/base.njk");
 });
 
 // Bugs the 2026-11-28 docs sweep found: what Eleventy skipped by .gitignore would be published,

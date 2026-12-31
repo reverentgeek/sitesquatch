@@ -103,6 +103,9 @@ test("docs_answer_for_every_name", async () => {
 	const ids = await json("your own heading ids");
 	assert.equal(ids.trailhead?.generator, "vitepress", JSON.stringify(ids));
 	for (const phrase of ["`markdown.anchor.slugify`", "`leftDelimiter`", "Only `vuePlugin()` can read that config", "markdown: { headingIds: slugify }"]) assert.ok(ids.trailhead.text.includes(phrase), JSON.stringify(ids));
+	const head = await json("what vitepresshead writes");
+	assert.equal(head.trailhead?.generator, "vitepress", JSON.stringify(head));
+	for (const phrase of ["`titleTemplate`", "`transformPageData()`", "`appearance`", "`lang` and `dir` on `<html>`"]) assert.ok(head.trailhead.text.includes(phrase), JSON.stringify(head));
 	const redirects = await json("--", "--check-redirects");
 	assert.equal(redirects.found, true, JSON.stringify(redirects));
 	for (const phrase of ["ssqch diff dist-before dist --check-redirects", "`--text`", "`missing-anchor`", "`unverified`", "`redirectChecks`"]) {
