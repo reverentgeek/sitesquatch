@@ -9,15 +9,15 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
-## Unreleased
+## 0.24.2 - 2026-12-31
 
 ### Added
 
 - `<VitePressHead />`, with `vuePlugin({ theme: true })`, writes a VitePress site's `<head>`: each
-  page's title, description and language, the config's `head` tags with the locale's and the page's
+  page's title, description, and language, the config's `head` tags with the locale's and the page's
   over them, what `transformPageData()` and `transformHead()` add, and the dark mode script. The
   layout `ssqch scout` drafts uses it, where it left every tag to copy by hand, wrote one
-  description for every page and said `en-US` on all of them.
+  description for every page, and said `en-US` on all of them.
 
 ### Changed
 

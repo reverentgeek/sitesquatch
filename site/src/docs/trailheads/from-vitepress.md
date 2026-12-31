@@ -122,9 +122,6 @@ The layout is short, because `<VitePressHead />` writes the head your VitePress 
 
 ### What VitePressHead writes
 
-> [!NOTE]
-> **Not released yet.** This ships with the next version of ssqch.
-
 `<VitePressHead />` writes these for each page, from `.vitepress/config` and the page's front matter:
 
 - **The title and description,** with `title`, `titleTemplate`, and `description` from the page, its locale, or the site, in that order.
