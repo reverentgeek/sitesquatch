@@ -13,6 +13,21 @@ A real-world blog was ported this way as a trial: all of its URLs and most pages
 
 A whole move with the loop, scout's report before, halfway and at the end, with `baseline` and `diff` between: [A move, step by step](../agents.md#a-move-step-by-step).
 
+## Zola 0.23 and later
+
+Zola 0.23 moved to a new version of Tera, and its templates are further from Jinja. ssqch has no Tera engine, so these stop the build until you change them. `ssqch scout` counts each one, and says how many templates have any.
+
+| Tera in Zola 0.23 | In ssqch's Jinja |
+| --- | --- |
+| `{% component spoiler(text: string, blur = false) %}` | A macro, without the types: `{% macro spoiler(text, blur=false) %}`. Pass it what it read with `@config` or `@lang` |
+| `{{< spoiler text="Bears" blur={true} />}}` | `{% import "macros.html" as m %}`, then `{{ m.spoiler(text="Bears", blur=true) }}` |
+| `{% <admonition type="tip"> %}` around a body | A container in content: `::: admonition tip`, with `_includes/containers/admonition.*` |
+| `{% set_global total = total + 1 %}` in a loop | `{% set ns = namespace(total=0) %}` before the loop, and `{% set ns.total = ns.total + 1 %}` in it |
+| `page?.extra` | `page.extra`, which is empty when `page` is |
+| `[...pages, page]` | `pages + [page]` |
+
+With many templates, you can keep them as they are and give ssqch a Tera engine of your own with [`engines`](../configuring.md). One theme's move wrote one in about 1,000 lines of JavaScript.
+
 ## The config
 
 | Zola (`config.toml`) | SiteSquatch (`ssqch.config.js`) |
@@ -41,6 +56,7 @@ A whole move with the loop, scout's report before, halfway and at the end, with 
 | `title`, `date`, `description` | The same names |
 | `draft = true` | The same: built by `ssqch serve`, left out of `ssqch build` |
 | `aliases = ["2019/05/15/post.html"]` | The same, with `redirectsPlugin()` from `ssqch/redirects`. Without a leading `/`, an alias is still from the site's root, and old URLs keep their `#fragment`. |
+| `index.ca.md`, `_index.ca.md` (a translation) | ssqch doesn't read a language from a file's name: [Keep Zola's addresses](#keep-zolas-addresses) gives each page its own. `pageBundles` copies the files beside `index.md` only, so list the translations' in `passthrough` |
 | `slug`, `path` | `permalink`, which can use data: `permalink: "/blog/{{ page.date \| datePath }}/{{ page.fileSlug }}/"` |
 | `weight` | Any field; sort by it in a custom collection |
 | `[taxonomies]` `tags = [...]` | `tags = [...]` at the top level of the front matter |
@@ -51,6 +67,29 @@ A whole move with the loop, scout's report before, halfway and at the end, with 
 | `<!-- more -->` summaries | The same: `page.excerpt` is the HTML before it |
 | Internal links (`@/blog/post.md`) | URL paths (`/blog/2024/01/15/post/`); the link checker catches mistakes |
 | Footnotes | Built in |
+
+## Keep Zola's addresses
+
+Zola works out a page's address from its file's path and language, and from `path`, `slug`, and `render` in its front matter. A `permalink` written as text can't read those, and a computed one can. In `ssqch.config.js`:
+
+```js
+const zolaUrl = ({ page, path, slug, render }) => {
+  if (render === false) return false;
+  if (path) return `/${path.replace(/^\/|\/$/g, "")}/`;
+  const parts = page.inputPath.replace(/^(\.\/)?content\//, "").split("/");
+  const [name, lang] = parts.pop().replace(/\.md$/, "").split(".");
+  if (name !== "index" && name !== "_index") parts.push(slug ?? name);
+  else if (name === "index" && slug) parts.splice(-1, 1, slug);
+  return `/${[lang, ...parts].filter(Boolean).join("/")}/`.replace("//", "/");
+};
+
+export default {
+  dirs: { input: "content", output: "public", includes: "../templates" },
+  data: { computed: { permalink: zolaUrl } },
+};
+```
+
+`content/blog/oak.es.md` with `slug = "oak-tree"` is then `/es/blog/oak-tree/`, and `content/_index.ca.md` is `/ca/`. Take `_index.md` out of the draft's `ignore` for the sections you render this way.
 
 ## Templates
 

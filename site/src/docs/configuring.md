@@ -126,6 +126,11 @@ A custom `afterBuild` hook might use data kept in memory while pages render. By 
 
 ## What a filter sees
 
+> [!NOTE]
+> **Not released yet.** This ships with the next version of ssqch.
+
+**A filter named like a built-in one replaces it.** A `length` of yours, for trail lengths, is what every `| length` in your templates then calls, the ones you copied from these docs included. The first template that uses it gets a note that names the filter (`replaced-filter` in `--format json`'s `notes`), so rename yours if you didn't mean to. ssqch's own functions (`markdown`, `toc`, `slugify`) can be replaced the same way, with no note.
+
 A filter's arguments are what the template passes it. Two more things make the filters a theme from another generator calls (MkDocs' page-relative `url`, a `toc` that writes HTML) work as they're written:
 
 - `this.page` and `this.data`: in a filter written as a `function` (not an arrow function, which has no `this`), `this.page` is the page being rendered, as its templates see `page` (`url`, `inputPath` and `outputPath`, which are paths from the project root like `./src/about.md` and `./dist/about/index.html`, `date`, and in a layout `headings` and `excerpt`), and `this.data` everything the template sees (front matter, the cascade, `collections`, and in a layout `content`). In a layout it's the page the layout is rendering. It works in every template language, in an async filter too, and in a filter called from an include. Outside a render (a collection, a data file, a hook calling the function) `this` is `undefined`.

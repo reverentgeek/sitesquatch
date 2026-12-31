@@ -29,6 +29,7 @@ const traced: Trace = {
 	lastModified: undefined,
 	collections: [],
 	fields: [],
+	deepMerge: true,
 };
 
 test("trace output resolves HTML links and records navigation referrers", (t) => {
@@ -42,7 +43,7 @@ test("trace output resolves HTML links and records navigation referrers", (t) =>
 		"outside.html": '<a href="/cedar/">Out of base</a><a href="https://foreign.test/preview/cedar/">External</a>',
 	});
 	const site = { url: "https://trails.example" };
-	const report = traceOutput(config, { ...traced, fields: [{ name: "site", value: site, from: "", setBy: [] }] });
+	const report = traceOutput(config, { ...traced, fields: [{ name: "site", value: site, from: "", setBy: [], joined: 0 }] });
 	assert.equal(report.pagePresent, true);
 	assert.deepEqual(report.linkedFrom, ["base.html", "index.html", "posts/intro.htm"]);
 	assert.deepEqual(report.navigationFrom, ["index.html"]);

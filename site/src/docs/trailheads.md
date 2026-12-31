@@ -71,7 +71,7 @@ For Eleventy, scout recognizes matching names in `filters` (including shortcodes
 
 `ssqch scout --compare` builds your site and groups the differences from the reference build. Start with the largest group. The report shows the first file and what changed. Fix it and run the command again.
 
-The reference defaults to `ssqch baseline`'s `ref-common` or `ref-1`. Use `--reference <dir>` to pick another folder. Scout uses the same clock as the baseline so changing dates don't clutter the report. It sets `TZ=UTC` and uses the HEAD commit's time for `SOURCE_DATE_EPOCH`, or 2026-01-01 outside Git. A value you set takes precedence.
+The reference defaults to `ssqch baseline`'s `ref-common` or `ref-1`. Use `--reference <dir>` to pick another folder. Scout uses the same clock as the baseline so changing dates don't clutter the report. It sets `TZ=UTC` and uses the HEAD commit's time for `SOURCE_DATE_EPOCH`, or the last baseline's time outside Git. A value you set takes precedence.
 
 The comparison follows the usual [`ssqch diff` rules](comparing-builds.md). Use `ssqch diff --exact` to check every byte.
 

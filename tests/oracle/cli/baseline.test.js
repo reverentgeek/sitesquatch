@@ -202,3 +202,23 @@ test("baseline_copies_a_pnpm_install", { skip: (!hasGit && "needs git") || (proc
 	assert.ok(!exists(dir, "node_modules/pine-cones.txt"), "the site's own install is left alone");
 	assert.equal(read(dir, "node_modules/pine/name.txt"), "pine");
 });
+
+// DELIBERATE (after 0.24.2, the new magazine's run): with no commit to date it by, a baseline was
+// always as of 2026-01-01, and a site with `holdFutureDates` lost every later page. It's today
+// now, the time is said, and the shell's SOURCE_DATE_EPOCH wins.
+test("baseline_with_no_commit_builds_as_of_today", () => {
+	const dir = tempDir("baseline-today");
+	write(dir, { "build.mjs": "import fs from \"node:fs\";\nfs.mkdirSync(\"_site\");\nfs.writeFileSync(\"_site/index.html\", process.env.SOURCE_DATE_EPOCH);\n" });
+	// The temporary folder can be inside a repository of someone's: git stops looking at it.
+	const env = { GIT_CEILING_DIRECTORIES: path.dirname(fs.realpathSync(dir)), SOURCE_DATE_EPOCH: "" };
+	const midnight = () => Math.floor(Date.now() / 86_400_000) * 86_400;
+	const before = midnight();
+	let r = ssqch(["baseline", "node build.mjs", "--runs", "1"], { cwd: dir, env });
+	assert.equal(r.code, 0, r.log);
+	const built = Number(read(dir, ".cache/ssqch/baseline/ref-1/index.html"));
+	assert.ok(built === before || built === midnight(), String(built));
+	assert.ok(r.log.includes(`Building as of ${new Date(built * 1000).toISOString().slice(0, 10)} (today, since there's no commit to date it by).`), r.log);
+	r = ssqch(["baseline", "node build.mjs", "--runs", "1"], { cwd: dir, env: { ...env, SOURCE_DATE_EPOCH: "1767225600" } });
+	assert.equal(read(dir, ".cache/ssqch/baseline/ref-1/index.html"), "1767225600");
+	assert.ok(r.log.includes("Building as of 2026-01-01 (your SOURCE_DATE_EPOCH)."), r.log);
+});

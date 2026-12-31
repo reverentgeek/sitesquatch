@@ -197,3 +197,21 @@ test("a_commonjs_packages_import_error_says_to_set_the_type", () => {
 	r = ssqch(["build", "--root", dir]);
 	assert.ok(!r.ok && !r.log.includes("npm pkg set"), r.log);
 });
+
+// Added after 0.24.2 (the ArchivesSpace docs' move): a list became one string that matched nothing.
+test("files_takes_a_list_of_globs", () => {
+	const dir = tempDir("files-list");
+	const config = (call) => `import { files } from "ssqch";\nexport default { dirs: { input: "src", output: "dist" }, data: { found: () => files(${call}).map((f) => f.path).join(" ") } };\n`;
+	write(dir, { "src/index.jinja": "{{ found }}", "photos/a.jpg": "a", "photos/b.png": "b", "maps/c.png": "c", "other/d.png": "d" });
+	for (const [call, expected] of [["[\"photos/*.jpg\", \"maps/*\", \"photos/a.*\"]", "maps/c.png photos/a.jpg"], ["\"{photos,maps}/*.png\"", "maps/c.png photos/b.png"]]) {
+		write(dir, { "ssqch.config.js": config(call) });
+		const r = ssqch(["build", "--root", dir, "-q"]);
+		assert.ok(r.ok, r.log);
+		assert.equal(read(dir, "dist/index.html").trim(), expected);
+	}
+	for (const [call, expected] of [["[]", "files([]): give a glob"], ["[\"a/*\", 3]", "files([\"a/*\",3]): every item in the list must be a glob, as text"]]) {
+		write(dir, { "ssqch.config.js": config(call) });
+		const r = ssqch(["build", "--root", dir, "-q"]);
+		assert.ok(!r.ok && r.log.includes(expected), r.log);
+	}
+});

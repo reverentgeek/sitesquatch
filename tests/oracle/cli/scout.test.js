@@ -200,6 +200,32 @@ test("scout_carries_over_ejs_templates", () => {
 	assert.equal(out("trail/index.html"), "<nav>Trail</nav><main><p>Old Growth.</p>\n</main>");
 });
 
+// DELIBERATE (after 0.24.2, tabi's move): every Zola template "runs as Jinja", scout said, and its
+// draft stopped with 39 errors on a Zola 0.23 site, whose Tera has components.
+test("scout_counts_what_jinja_cannot_read_in_a_zola_site", () => {
+	const dir = tempDir("scout-tera2");
+	write(dir, {
+		"config.toml": "base_url = \"https://example.com\"\n[languages.ca]\n",
+		"content/_index.md": "+++\ntitle = \"Home\"\n+++\n",
+		"content/_index.ca.md": "+++\ntitle = \"Inici\"\n+++\n",
+		"content/pine.ca.md": "+++\ntitle = \"Pi\"\n+++\n{{< spoiler text=\"x\" />}}\n",
+		"templates/components/spoiler.html": "{% component spoiler(text: string) %}{{ text }}{% endcomponent spoiler %}",
+		"templates/page.html": "{% set_global all = [...all, 1] %}{{ page?.extra }}{{< spoiler text=\"y\" />}}",
+		"templates/plain.html": "<p>{{ x }}</p>",
+	});
+	let r = ssqch(["scout", "--from", "zola", dir]);
+	for (const expected of [
+		"templates/: 3 Tera templates: they run as Jinja (`htmlEngine: \"jinja\"` in the draft config) once these are changed. 2 of them have syntax Jinja can't read, and the build stops at each until then",
+		"templates/: 1 x components (", "templates/: 1 x component calls (", "templates/: 1 x `set_global`", "templates/: 1 x `a?.b`", "templates/: 1 x lists with `...`",
+		"content/_index.ca.md: a section's ca translation",
+		"content/: 1 x `{{< spoiler />}}`, a component used in content",
+		"content/pine.ca.md: 1 page with a language in the file's name",
+	]) assert.ok(r.log.includes(expected), `missing ${JSON.stringify(expected)} in\n${r.log}`);
+	r = ssqch(["scout", "--from", "zola", dir, "--write-draft"]);
+	const config = read(dir, "ssqch.config.js");
+	assert.ok(config.includes("ignore: [\"**/_index.md\", \"**/_index.*.md\"],") && config.includes("This site has Tera that Jinja can't read"), config);
+});
+
 test("scout_moves_a_zola_site", () => {
 	const dir = tempDir("scout-zola");
 	const d = dir;

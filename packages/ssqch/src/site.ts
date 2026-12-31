@@ -235,6 +235,9 @@ class TraceSelection {
 /** A file's modification time, or the pinned build time when `SOURCE_DATE_EPOCH` is set. */
 const fileTime = (mtime: Date): Date => (sourceDateEpoch() === undefined ? mtime : new Date(sourceDateEpoch()!));
 
+/** The lists `lookupsNote` has said already: a rebuild while serving doesn't say them again. */
+const saidLookups = new Set<string>();
+
 /** Why a production build made at `now` leaves a page out, by its dates. An expired page stays expired, whatever its `publishDate` says. */
 function heldBack(t: Pick<Tpl, "publishDate" | "expiryDate" | "fileDate" | "data">, config: Config, now: number): { reason: "scheduled" | "expired"; field: "publishDate" | "expiryDate" | "date"; at: Date } | undefined {
 	if (t.expiryDate && t.expiryDate.getTime() <= now) return { reason: "expired", field: "expiryDate", at: t.expiryDate };
@@ -440,6 +443,33 @@ export class Site {
 		return this.config.themes.find((theme) => isInside(theme, file)) ?? this.dirs.input;
 	}
 
+	// ---- records a page names ------------------------------------------------------------------
+
+	/** Global data that's a list of records, by name, and how many pages gave a list of ids under the same name. */
+	private lookups = new Map<string, number>();
+
+	private countLookups(own: Data): void {
+		for (const [key, count] of this.lookups) {
+			const ids = own[key];
+			if (Array.isArray(ids) && ids.length > 0 && ids.every((id) => typeof id === "string" || typeof id === "number")) this.lookups.set(key, count + 1);
+		}
+	}
+
+	/**
+	 * `_data/authors.yml` with a list of people, and a post's `authors: [ada]`: the cascade joins the
+	 * two, so the post has everyone and "ada" (a new magazine's; Docusaurus's own names are that
+	 * pair). A note and not a warning, since a list of both is right for some (`scripts`).
+	 */
+	private lookupsNote(): void {
+		if (this.config.quiet || this.keepLayers) return;
+		for (const [key, pages] of this.lookups) {
+			if (!pages || saidLookups.has(`${this.dirs.root}\0${key}`)) continue;
+			saidLookups.add(`${this.dirs.root}\0${key}`);
+			const all = this.global[key].length;
+			note("joined-list", `\`${key}\` on ${pages} ${pages === 1 ? "page" : "pages"} is joined to the site's own \`${key}\` list, so ${pages === 1 ? "it has" : "each has"} ${all === 1 ? "that list's one record" : `all ${all} records in that list`} too. To look records up by what a page names, give the site's list another name (\`_data/people.yml\` for \`authors\`)`);
+		}
+	}
+
 	// ---- engines and global data ---------------------------------------------------------------
 
 	async prepare(timer: Timer): Promise<void> {
@@ -636,7 +666,9 @@ export class Site {
 		const dirData = await this.loadDirectoryData();
 		this.shared = this.sharedInputs(dirData);
 		const sources = await readAll(this.files, config.serving ? new Set((config.changed ?? []).map(realPath)) : undefined);
+		this.lookups = new Map(Object.keys(this.global).filter((key) => key !== "tags" && Array.isArray(this.global[key]) && this.global[key].length > 0 && this.global[key].every(isPlainObject)).map((key) => [key, 0]));
 		const tpls = await collectErrors(this.files.map((file, i) => () => this.loadTemplate(file, sources[i], dirData, commitDates)));
+		this.lookupsNote();
 		// Drafts (`draft: true`), and pages before their `publishDate` or past their `expiryDate`,
 		// are built in development only. One time for the whole build, so no page is on both sides of it.
 		const now = buildTime().getTime();
@@ -1382,6 +1414,7 @@ export class Site {
 				// Layouts sit below everything the page has of its own, outermost first.
 				if (this.keepLayers && Object.keys(layout.data).length) layers.splice(layoutLayers++, 0, [`layout ${layout.name}`, layout.data]);
 			}
+			if (config.deepMerge) this.countLookups(own);
 			data = merge(data, own, config.deepMerge);
 			// A layout's own `layout` says what wraps it, and isn't the page's: a page whose layout
 			// comes from global data keeps that name, where the inner layout's `layout` took its place.

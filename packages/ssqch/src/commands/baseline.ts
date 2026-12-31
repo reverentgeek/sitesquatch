@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { commandLine } from "../command-line.ts";
+import { sourceDateEpoch } from "../data.ts";
 import { red } from "../diagnostics.ts";
 import { compareRuns, runsText } from "../diff.ts";
 import { compareText, slashes } from "../paths.ts";
@@ -36,13 +37,25 @@ export interface BaselineOptions {
 	quiet: boolean;
 }
 
-/** The time every copied file gets, so pages dated by their file's time agree from build to build: the commit's, or 2026-01-01. */
-const FALLBACK_TIME = Date.UTC(2026, 0, 1) / 1000;
+/** Where the last baseline of a site with no commits keeps the time it built as of, for `ssqch scout --compare` on a later day. */
+const TIME_FILE = path.join(".cache", "ssqch", "baseline-time");
 
-/** The build time baseline pins for a site with no `--commit`: its HEAD commit's, or 2026-01-01. `ssqch scout --compare` builds with it too. */
-export function baselineTime(root: string, rev = "HEAD"): number {
-	const inGit = git(root, ["rev-parse", "--is-inside-work-tree"]).status === 0;
-	return inGit ? Number(git(root, ["log", "-1", "--format=%ct", rev]).stdout.toString().trim()) || FALLBACK_TIME : FALLBACK_TIME;
+/** The time of the commit `rev`, in seconds, or `undefined` outside git and before the first commit. */
+function commitTime(root: string, rev: string): number | undefined {
+	return Number(git(root, ["log", "-1", "--format=%ct", rev]).stdout?.toString().trim()) || undefined;
+}
+
+/** Today at midnight UTC, in seconds. It was 2026-01-01, and a site with `holdFutureDates` then left out every later page, and stopped on a template that needed one (the new magazine's run). */
+const today = () => Math.floor(Date.now() / 86_400_000) * 86_400;
+
+/** What a baseline with no commit was built as of up to 0.24.2, which kept no record of it. */
+const BEFORE_TIME_FILE = Date.UTC(2026, 0, 1) / 1000;
+
+/** The build time `ssqch scout --compare` pins, the reference's: the HEAD commit's, or with no commits, the last baseline's. */
+export function baselineTime(root: string): number {
+	const commit = commitTime(root, "HEAD");
+	if (commit !== undefined) return commit;
+	try { return Number(fs.readFileSync(path.join(root, TIME_FILE), "utf8").trim()) || BEFORE_TIME_FILE; } catch { return BEFORE_TIME_FILE; }
 }
 
 class BaselineError extends Error {}
@@ -81,8 +94,13 @@ export async function runBaseline(options: BaselineOptions): Promise<number> {
 		const inGit = git(root, ["rev-parse", "--is-inside-work-tree"]).status === 0;
 		if (options.commit !== undefined && !inGit) throw new BaselineError(`--commit ${options.commit}: ${root} isn't in a git repository`);
 		const rev = options.commit ?? "HEAD";
-		const time = baselineTime(root, rev);
 		if (options.commit !== undefined && git(root, ["rev-parse", "--verify", "--quiet", `${options.commit}^{commit}`]).status !== 0) throw new BaselineError(`--commit ${options.commit}: no such commit`);
+		// A SOURCE_DATE_EPOCH of the shell's own wins, as it does in a build.
+		const given = sourceDateEpoch();
+		const committed = given === undefined ? commitTime(root, rev) : undefined;
+		const time = given !== undefined ? given / 1000 : committed ?? today();
+		const day = new Date(time * 1000).toISOString().replace(/\.\d+Z$/, "Z").replace("T00:00:00Z", "");
+		say(`Building as of ${day} (${given !== undefined ? "your SOURCE_DATE_EPOCH" : committed !== undefined ? `the time of ${options.commit ?? "the last commit"}` : "today, since there's no commit to date it by"}). A site that holds back future pages leaves out any dated later; set SOURCE_DATE_EPOCH to build as of another time.`);
 		const patch = options.patch === undefined ? undefined : path.resolve(options.patch);
 		if (patch !== undefined && !fs.statSync(patch, { throwIfNoEntry: false })?.isFile()) throw new BaselineError(`--patch ${options.patch}: no such file (a patch, as \`git diff > fix.patch\` writes)`);
 		if (path.isAbsolute(options.to) || options.to.split(/[\\/]/).includes("..")) throw new BaselineError(`--to ${options.to}: a name inside the site's folder (\`ref\`, or \`.refs/jekyll\`)`);
@@ -107,6 +125,10 @@ export async function runBaseline(options: BaselineOptions): Promise<number> {
 			}
 		}
 
+		if (given === undefined && committed === undefined) {
+			fs.mkdirSync(path.join(root, path.dirname(TIME_FILE)), { recursive: true });
+			fs.writeFileSync(path.join(root, TIME_FILE), `${time}\n`);
+		}
 		const copyInstalls = options.copyInstalls || /\bhugo\b/.test(options.command);
 		fs.rmSync(work, { recursive: true, force: true });
 		fs.mkdirSync(work, { recursive: true });

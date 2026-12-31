@@ -594,9 +594,10 @@ class WasmMarkdown implements Markdown {
 		const engines = this.#engines;
 		// A plugin's own hook, where the site has no template of that name.
 		const own = template ? undefined : this.#options.steps.hooks.get(name);
-		if (own && isPlainObject(value)) {
+		// Its value is an object, or a list for `footnotes`.
+		if (own) {
 			let out: unknown;
-			try { out = own[1](value, this.#context(data, pageOf(data))); } catch (e) { throw context(e, `${own[0]}: markdown.hooks["${name.replace(/^hooks\//, "")}"]`); }
+			try { out = own[1](value as Data, this.#context(data, pageOf(data))); } catch (e) { throw context(e, `${own[0]}: markdown.hooks["${name.replace(/^hooks\//, "")}"]`); }
 			if (typeof out !== "string") throw new BuildError(`${own[0]}: markdown.hooks["${name.replace(/^hooks\//, "")}"] must return HTML as text, not ${out === null ? "null" : typeof out}`);
 			return out;
 		}

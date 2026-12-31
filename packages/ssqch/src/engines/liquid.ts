@@ -14,7 +14,7 @@ import { BuildError, warn, warning } from "../diagnostics.ts";
 import * as equivalents from "../equivalents.ts";
 import { describeThrown, shownPath, watchSettle } from "../modules.ts";
 import { closest, closestPath } from "../suggest.ts";
-import { includedBeside } from "./engine.ts";
+import { includedBeside, replaced } from "./engine.ts";
 import type { EngineEnv, RenderContext, TemplateEngine } from "./engine.ts";
 import { DateFormatError, showDate, strftime, toInstant } from "./liquid-date.ts";
 import type { Instant } from "./liquid-date.ts";
@@ -350,8 +350,10 @@ function liquidRenderer(env: EngineEnv, loaded: Set<string>): TemplateEngine["re
 		answers?.calls.splice(at, Infinity, { fn, value: out });
 		return out;
 	};
+	const used = replaced(env, "Liquid", new Set(Object.keys(liquid.filters)));
 	for (const [name, fn] of functions) {
 		liquid.registerFilter(name, function (this: any, input: unknown, ...rest: unknown[]) {
+			used(name);
 			const args: unknown[] = [given(input)];
 			let options: Data | undefined;
 			rest.forEach((arg, i) => {
