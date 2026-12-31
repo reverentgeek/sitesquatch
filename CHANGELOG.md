@@ -9,6 +9,29 @@ The version is `version` in `packages/ssqch/package.json` (up to 0.7, `[workspac
 version` in `Cargo.toml`, shared by every crate). A release is a `v<version>` tag on a commit
 where that version matches.
 
+## 0.25.2 - 2027-01-01
+
+### Security
+
+- `striptags(true)`, which keeps line breaks, no longer slows down on tags that never close. In
+  `.njk` and `.jinja` templates, 200 KB of `<a<a<a` held up a build for about 7 seconds. Sites that
+  run text from other people through `striptags(true)` should update. The other forms of
+  `striptags` weren't affected. The fix comes from nunjucks 3.2.5 (GHSA-gqg2-3498-j733).
+
+### Fixed
+
+- Liquid's `where_exp` and `reject_exp` work with a bare name, as in
+  `{{ trails | where_exp: "trail", "trail.open" }}`. They returned an empty list. As elsewhere in
+  Liquid, only `false` and `nil` are false, so `find_exp` and `find_index_exp` now match a `0`.
+- Liquid's `compact` takes a property to check, `replace` with an empty pattern keeps emoji whole,
+  and `list.-1` reads the last item again.
+- A string's `size` in Liquid counts characters, so an emoji that JavaScript counts as 2 is 1.
+- YAML keeps the blank lines after an escaped line break in a double-quoted value.
+
+### Changed
+
+- ssqch now includes liquidjs 10.31.2 and js-yaml 5.6.2.
+
 ## 0.25.1 - 2026-12-31
 
 - The site's search and reference now link commands to their guides. You can type while search
