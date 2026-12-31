@@ -274,6 +274,9 @@ file, which has the rules, and ask for the skill when you need its order of step
 - `write-review`: a review of something people read before it ships. It runs the checks a build
   can answer and the page's own examples, then reports on accuracy, gaps and the voice. It
   suggests and doesn't rewrite.
+- `design-review` follows a visitor through a page or task. It checks what draws the eye, what
+  gets in the way on a phone or with a keyboard, and whether a redesign preserves working
+  links and actions. It suggests fixes and leaves the source alone unless asked to edit.
 - `ai-review`: a review of how coding agents, LLMs and AI search find and quote a page: what
   `ssqch docs` answers, what `ssqch patrol` reports, and headings that make sense lifted out of
   the page. It suggests too, and leaves the voice to `write`.
