@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
+import { createRequire } from "node:module";
 import path from "node:path";
 import type { Filter } from "../config.ts";
 import { BuildError } from "../diagnostics.ts";
@@ -143,6 +144,28 @@ test("jinja_filters_tests_and_functions", () => {
 	];
 	const data = { people, xs: ["a", "b", "c"], when: new Date("2026-03-14T09:05:07.250Z") };
 	for (const [source, want] of cases) assert.equal(e.render(source, data, ctx()), want, source);
+});
+
+test("striptags_keeping_lines_takes_linear_time", () => {
+	const vendored = createRequire(import.meta.url)("nunjucks/src/filters.js") as Record<string, (...args: unknown[]) => unknown>;
+	for (const [source, want] of [
+		["<p>one  two</p>\n<!-- <b>gone</b> -->three", "one two\nthree"],
+		["a <b unclosed <i>c</i> d", "a c d"],
+		["1 < 2 <!-- open <b>x</b> <a", "1 < 2 <!-- open x <a"],
+	]) {
+		assert.equal(engine("jinja").render("{{ s | striptags(true) | safe }}", { s: source }, ctx()), want, source);
+		assert.equal(String(vendored.striptags(source, true)), want, source);
+	}
+	// Tags that never close took 7 seconds at this size, and take a few milliseconds now
+	// (GHSA-gqg2-3498-j733), so a slow runner has room.
+	const unclosed = "<a".repeat(100_000);
+	const spaces = `x${" ".repeat(100_000)}x`;
+	const start = performance.now();
+	for (const name of ["jinja", "njk"] as const) assert.equal(engine(name).render("{{ s | striptags(true) | length }}", { s: unclosed }, ctx()), "200000");
+	assert.equal(String(vendored.striptags(unclosed)).length, 200_000);
+	assert.equal(String(vendored.striptags(spaces, true)), "x x");
+	assert.equal(String(vendored.trim(spaces)), spaces);
+	assert.ok(performance.now() - start < 2000);
 });
 
 test("jinja_says_what_it_cant_do", async () => {

@@ -1,6 +1,6 @@
 # ssqch's fork of nunjucks
 
-ssqch renders `.njk`, `.jinja` and `.j2` templates with [nunjucks](https://github.com/mozilla/nunjucks) (decision D1 in `docs/node-migration.md`). nunjucks 3.2.4 was published in April 2023 and not since, so ssqch keeps its own copy here and owns it: the package as npm serves it, plus the changes below. The package keeps the name `nunjucks` (`"nunjucks": "file:vendor/nunjucks"` in `packages/ssqch/package.json`), so `import nunjucks from "nunjucks"`, `@types/nunjucks` and a bundler find it as they did. The license is nunjucks' own, in `LICENSE` (BSD-2-Clause).
+ssqch renders `.njk`, `.jinja` and `.j2` templates with [nunjucks](https://github.com/mozilla/nunjucks) (decision D1 in `docs/node-migration.md`). This is nunjucks 3.2.4, from April 2023, which had no newer release when ssqch forked it, so ssqch keeps its own copy here and owns it: the package as npm serves it, plus the changes below. The package keeps the name `nunjucks` (`"nunjucks": "file:vendor/nunjucks"` in `packages/ssqch/package.json`), so `import nunjucks from "nunjucks"`, `@types/nunjucks` and a bundler find it as they did. The license is nunjucks' own, in `LICENSE` (BSD-2-Clause).
 
 What's here: `index.js` and `src/`, as published (the published `src/` is nunjucks' own ES2015 source compiled by Babel, which is what Node runs). Left out: `bin/` (the `nunjucks-precompile` command, which needed `commander`) and `browser/` (prebuilt bundles, which wouldn't carry these changes). `git log -p packages/ssqch/vendor/nunjucks` shows the fork: its first commit is the published copy, and every change after it is ssqch's. Each change is marked with a comment that starts `ssqch:`.
 
@@ -30,6 +30,10 @@ Jinja that read as something else:
 - **`{% include "x" with context %}`** and `without context` are accepted (`parseInclude`); an include sees the page's data either way.
 - **`{% include ["a.njk", "b.njk"] %}`** is the first of them that's there (`environment.js`, `getTemplate`).
 - **`1e3` is a number** (`lexer.js`). It read as a variable's name.
+
+Fixes from newer releases:
+
+- **`striptags` and `trim` run in linear time** (`filters.js`), from nunjucks 3.2.5 ([GHSA-gqg2-3498-j733](https://github.com/mozilla/nunjucks/security/advisories/GHSA-gqg2-3498-j733)). ssqch's own `striptags(true)`, in `jinja.ts`, has the same fix.
 
 Everything else ssqch adds (its filters, tests, globals, tags from a site's functions, how values print and escape, Jinja's answers for the hooks above, and async functions) is in `packages/ssqch/src/engines/nunjucks.ts` and `jinja.ts`, through nunjucks' own API.
 

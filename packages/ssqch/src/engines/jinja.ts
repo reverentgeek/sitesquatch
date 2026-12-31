@@ -656,10 +656,33 @@ function stripTags(s: string): string {
 	return out.trim();
 }
 
+/**
+ * Takes out tags and comments, as nunjucks 3.2.5 does. One regex for a whole tag read the rest of
+ * the text again for every tag that never closes (GHSA-gqg2-3498-j733: 200 KB took 7 seconds), so
+ * this looks for each closing delimiter once, and remembers when there are none left.
+ */
+function removeTags(input: string): string {
+	const opening = /<(?:\/?[a-z][a-z0-9]*\b|!--)/gi;
+	const exhausted = new Set<string>();
+	let out = "", pos = 0;
+	for (let match = opening.exec(input); match; match = opening.exec(input)) {
+		const closing = match[0] === "<!--" ? "-->" : ">";
+		if (exhausted.has(closing)) continue;
+		const end = input.indexOf(closing, opening.lastIndex);
+		if (end === -1) {
+			exhausted.add(closing);
+			continue;
+		}
+		out += input.slice(pos, match.index);
+		pos = end + closing.length;
+		opening.lastIndex = pos;
+	}
+	return out + input.slice(pos);
+}
+
 /** Nunjucks' own `striptags(text, true)`, which keeps line breaks (0.7 had no such argument). */
 function stripTagsKeepingLines(input: string): string {
-	const tags = /<\/?([a-z][a-z0-9]*)\b[^>]*>|<!--[\s\S]*?-->/gi;
-	const trimmed = input.replace(tags, "").trim();
+	const trimmed = removeTags(input).trim();
 	return trimmed.split(/\n/).map((line) => line.replace(/\s+/g, " ").trim()).join("\n").replace(/\n\n\n+/g, "\n\n");
 }
 

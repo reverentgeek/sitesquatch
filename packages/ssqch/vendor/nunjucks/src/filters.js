@@ -407,14 +407,40 @@ function string(obj) {
   return r.copySafeness(obj, obj);
 }
 _exports.string = string;
+
+// ssqch: from nunjucks 3.2.5 (GHSA-gqg2-3498-j733). Removes everything matching
+// /<\/?([a-z][a-z0-9]*)\b[^>]*>|<!--[\s\S]*?-->/gi. That regex rescans the rest of the input for
+// every unclosed tag, so look for the closing delimiter with indexOf and remember when there is
+// none left.
+function removeTags(str) {
+  var opening = /<(?:\/?[a-z][a-z0-9]*\b|!--)/gi;
+  var exhausted = {};
+  var res = '';
+  var pos = 0;
+  var match;
+  while (match = opening.exec(str)) {
+    var closing = match[0] === '<!--' ? '-->' : '>';
+    if (!exhausted[closing]) {
+      var end = str.indexOf(closing, opening.lastIndex);
+      if (end === -1) {
+        exhausted[closing] = true;
+      } else {
+        res += str.slice(pos, match.index);
+        pos = end + closing.length;
+        opening.lastIndex = pos;
+      }
+    }
+  }
+  return res + str.slice(pos);
+}
 function striptags(input, preserveLinebreaks) {
   input = normalize(input, '');
-  var tags = /<\/?([a-z][a-z0-9]*)\b[^>]*>|<!--[\s\S]*?-->/gi;
-  var trimmedInput = trim(input.replace(tags, ''));
+  var trimmedInput = trim(removeTags(input));
   var res = '';
   if (preserveLinebreaks) {
-    res = trimmedInput.replace(/^ +| +$/gm, '') // remove leading and trailing spaces
-    .replace(/ +/g, ' ') // squash adjacent spaces
+    // ssqch: squash first, as nunjucks 3.2.5 does, so a long run of spaces isn't scanned again and again
+    res = trimmedInput.replace(/ +/g, ' ') // squash adjacent spaces
+    .replace(/^ | $/gm, '') // remove leading and trailing spaces
     .replace(/(\r\n)/g, '\n') // normalize linebreaks (CRLF -> LF)
     .replace(/\n\n\n+/g, '\n\n'); // squash abnormal adjacent linebreaks
   } else {
@@ -432,7 +458,8 @@ function title(str) {
 }
 _exports.title = title;
 function trim(str) {
-  return r.copySafeness(str, str.replace(/^\s*|\s*$/g, ''));
+  // ssqch: as nunjucks 3.2.5 does; the regex took quadratic time on a long run of spaces
+  return r.copySafeness(str, str.trim());
 }
 _exports.trim = trim;
 function truncate(input, length, killwords, end) {
